@@ -83,8 +83,8 @@ def initialize(path, codes):
         db.executemany('INSERT INTO customer_members VALUES (?,?)', (
             ('workspace-admin', 'northstar'), ('workspace-auditor', 'northstar'), ('papertrail-owner', 'papertrail'),
         ))
-        db.execute("""INSERT INTO v18_consent VALUES ('northstar','reader@news.example.test','granted','demo seed',?),
-                   ('papertrail','private@studio.example.test','granted','demo seed',?)""",
+        db.execute("""INSERT INTO v18_consent VALUES ('northstar','reader@news.example.test','granted','Sample contact',?),
+                   ('papertrail','private@studio.example.test','granted','Sample contact',?)""",
                    (int(time.time()), int(time.time())))
     billing.assign_plan(path, 'northstar', 'starter', 'monthly')
     billing.issue_invoice(path, 'northstar')
@@ -129,7 +129,7 @@ def records(path, tenant, page):
         if page == '/templates':
             return db.execute('SELECT * FROM customer_templates WHERE tenant=? ORDER BY id,revision DESC', (tenant,)).fetchall()
         if page == '/campaigns':
-            return db.execute('''SELECT c.*,t.subject,(SELECT COUNT(*) FROM customer_campaign_recipients r
+            return db.execute('''SELECT c.*,t.subject,t.name AS template_name,(SELECT COUNT(*) FROM customer_campaign_recipients r
                                  WHERE r.tenant=c.tenant AND r.campaign=c.id) AS total
                                  FROM customer_campaigns c JOIN customer_templates t
                                  ON t.tenant=c.tenant AND t.id=c.template AND t.revision=c.revision
@@ -187,8 +187,16 @@ def save_contact(db, tenant, form, *, commercial=False):
 
 
 def import_contacts(db, tenant, form, *, commercial=False):
-    list_id = slug(form.get('list', ''))
-    label = nonempty(form.get('name', ''), 80)
+    existing_list = form.get('existing_list', '')
+    if existing_list:
+        list_id = slug(existing_list)
+        existing = db.execute('SELECT name FROM customer_lists WHERE tenant=? AND id=?', (tenant, list_id)).fetchone()
+        if existing is None:
+            raise ValueError('Contact list unavailable.')
+        label = existing['name']
+    else:
+        list_id = slug(form.get('list') or model.new_id('list'))
+        label = nonempty(form.get('name', ''), 80)
     source = StringIO(form.get('csv', ''), newline='')
     reader = csv.DictReader(source, strict=True)
     columns = ['email', 'status', 'source']
@@ -208,7 +216,8 @@ def import_contacts(db, tenant, form, *, commercial=False):
         if address in seen:
             raise ValueError('Use each address only once in an import.')
         seen.add(address)
-        save_contact(db, tenant, {'recipient': address, 'status': raw['status'].strip(), 'source': raw['source']})
+        save_contact(db, tenant, {'recipient': address, 'status': raw['status'].strip(), 'source': raw['source']},
+                     commercial=commercial)
     db.execute('''INSERT INTO customer_lists VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET name=excluded.name''',
                (tenant, list_id, label))
     db.executemany('INSERT OR IGNORE INTO customer_list_members VALUES (?,?,?)',
@@ -217,7 +226,7 @@ def import_contacts(db, tenant, form, *, commercial=False):
 
 
 def save_template(db, tenant, form):
-    template = slug(form.get('id', ''))
+    template = slug(form.get('id') or model.new_id('template'))
     name = nonempty(form.get('name', ''), 80)
     subject = nonempty(form.get('subject', ''), 120)
     if '\r' in subject or '\n' in subject:
@@ -245,7 +254,7 @@ def latest_template(db, tenant, value):
 
 
 def draft_campaign(db, tenant, form, *, segment_addresses=None, commercial=False):
-    campaign = slug(form.get('id', ''))
+    campaign = slug(form.get('id') or model.new_id('campaign'))
     name = nonempty(form.get('name', ''), 80)
     sender = workspace_address(form.get('sender', ''), commercial=commercial)
     template, revision = latest_template(db, tenant, form.get('template', ''))
@@ -272,6 +281,7 @@ def draft_campaign(db, tenant, form, *, segment_addresses=None, commercial=False
     db.executemany('INSERT INTO customer_campaign_recipients (tenant,campaign,recipient) VALUES(?,?,?)',
                    ((tenant, campaign, recipient) for recipient in addresses))
     admin.audit(db, tenant, 'preview-campaign-draft', 'created')
+    return campaign
 
 
 def require_api_key(db, tenant, key):
@@ -305,7 +315,7 @@ def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None):
         raise ValueError('The scheduled UTC time has yet to arrive.')
     if campaign['state'] not in ('draft', 'scheduled'):
         raise ValueError('Only drafts and due scheduled campaigns can be simulated.')
-    reserve = partial(enqueue, db, tenant, key) if enqueue else None
+    reserve = partial(enqueue, db, tenant, key, marketing=True) if enqueue else None
     record_campaign(db, campaign, stamp, reserve=reserve, key=key)
 
 
@@ -360,11 +370,11 @@ def cancel_campaign(db, tenant, form):
 
 
 def create_workflow(db, tenant, form, *, commercial=False):
-    workflow = slug(form.get('id', ''))
+    workflow = slug(form.get('id') or model.new_id('workflow'))
     label = nonempty(form.get('name', ''), 80)
     trigger = form.get('trigger')
     if trigger not in ('welcome', 'confirmation'):
-        raise ValueError('Choose a supported demo event.')
+        raise ValueError('Choose a supported workflow event.')
     template, revision = latest_template(db, tenant, form.get('template', ''))
     sender = workspace_address(form.get('sender', ''), commercial=commercial)
     db.execute('INSERT INTO customer_workflows VALUES (?,?,?,?,?,?,?,1)',
@@ -381,7 +391,7 @@ def pause_workflow(db, tenant, form):
 
 
 def process_event(db, tenant, form, *, enqueue=None, commercial=False):
-    event = slug(form.get('event', ''))
+    event = slug(form.get('event') or model.new_id('event'))
     recipient = workspace_address(form.get('recipient', ''), commercial=commercial)
     workflow_id = form.get('workflow', '')
     key = form.get('key', '')
@@ -412,7 +422,8 @@ def process_event(db, tenant, form, *, enqueue=None, commercial=False):
     stamp = int(time.time())
     submission = None
     if enqueue:
-        submission = enqueue(db, tenant, key, 'event:' + event, sender, recipient, template, revision, stamp)
+        submission = enqueue(db, tenant, key, 'event:' + event, sender, recipient, template, revision, stamp,
+                             marketing=trigger == 'welcome')
     else:
         simulate_recipient(db, tenant, key, sender, recipient, stamp)
     db.execute('INSERT INTO customer_events VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -421,7 +432,7 @@ def process_event(db, tenant, form, *, enqueue=None, commercial=False):
 
 
 def create_member(db, tenant, actor, form, *, password_auth=False):
-    account = form.get('account', '')
+    account = form.get('account') or model.new_id('viewer')
     name = nonempty(form.get('name', ''), 80)
     credential = identity.password_config(form.get('email', ''), form.get('password', '')) if password_auth else None
     code = identity.create_account(db, account, name, 'auditor', surface='customer', credential=credential)
@@ -503,7 +514,7 @@ class CustomerHandler(app.Handler):
         if not self.allowed_host():
             return self.reply(HTTPStatus.FORBIDDEN)
         page = urlsplit(self.path).path
-        if page in ('/static/admin.css', '/static/inter.woff2', '/login', '/account', AUTHENTICATOR_SCRIPT):
+        if page in app.LOGIN_PATHS + ('/static/admin.css', '/static/inter.woff2', '/account', AUTHENTICATOR_SCRIPT):
             return super().do_GET()
         session = self.session()
         if session is None:
@@ -540,7 +551,7 @@ class CustomerHandler(app.Handler):
 
     def do_POST(self):
         page = self.path
-        if page in ('/login', '/logout', '/account'):
+        if page in app.LOGIN_PATHS + ('/logout', '/account'):
             return super().do_POST()
         if not self.allowed_post_origin():
             return self.reply(HTTPStatus.FORBIDDEN)

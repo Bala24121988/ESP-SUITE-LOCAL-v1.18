@@ -1,5 +1,7 @@
 # Test register and evidence index
 
+The current candidate is Commercial RC3 with schema 15. The [remediation verification record](REMEDIATION_VERIFICATION.md) holds 20 packaged results, nine targeted cases, traceability, Windows and Chrome evidence, migration and performance, and the blocked Postal image check.
+
 Commercial RC3 results supersede this v1.18 test run for the integrated checkout. See [RC3 verification](../16-engineering-history/2026-12-15-rc3-integration.md) for the 19 packaged checks, schema 14 upgrade, and commercial listener smoke.
 
 | Record | Value |

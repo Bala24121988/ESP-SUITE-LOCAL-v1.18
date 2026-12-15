@@ -47,8 +47,8 @@ def schema_upgrade(root, version):
 
 
 @contextmanager
-def running_portal(handler, path, *, pilot=False):
-    with suite.SuiteServer(0, path, handler, RLock(), pilot=pilot) as server:
+def running_portal(handler, path, **options):
+    with suite.SuiteServer(0, path, handler, RLock(), **options) as server:
         assert server.server_address[0] == '127.0.0.1'
         worker = Thread(target=server.serve_forever)
         worker.start()

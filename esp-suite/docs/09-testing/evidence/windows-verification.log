@@ -1,0 +1,36 @@
+2026-12-15T16:10:00.173494+05:30 Windows-11-10.0.26300-SP0 Python 3.15.2 SQLite 3.53.4
+65 source pins matched; manifest SHA-256 75746a25f4d7437c8f98af1c7a67462fdc043a055796bdf235cca60f74b0a461
+58 Python files compiled in memory
+node --version [0.028s] exit=0
+v26.15.0
+openssl version [0.023s] exit=0
+OpenSSL 3.5.6 7 Apr 2026 (Library: OpenSSL 3.5.6 7 Apr 2026)
+node --check verify_browser.mjs [0.071s] exit=0
+node --check static/template-editor.js [0.060s] exit=0
+node --check static/authenticator-qr.js [0.055s] exit=0
+-B verify_remediation.py [2.111s] exit=0
+test_ai_concurrent_last_credit (__main__.Remediation.test_ai_concurrent_last_credit) ... ok
+test_ai_expired_retry_commits_exactly_once (__main__.Remediation.test_ai_expired_retry_commits_exactly_once) ... ok
+test_ai_same_request_recovers_without_cross_tenant_credit (__main__.Remediation.test_ai_same_request_recovers_without_cross_tenant_credit) ... ok
+test_ai_timeout_and_rollback (__main__.Remediation.test_ai_timeout_and_rollback) ... ok
+test_malformed_provider_snapshot_does_not_stop_reconciliation (__main__.Remediation.test_malformed_provider_snapshot_does_not_stop_reconciliation) ... ok
+test_refund_before_charge_is_durable (__main__.Remediation.test_refund_before_charge_is_durable) ... ok
+test_refund_intake_and_application_rollback (__main__.Remediation.test_refund_intake_and_application_rollback) ... ok
+test_schema14_restore_carries_webhooks_and_usage (__main__.Remediation.test_schema14_restore_carries_webhooks_and_usage) ... ok
+test_usage_query_plan_and_time_window (__main__.Remediation.test_usage_query_plan_and_time_window) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 1.660s
+
+OK
+-B verify_local_baseline.py [4.323s] exit=0
+PASS DB-TC-001 schema 12 to 15 fixture retained existing tenants
+PASS DB-TC-001 schema 13 to 15 fixture retained existing tenants
+PASS UI-TC-002 empty delivery report and seven zero-count CSV dates
+PASS UI-TC-001 signed-in HTTP smoke for 13 portal pages
+PASS RECOVERY-TC-001 snapshot and restore commands took 0.792s; restored sign-in passed
+PASS EMAIL-TC-001 admission held without transport, replay stayed idempotent, suppression enforced
+PASS TENANT-TC-001 two synthetic owners received their own contact and report scope
+PASS BILLING-TC-001 simulated payment replay and two requests competing for the last plan recipient
+-B verify_commercial.py [5.625s] exit=0
+PASS: commercial startup, MFA, organization approval, DNS ownership, held API/campaign/automation, and scoped reporting

@@ -16,6 +16,16 @@ import dispatch
 import dispatch_guard
 
 
+def new_id(prefix):
+    """Allocate an opaque identifier that fits the suite's existing slug formats."""
+    return f'{prefix}-{secrets.token_hex(12)}'
+
+
+def tenant_choices(path):
+    with closing(admin.connect(path)) as db:
+        return db.execute('SELECT id,name FROM v18_tenants ORDER BY name,id').fetchall()
+
+
 SCHEMA = """
 CREATE TABLE v18_tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL,
                          rpm INTEGER, hourly INTEGER, daily INTEGER, monthly INTEGER, created_at INTEGER);

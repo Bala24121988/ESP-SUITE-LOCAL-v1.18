@@ -1,5 +1,9 @@
 # Database schema inventory
 
+The current Commercial RC3 remediation uses schema 15. It retains schema 14 application data and transactionally rebuilds `client_webhook_inbox` so authenticated refunds can wait for a verified payment link. Pending refunds can have a nullable checkout reference. A partial index supports unresolved refunds by payment ID. The covering index `v18_usage(tenant,ts,recipients)` supports tenant quota windows. [Migration](../../suite.py#L78) · [Query plans and benchmark](../10-performance/USAGE_LEDGER_OPTIMIZATION.md)
+
+A populated schema 14 snapshot was restored into a fresh directory, upgraded, reopened, and compared for retained usage and inbox records. Integrity and foreign-key checks passed. SQLite durability and busy timeout settings follow the existing connection behavior. Preserve the pre-upgrade schema 14 snapshot and app for rollback and retain later records for reconciliation. [Verification](../09-testing/REMEDIATION_VERIFICATION.md)
+
 Commercial RC3 schema 14 adds `suite_commercial_domain_challenges`, keyed by tenant and domain, to the schema 13 inventory below. [RC3 database migration evidence](../16-engineering-history/2026-12-15-rc3-integration.md)
 
 | Record | Value |

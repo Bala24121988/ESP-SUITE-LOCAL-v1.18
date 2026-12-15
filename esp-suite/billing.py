@@ -1,4 +1,4 @@
-"""Demo subscriptions and an idempotent local payment ledger."""
+"""Local subscriptions and an idempotent test payment ledger."""
 
 from contextlib import closing
 from datetime import date, datetime, timezone
@@ -7,6 +7,14 @@ import secrets
 import time
 
 from model import admin
+
+
+LEGACY_PLAN_NAMES = {'Demo Starter': 'Starter', 'Demo Growth': 'Growth', 'Demo Scale': 'Scale'}
+
+
+def plan_display_name(name):
+    """Show current names for presets stored in older workspaces and invoices."""
+    return LEGACY_PLAN_NAMES.get(name, name)
 
 
 SCHEMA = """
@@ -37,9 +45,9 @@ def initialize(path):
     with closing(admin.connect(path)) as db, db:
         db.executescript(SCHEMA)
         db.executemany('INSERT OR IGNORE INTO demo_plans VALUES(?,?,?,?)', (
-            ('starter', 'Demo Starter', 1900, 19000),
-            ('growth', 'Demo Growth', 4900, 49000),
-            ('scale', 'Demo Scale', 9900, 99000),
+            ('starter', 'Starter', 1900, 19000),
+            ('growth', 'Growth', 4900, 49000),
+            ('scale', 'Scale', 9900, 99000),
         ))
 
 
@@ -62,7 +70,7 @@ def create_plan(path, plan, name, monthly, annual):
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{2,32}', plan) or not 1 <= len(name) <= 80:
         raise ValueError('Use a plan ID of 3–33 letters, digits, dashes or underscores, and a name.')
     if not 0 < monthly <= 100000000 or not 0 < annual <= 100000000:
-        raise ValueError('Demo prices must be between $0.01 and $1,000,000.00.')
+        raise ValueError('Plan prices must be between $0.01 and $1,000,000.00.')
     with closing(admin.connect(path)) as db, db:
         db.execute('INSERT INTO demo_plans VALUES(?,?,?,?)', (plan, name, monthly, annual))
 
@@ -74,7 +82,7 @@ def assign_plan(path, tenant, plan, cadence):
         if not db.execute('SELECT 1 FROM v18_tenants WHERE id=?', (tenant,)).fetchone():
             raise ValueError('Unknown tenant')
         if not db.execute('SELECT 1 FROM demo_plans WHERE id=?', (plan,)).fetchone():
-            raise ValueError('Unknown demo plan')
+            raise ValueError('Plan unavailable.')
         changed = db.execute('''INSERT INTO demo_subscriptions VALUES(?,?,?,1,?)
                               ON CONFLICT(tenant) DO UPDATE SET plan=excluded.plan,cadence=excluded.cadence,
                               active=1,changed_at=excluded.changed_at
@@ -110,7 +118,7 @@ def issue_invoice(path, tenant):
         plan = db.execute('''SELECT s.cadence,p.name,p.monthly_cents,p.annual_cents FROM demo_subscriptions s
                              JOIN demo_plans p ON p.id=s.plan WHERE s.tenant=? AND s.active=1''', (tenant,)).fetchone()
         if plan is None:
-            raise ValueError('Assign an active demo plan before issuing an invoice.')
+            raise ValueError('Assign an active plan before issuing an invoice.')
         period, start, end = interval(plan['cadence'], now)
         existing = db.execute('''SELECT id,service_start,service_end FROM demo_invoices
                                   WHERE tenant=? AND service_start<? AND service_end>?''', (tenant, end, start)).fetchone()
@@ -139,5 +147,5 @@ def simulate_payment(path, invoice_id):
         db.execute('BEGIN IMMEDIATE')
         invoice = db.execute('SELECT tenant,cents,status FROM demo_invoices WHERE id=?', (invoice_id,)).fetchone()
         if invoice is None:
-            raise ValueError('Unknown demo invoice')
+            raise ValueError('Invoice unavailable.')
         record_demo_payment(db, invoice_id, invoice, int(time.time()))

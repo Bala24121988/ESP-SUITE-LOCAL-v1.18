@@ -96,7 +96,7 @@ if (editor) {
     ]},
   };
   const mergeExamples = {first_name: 'Alex', email: 'preview@recipient.example.test'};
-  const settings = ['name', 'id', 'subject', 'theme', 'personalize'];
+  const settings = ['name', 'subject', 'theme', 'personalize'];
   const history = [];
   let historyIndex = -1;
   let blocks = [];
@@ -104,7 +104,6 @@ if (editor) {
   let library = [];
   let dragging = null;
   let dropTarget = null;
-  let customId = Boolean(editor.elements.id.value);
   let initial = '';
   let saving = false;
   let dialogAction = null;
@@ -787,13 +786,13 @@ if (editor) {
           csrf: editor.elements.csrf.value, request: lastRequest.id, brief: brief.value, tone: tone.value,
         })});
         const payload = await response.json();
+        if (Number.isInteger(payload.credits)) available.textContent = payload.credits;
         if (!response.ok) {
-          if (payload.error !== 'This draft is already being generated.') lastRequest = null;
+          if (response.status < 500 && payload.error !== 'This draft is already being generated.') lastRequest = null;
           throw new Error(payload.error);
         }
         lastRequest = null;
         draft = payload.draft;
-        available.textContent = payload.credits;
         ai.querySelector('#ai-result-subject').textContent = 'Subject: ' + draft.subject;
         ai.querySelector('#ai-result-body').textContent = draft.heading + '\n\n' + draft.body;
         result.hidden = false;
@@ -848,13 +847,6 @@ if (editor) {
     });
   }
 
-  editor.elements.id.addEventListener('input', () => { customId = Boolean(editor.elements.id.value); });
-  editor.elements.name.addEventListener('input', () => {
-    if (customId || editor.elements.id.readOnly) return;
-    const name = editor.elements.name.value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-|-$/g, '');
-    editor.elements.id.value = name.length > 2 ? name : (name ? 'email-' + name : '');
-  });
   for (const setting of settings) {
     const field = editor.elements[setting];
     field.addEventListener('input', refreshPreview);

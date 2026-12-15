@@ -25,6 +25,16 @@
 
 ## RC3 integration regressions
 
+| ID | Priority | Confirmed issue | Record |
+| --- | --- | --- | --- |
+| ESP-EMAIL-001 | P1 | Welcome automation omits both one-click headers | [Defect](ESP-EMAIL-001.md) |
+| ESP-BILLING-001 | P2 | Refund intake loses events ahead of charge reconciliation | [Defect](ESP-BILLING-001.md) |
+| ESP-AI-001 | P2 | Expired draft retry rolls back the refund it reports | [Defect](ESP-AI-001.md) |
+| ESP-DB-001 | P2 | Tenant quota queries scan the usage ledger under the SQLite write lock | [Defect](ESP-DB-001.md) |
+| ESP-BILLING-002 | P2 | Malformed provider snapshot can stop the Test Mode worker | [Defect](ESP-BILLING-002.md) |
+
+All five records have local verification. The release gates track hosted merchant, Postal/DKIM, deployment, capacity and owner acceptance. [Execution evidence](../09-testing/REMEDIATION_VERIFICATION.md)
+
 | ID | Severity and scope | Finding and resolution | Evidence |
 | --- | --- | --- | --- |
 | TEST-0001 | P2 · release verification | Legacy migration fixtures retained the schema 14 commercial table when modeling old schemas. Restored the intended fixture shape without changing application migration. | Original legacy assertions and the 19-check package now pass. |

@@ -1,0 +1,81 @@
+2026-12-15T16:16:23.237937+05:30 Baseline 34481a4 (expected failures)
+verify_commercial.py exit=1 (expected nonzero)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import sys,runpy; sys.path.insert(0,'C:\\Users\\jbfba\\AppData\\Local\\Temp\\esp-baseline-defects-85n8bv1b\\esp-suite'); sys.argv[0]='D:\\ESP\\ESP-SUITE-LOCAL-v1.18\\esp-suite\\verify_commercial.py'; runpy.run_path(sys.argv[0],run_name="__main__")
+                                                                                                                                                                                                            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen runpy>", line 292, in run_path
+  File "<frozen runpy>", line 97, in _run_module_code
+  File "<frozen runpy>", line 87, in _run_code
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_commercial.py", line 219, in <module>
+    main()
+    ~~~~^^
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_commercial.py", line 214, in main
+    verify_held_workflow(path, tenant, 'owner-' + request['id'], 'rival')
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_commercial.py", line 147, in verify_held_workflow
+    assert len(links) == 1 and links[0].startswith('<https://workspace.example.com/unsubscribe/'), kind
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: welcome
+
+verify_remediation.py exit=1 (expected nonzero)
+test_ai_expired_retry_commits_exactly_once (__main__.Remediation.test_ai_expired_retry_commits_exactly_once) ... FAIL
+test_refund_before_charge_is_durable (__main__.Remediation.test_refund_before_charge_is_durable) ... ERROR
+test_usage_query_plan_and_time_window (__main__.Remediation.test_usage_query_plan_and_time_window) ... FAIL
+test_malformed_provider_snapshot_does_not_stop_reconciliation (__main__.Remediation.test_malformed_provider_snapshot_does_not_stop_reconciliation) ... ERROR
+
+======================================================================
+ERROR: test_refund_before_charge_is_durable (__main__.Remediation.test_refund_before_charge_is_durable)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_remediation.py", line 131, in test_refund_before_charge_is_durable
+    self.assertEqual(db.execute("SELECT state FROM client_webhook_inbox WHERE id='early-refund'").fetchone()[0],
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+======================================================================
+ERROR: test_malformed_provider_snapshot_does_not_stop_reconciliation (__main__.Remediation.test_malformed_provider_snapshot_does_not_stop_reconciliation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_remediation.py", line 190, in test_malformed_provider_snapshot_does_not_stop_reconciliation
+    self.assertTrue(inbox.process_one(self.path, self.provider, self.now + 10))
+                    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\jbfba\AppData\Local\Temp\esp-baseline-defects-85n8bv1b\esp-suite\suite_payment_inbox.py", line 149, in process_one
+    reconcile(path, provider, row, now)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\jbfba\AppData\Local\Temp\esp-baseline-defects-85n8bv1b\esp-suite\suite_payment_inbox.py", line 134, in reconcile
+    update_remote(path, row['reference'], snapshot, event=event, payment=payment)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\jbfba\AppData\Local\Temp\esp-baseline-defects-85n8bv1b\esp-suite\suite_plans.py", line 267, in update_remote
+    state = PROVIDER_STATES.get(payload.get('status'))
+TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+
+======================================================================
+FAIL: test_ai_expired_retry_commits_exactly_once (__main__.Remediation.test_ai_expired_retry_commits_exactly_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_remediation.py", line 72, in test_ai_expired_retry_commits_exactly_once
+    self.assertEqual(self.credit_state(), ('refunded', 1))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('pending', 0) != ('refunded', 1)
+
+First differing element 0:
+'pending'
+'refunded'
+
+- ('pending', 0)
++ ('refunded', 1)
+
+======================================================================
+FAIL: test_usage_query_plan_and_time_window (__main__.Remediation.test_usage_query_plan_and_time_window)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\ESP\ESP-SUITE-LOCAL-v1.18\esp-suite\verify_remediation.py", line 184, in test_usage_query_plan_and_time_window
+    self.assertIn('COVERING INDEX v18_usage_tenant_ts_recipients', plan)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'COVERING INDEX v18_usage_tenant_ts_recipients' not found in 'SCAN v18_usage'
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.436s
+
+FAILED (failures=2, errors=2)

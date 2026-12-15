@@ -56,8 +56,8 @@ def exercise(server, codes):
     assert 'private@studio.example.test' in paper.request('/contacts')[1]
     assert 'private@studio.example.test' not in north.request('/contacts')[1]
     assert 'reader@news.example.test' not in paper.request('/contacts')[1]
-    assert 'Demo Starter' in north.request('/billing')[1]
-    assert 'Demo Starter' not in paper.request('/billing')[1]
+    assert '<td>Starter</td>' in north.request('/billing')[1]
+    assert '<td>Starter</td>' not in paper.request('/billing')[1]
     for browser in (north, viewer, paper):
         for path in ('/', '/team', '/sending', '/templates', '/campaigns', '/automation', '/analytics', '/billing', '/developers', '/account'):
             status, page = browser.request(path)
@@ -86,8 +86,8 @@ def exercise(server, codes):
 
     def key(browser):
         status, page = browser.post('/sending', 'credential-issue', channel='api')
-        assert status == 200 and 'Demo key shown once' in page
-        secret = re.search(r'Demo key shown once</strong><code>([^<]+)', page)[1]
+        assert status == 200 and 'Key shown once' in page
+        secret = re.search(r'Key shown once</strong><code>([^<]+)', page)[1]
         assert secret not in browser.request('/sending')[1]
         credential = re.search(r'name="credential" value="([^"]+)', page)[1]
         assert browser.post('/sending', 'credential-activate', credential=credential)[0] == 303
@@ -143,7 +143,8 @@ def exercise(server, codes):
     event |= {'event': 'transactional-event', 'template': template['id'], 'sender': sender}
     assert north.post('/automation', 'simulate', key=north_key, **event)[0] == 303
     assert north.post('/automation', 'simulate', key=north_key, **event)[0] == 303
-    assert 'transactional-event' not in paper.request('/automation')[1]
+    assert event['recipient'] in north.request('/automation')[1]
+    assert event['recipient'] not in paper.request('/automation')[1]
     with closing(model.admin.connect(server.database)) as db:
         assert db.execute("SELECT COUNT(*) FROM customer_events WHERE tenant='northstar'").fetchone()[0] == 2
         assert db.execute("SELECT COUNT(*) FROM v18_usage WHERE tenant='northstar'").fetchone()[0] == before + 3
@@ -175,7 +176,7 @@ def exercise(server, codes):
         assert db.execute("SELECT COUNT(*) FROM v18_usage WHERE tenant='northstar'").fetchone()[0] == before + 3
     assert north.post('/contacts', 'save', **(withdrawn | {'status': 'granted'}))[0] == 303
     assert north.post('/campaigns', 'simulate', id=group['id'], key=north_key)[0] == 303
-    assert 'december-list · 2 contacts' in north.request('/campaigns')[1]
+    assert 'December list · 2 contacts' in north.request('/campaigns')[1]
     assert 'Transactional' in north.request('/analytics')[1] and 'Transactional' not in paper.request('/analytics')[1]
     with closing(model.admin.connect(server.database)) as db:
         assert db.execute("SELECT COUNT(*) FROM v18_usage WHERE tenant='northstar'").fetchone()[0] == before + 5

@@ -61,7 +61,7 @@ class RazorpayTest:
                         raise ProviderError('Razorpay test mode could not process the request.',
                                             rejected=response.status in {400, 401, 403, 404, 422})
                     result = json.loads(response.read(65536))
-        except (OSError, HTTPException, UnicodeError, json.JSONDecodeError) as error:
+        except (OSError, HTTPException, UnicodeError, json.JSONDecodeError, RecursionError) as error:
             raise ProviderError('Razorpay test mode did not return a usable response.') from error
         if not isinstance(result, dict):
             raise ProviderError('Razorpay test mode returned an unexpected response.')

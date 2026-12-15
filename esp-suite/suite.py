@@ -43,7 +43,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -115,12 +115,15 @@ def upgrade_db(db, version):
         db.execute('CREATE UNIQUE INDEX client_provider_invoice ON client_payments(provider_invoice) WHERE provider_invoice IS NOT NULL')
         db.execute("""CREATE UNIQUE INDEX client_paid_period ON client_payments(subscription,period_end)
                       WHERE provider_invoice IS NOT NULL""")
-        for statement in suite_payment_inbox.SCHEMA:
+        for statement in suite_payment_inbox.V12_SCHEMA:
             db.execute(statement)
     if version < 13:
         db.execute(identity.PASSWORD_SCHEMA)
     if version < 14:
         db.execute(model.COMMERCIAL_CHALLENGES)
+    if version < 15:
+        suite_payment_inbox.migrate(db)
+        db.execute('CREATE INDEX IF NOT EXISTS v18_usage_tenant_ts_recipients ON v18_usage(tenant,ts,recipients)')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
 
 
@@ -215,6 +218,7 @@ def provision_owner(path, actor, tenant, form, *, password_auth=False):
         else:
             if owner:
                 raise ValueError('This tenant already has a customer owner.')
+            account = account or model.new_id('owner')
             code = identity.create_account(db, account, form.get('name', '').strip(), 'admin', surface='customer',
                                            credential=credential)
             db.execute('INSERT INTO customer_members VALUES (?,?)', (account, tenant))
@@ -292,7 +296,9 @@ class SuiteAdminHandler(app.Handler):
                 message = 'The plan change could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = suite_pricing_views.operator(suite_plans.catalog(path, public=False), suite_plans.admin_overview(path),
                                               session, provider=bool(provider), message=message,
-                                              events=suite_payment_inbox.recent(path))
+                                              events=suite_payment_inbox.recent(path),
+                                              awaiting_link=suite_plans.admin_overview(path, awaiting_link=True)
+                                              if provider and session.can_manage else ())
         return self.reply(status, views.shell('Plan catalog', content, active='/client-plans', session=session,
                                              menu=pilot_admin_menu(session, commercial=self.server.commercial)))
 
@@ -362,7 +368,8 @@ class SuiteAdminHandler(app.Handler):
             return self.reply(HTTPStatus.BAD_REQUEST, views.shell('Delivery report', body, active='/queue', session=session))
         if url.path.endswith('/export'):
             return self.reply(HTTPStatus.OK, suite_reports.export(rows), media='text/csv; charset=utf-8', download='delivery-report.csv')
-        body = '<div class="page-title"><h1>Reports</h1></div>' + customer_views.delivery_report('/reports', rows, days, tenant=tenant)
+        body = '<div class="page-title"><h1>Reports</h1></div>' + customer_views.delivery_report(
+            '/reports', rows, days, tenant=tenant, tenants=model.tenant_choices(self.server.database))
         return self.reply(HTTPStatus.OK, views.shell('Reports', body, active='/queue', session=session))
 
     def queue_view(self, rows, state, session, message=''):
@@ -389,14 +396,13 @@ class SuiteAdminHandler(app.Handler):
         owner = workspace_owner(self.server.database, tenant['id'])
         content = '<p>Activate this tenant to provision customer access.</p>'
         if owner:
-            content = f'<p>{views.esc(owner["name"])} · {views.esc(owner["id"])}</p>'
+            content = f'<p>{views.esc(owner["name"])}</p>'
         if session.can_manage and tenant['active']:
             if owner:
                 fields = customer_views.hidden('account', owner['id'])
                 action = views.operation_button('customer-owner-reset', 'Reset owner access')
             else:
-                fields = customer_views.input_field('Owner account ID', 'account', 32)
-                fields += customer_views.input_field('Owner display name', 'name', 80)
+                fields = customer_views.input_field('Owner display name', 'name', 80)
                 action = views.operation_button('customer-owner-provision', 'Provision owner', 'primary')
             if self.server.password_auth:
                 fields += views.password_inputs(email=True)
@@ -495,6 +501,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
                            password_auth=self.server.password_auth, commercial=self.server.commercial)
+
+    def login_step_view(self, attempt, **kwargs):
+        return views.login_step(attempt, layout=suite_customer_layout, **kwargs)
 
     def render(self, page, session, *, status=HTTPStatus.OK, message='', result=None):
         if self.server.pilot:
@@ -623,19 +632,23 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.BAD_REQUEST)
         return self.reply(HTTPStatus.NO_CONTENT)
 
-    def workspace_request(self, message='', *, issued=None):
-        if issued:
+    def workspace_request(self, message='', *, issued=None, registered=False):
+        if registered and self.server.password_auth:
+            content = '''<section class="login panel"><h1>Workspace requested</h1>
+<p>Sign in with the email and password you chose while your workspace awaits platform approval.</p>
+<a class="button primary" href="/login">Sign in</a></section>'''
+        elif issued:
             content = f'''<section class="login panel"><h1>Workspace requested</h1>
 <p>Keep this one-time display of your customer owner code. You can sign in while your workspace awaits platform approval.</p>
 <div class="notice"><strong>Customer owner access code</strong><code id="requested-owner-code">{views.esc(issued)}</code></div>
 <a class="button primary" href="/login">Sign in</a></section>'''
         else:
             fields = customer_views.input_field('Workspace name', 'name', 120)
-            fields += customer_views.input_field('Workspace ID', 'tenant', 64)
-            fields += customer_views.input_field('Owner account ID', 'account', 32)
             fields += customer_views.input_field('Owner display name', 'owner', 80)
+            if self.server.password_auth:
+                fields += views.password_inputs(email=True, confirm=True)
             content = f'''<section class="login panel"><h1>Request a workspace</h1>
-<p>Requests in this demo require platform approval.</p>{views.notice(message)}
+<p>Workspace requests require platform approval.</p>{views.notice(message)}
 <form class="operation" method="post" action="/request-workspace">{fields}
 <button class="primary">Request workspace</button></form><p><a href="/login">Back to sign in</a></p></section>'''
         return suite_customer_layout('Request a workspace', content)
@@ -647,20 +660,26 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.NOT_FOUND)
         try:
             form = self.read_form()
-            tenant = form.get('tenant', '').strip()
-            account = form.get('account', '').strip()
+            tenant = form.get('tenant', '').strip() or model.new_id('tenant')
+            account = form.get('account', '').strip() or model.new_id('owner')
+            credential = None
+            if self.server.password_auth:
+                if form.get('password') != form.get('confirm'):
+                    raise ValueError('The passwords did not match.')
+                credential = identity.password_config(form.get('email', ''), form.get('password', ''))
             with closing(model.admin.connect(self.server.database)) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 model.admin.create_tenant(db, tenant, form.get('name', '').strip(), 60, 1000, 5000, 100000,
                                           in_transaction=True)
-                code = identity.create_account(db, account, form.get('owner', '').strip(), 'admin', surface='customer')
+                code = identity.create_account(db, account, form.get('owner', '').strip(), 'admin', surface='customer',
+                                               credential=credential)
                 db.execute('INSERT INTO customer_members VALUES (?,?)', (account, tenant))
                 model.admin.audit(db, tenant, 'workspace_requested', 'pending')
         except (ValueError, sqlite3.IntegrityError) as error:
             message = ('That workspace or account ID is already in use.' if isinstance(error, sqlite3.IntegrityError)
                        else str(error))
             return self.reply(HTTPStatus.BAD_REQUEST, self.workspace_request(message))
-        return self.reply(HTTPStatus.CREATED, self.workspace_request(issued=code))
+        return self.reply(HTTPStatus.CREATED, self.workspace_request(issued=code, registered=True))
 
     def account_view(self, staff, session, *args, **kwargs):
         return views.account(staff, session, *args, **kwargs, layout=suite_customer_layout,
@@ -699,7 +718,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return customer.apply(self.server.database, page, tenant, session.account, form, password_auth=True)
         if page == '/forms':
             if not self.server.demo_signup:
-                raise ValueError('Subscriber forms are available in the disposable demo.')
+                raise ValueError('Subscriber forms are unavailable in this workspace.')
             return suite_signup.apply(self.server.database, tenant, form)
         if page == '/billing':
             return suite_billing.apply(self.server.database, tenant, form)
@@ -921,7 +940,13 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             workspace = customer.scope(path, session.account) if session else None
             if not workspace or not workspace['active']:
                 return self.reply(HTTPStatus.FORBIDDEN)
-            result = suite_ai.generate(path, workspace['id'], form, self.server.ai_provider)
+            tenant = workspace['id']
+            try:
+                result = suite_ai.generate(path, tenant, form, self.server.ai_provider)
+            except ValueError as error:
+                return self.json_reply(HTTPStatus.BAD_REQUEST, {'error': str(error), 'credits': suite_ai.credits(path, tenant)})
+        except sqlite3.Error:
+            return self.json_reply(HTTPStatus.SERVICE_UNAVAILABLE, {'error': 'The workspace could not confirm your draft. Retry this request.'})
         except (ValueError, UnicodeError) as error:
             return self.json_reply(HTTPStatus.BAD_REQUEST, {'error': str(error)})
         return self.json_reply(HTTPStatus.OK, result)
@@ -1002,7 +1027,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.NOT_FOUND)
         if route[2]:
             form = '<form method="post"><button class="primary">Confirm signup</button></form>'
-            content = '<p>Confirm your consent for this demo subscription.</p>' + form
+            content = '<p>Confirm your consent to receive emails from this workspace.</p>' + form
             return self.signup_response(HTTPStatus.OK, 'Confirm subscription', content)
         definition = suite_signup.get_form(self.server.database, route[1])
         if definition is None:
@@ -1025,7 +1050,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 path = self.server.database
                 if route[2]:
                     suite_signup.confirm_signup(path, route[2])
-                    content = '<p>Your subscription has been confirmed for this demo.</p>'
+                    content = '<p>Your subscription has been confirmed.</p>'
                     return self.signup_response(HTTPStatus.OK, 'Subscribed', content)
                 form = self.read_form()
                 token = suite_signup.request_signup(path, route[1], form)
@@ -1033,9 +1058,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 if route[2]:
                     return self.signup_response(HTTPStatus.BAD_REQUEST, 'Subscription unavailable', views.notice(str(error)))
                 return self.signup_page(str(error))
-        content = '<p>The demo records a request first, then asks for confirmation.</p>'
+        content = '<p>A confirmation is required to complete this request.</p>'
         if token:
-            content += f'<a class="button primary" href="/subscribe/confirm/{views.esc(token)}">Open demo confirmation</a>'
+            content += f'<a class="button primary" href="/subscribe/confirm/{views.esc(token)}">Open confirmation</a>'
         return self.signup_response(HTTPStatus.OK, 'Subscription requested', content)
 
     def unsubscribe_reply(self, status):
@@ -1126,8 +1151,6 @@ class SuiteServer(app.Preview):
         hostname = pilot_hostname(pilot_origin) if pilot_origin else ''
         if require_mfa and tls is None and not pilot_origin:
             raise ValueError('Required browser MFA needs HTTPS.')
-        if password_auth and (not pilot or not require_mfa or (tls is None and not pilot_origin)):
-            raise ValueError('Pilot password sign-in requires HTTPS and MFA.')
         if commercial and (not password_auth or payment_provider or demo_signup or delivery_lab
                            or (customer_portal and not pilot_origin) or (not customer_portal and tls is None)):
             raise ValueError('Commercial mode requires private admin TLS, an HTTPS customer origin, and password sign-in.')
@@ -1176,7 +1199,7 @@ def set_operator_login(directory, account, email):
         raise ValueError('Set the password from a private interactive terminal.')
     path = directory / DATABASE
     if not path.is_file() or path.is_symlink():
-        raise ValueError('Select the existing pilot workspace.')
+        raise ValueError('Select an existing ESP workspace.')
     password = getpass('New password: ')
     if password != getpass('Confirm password: '):
         raise ValueError('The new passwords did not match.')
@@ -1188,6 +1211,33 @@ def set_operator_login(directory, account, email):
             identity.set_password(db, account, credential)
             identity.audit(db, 'private-operator', account, 'staff-password-changed')
     print('Password saved.')
+
+
+def has_platform_login(db):
+    return db.execute("""SELECT 1 FROM staff s JOIN staff_passwords p ON s.id=p.account AND s.surface=p.surface
+                         WHERE s.active=1 AND s.role='admin' AND s.surface='platform'""").fetchone() is not None
+
+
+def bootstrap_local_logins(database, *, demo=False):
+    accounts = [('workspace-admin', 'admin@workspace.example.test', 'Super Admin')]
+    if demo:
+        accounts.append(('northstar-owner', 'owner@workspace.example.test', 'Customer owner'))
+    issued = []
+    with closing(model.admin.connect(database)) as db:
+        for account, email, label in accounts:
+            password = secrets.token_urlsafe(24)
+            credential = identity.password_config(email, password)
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                if account == 'workspace-admin' and has_platform_login(db):
+                    continue
+                if db.execute('SELECT 1 FROM staff_passwords WHERE account=?', (account,)).fetchone():
+                    continue
+                identity.set_password(db, account, credential)
+                identity.audit(db, 'private-operator', account, 'staff-password-initialized')
+                issued.append((label, email, password))
+    for label, email, password in issued:
+        print(f'{label} email: {email}\n{label} initial password: {password}', flush=True)
 
 
 def main():
@@ -1202,7 +1252,9 @@ def main():
     parser.add_argument('--pilot', action='store_true', help='enable persistent invite-only organization enrollment')
     parser.add_argument('--commercial', action='store_true', help='run commercial workspace enrollment with HTTPS and MFA')
     parser.add_argument('--check-commercial', action='store_true', help='validate the commercial configuration without opening the workspace')
-    parser.add_argument('--password-auth', action='store_true', help='use email and password for both pilot portals')
+    parser.add_argument('--password-auth', action='store_true', help='compatibility flag for the default email and password sign-in')
+    parser.add_argument('--bootstrap-local-login', action='store_true',
+                        help='issue an initial password for an existing loopback workspace without a platform password login')
     parser.add_argument('--set-login', metavar='ACCOUNT', help='set the password of an existing account from a private terminal')
     parser.add_argument('--login-email', help='email address for --set-login')
     parser.add_argument('--pilot-origin', '--customer-origin', dest='pilot_origin',
@@ -1218,6 +1270,9 @@ def main():
     transfers.add_argument('--restore', type=Path, metavar='FILE', help='restore a local suite snapshot to an empty workspace')
     transfers.add_argument('--init-workspace', action='store_true', help='initialize a workspace without starting services')
     args = parser.parse_args()
+    if args.bootstrap_local_login and any((args.pilot_origin, args.commercial, args.secure_staging,
+                                           args.backup, args.restore, args.init_workspace, args.set_login)):
+        parser.error('--bootstrap-local-login is only for starting a loopback workspace.')
     if args.init_workspace:
         if not args.data_dir or args.commercial or args.set_login or args.login_email or args.check_commercial:
             parser.error('--init-workspace requires --data-dir and runs separately from configuration and sign-in setup.')
@@ -1238,17 +1293,15 @@ def main():
         if any((args.pilot, args.demo, args.backup, args.restore, args.razorpay_test, args.secure_staging,
                 args.delivery_lab, args.set_login, args.login_email)):
             parser.error('--commercial uses its own startup profile. Run test billing and workspace maintenance separately.')
-        args.pilot = args.require_mfa = args.password_auth = args.pause_checkout = True
+        args.pilot = args.require_mfa = args.pause_checkout = True
     if args.set_login or args.login_email:
         if not (args.set_login and args.login_email and args.data_dir):
             parser.error('--set-login needs --login-email and --data-dir.')
         try:
             set_operator_login(args.data_dir, args.set_login, args.login_email)
         except (OSError, ValueError, sqlite3.Error) as error:
-            parser.exit(1, f'Could not set the pilot login: {error}\n')
+            parser.exit(1, f'Could not set the workspace login: {error}\n')
         return
-    if args.password_auth and not (args.pilot and args.require_mfa and args.tls_cert and args.tls_key):
-        parser.error('--password-auth requires pilot mode with HTTPS and MFA.')
     if not all(1024 <= port <= 65535 for port in (args.admin_port, args.customer_port)):
         parser.error('Use ports from 1024 through 65535.')
     if args.admin_port == args.customer_port:
@@ -1326,7 +1379,7 @@ def main():
                 copy_workspace(args.restore, database)
                 print(f'Verified suite snapshot restored to {database}')
                 return
-            path, codes = open_workspace(directory, demo=args.demo)
+            path, new_workspace = open_workspace(directory, demo=args.demo)
             if args.commercial:
                 with closing(model.admin.connect(path)) as db:
                     admin_login = db.execute("""SELECT 1 FROM staff s JOIN staff_passwords p
@@ -1340,22 +1393,23 @@ def main():
                     raise ValueError('Set the Super Admin email and password before starting.')
                 if preview_data:
                     raise ValueError('Select a dedicated commercial workspace without pilot or test billing records.')
-            # Show new codes even if binding a port subsequently fails.
-            if codes and not args.password_auth:
-                print(f'Super Admin access code: {codes[0]}\nSuper Admin auditor code: {codes[1]}', flush=True)
-            if args.demo:
-                print(f'Customer owner access code: {codes[2]}', flush=True)
+            elif not args.pilot_origin and (new_workspace or args.bootstrap_local_login):
+                bootstrap_local_logins(path, demo=args.demo)
+            with closing(model.admin.connect(path)) as db:
+                if not has_platform_login(db):
+                    raise ValueError('Set an existing Super Admin email and password with --set-login, '
+                                     'or use --bootstrap-local-login for a loopback workspace.')
             delivery_lab = suite_delivery_lab.open_lab(directory) if args.delivery_lab else None
             mutations = RLock()
             with SuiteServer(args.admin_port, path, SuiteAdminHandler, mutations, tls=tls, require_mfa=args.require_mfa,
                              delivery_lab=delivery_lab, pilot=args.pilot, payment_provider=payment_provider,
-                             password_auth=args.password_auth, commercial=args.commercial) as management:
+                             password_auth=True, commercial=args.commercial) as management:
                 with SuiteServer(args.customer_port, path, SuiteCustomerHandler, mutations,
                                  tls=None if args.pilot_origin else tls, require_mfa=args.require_mfa,
                                  demo_signup=args.demo, ai_mode=ai_mode, ai_provider=ai_provider,
                                  pilot=args.pilot, pilot_origin=args.pilot_origin or '', payment_provider=payment_provider,
                                  pause_checkout=args.pause_checkout, secure_staging=args.secure_staging,
-                                 password_auth=args.password_auth, commercial=args.commercial) as portal:
+                                 password_auth=True, commercial=args.commercial) as portal:
                     management.pilot_customer_origin = portal.browser_origin
                     print(f'Super Admin at {management.scheme}://127.0.0.1:{management.server_port}/', flush=True)
                     print(f'Customer Workspace at {portal.browser_origin}/', flush=True)

@@ -10,7 +10,7 @@ import secrets
 from urllib.parse import urlsplit
 
 import customer
-from model import admin, commercial_admin
+from model import admin, commercial_admin, new_id
 
 
 SCHEMA = (
@@ -98,6 +98,8 @@ def save_profile(path, tenant, form, *, commercial=False):
 
 
 def save(path, tenant, form, *, commercial=False):
+    if not form.get('id'):
+        form = form | {'id': new_id('template')}
     mode = form.get('format', 'plain')
     if mode not in ('plain', 'html'):
         raise ValueError('Select plain text or HTML.')
@@ -231,7 +233,10 @@ def save_design(path, tenant, form, *, commercial=False):
     base = form.get('base_revision', '')
     if not re.fullmatch(r'[0-9]{1,9}', base):
         raise ValueError('Open the email editor again before saving.')
-    template = customer.slug(form.get('id', ''))
+    template = form.get('id', '')
+    if not template and int(base) == 0:
+        template = new_id('template')
+    template = customer.slug(template)
     personalize = form.get('personalize') == 'yes'
     text = [block[key] for block in blocks for key in TEXT_FIELDS[block['type']]]
     if personalize:
@@ -256,7 +261,7 @@ def save_design(path, tenant, form, *, commercial=False):
 
 def load_design(path, tenant, template, revision):
     if not template:
-        return {'id': '', 'name': '', 'subject': '', 'personalize': False, 'base_revision': 0, 'theme': 'indigo',
+        return {'id': new_id('template'), 'name': '', 'subject': '', 'personalize': False, 'base_revision': 0, 'theme': 'indigo',
                 'blocks': []}
     with closing(admin.connect(path)) as db:
         row = db.execute('''SELECT t.*,o.personalize,o.action_url,l.blocks,l.theme,

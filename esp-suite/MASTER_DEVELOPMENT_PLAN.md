@@ -1,5 +1,7 @@
 # Master development plan
 
+ENG-010 implements schema 15 remediation inside the existing sequence. The next work stays within automated verification, representative performance and approved operational readiness. [Implementation tracker](docs/13-defects/IMPLEMENTATION_TRACKER.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-009 · rev. 1 |

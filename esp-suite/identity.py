@@ -200,7 +200,7 @@ def authenticate(path, code, factor, *, surface='platform'):
         return finish_authentication(db, staff, factor)
 
 
-def authenticate_password(path, email, password, factor, *, surface):
+def verify_password(path, email, password, *, surface):
     if not 0 < len(password) <= 128:
         return None
     email = email.strip().lower()
@@ -213,12 +213,24 @@ def authenticate_password(path, email, password, factor, *, surface):
         calculated = password_verifier(password, salt)
         if staff is None or not hmac.compare_digest(staff['verifier'], calculated):
             return None
-        with db:
-            db.execute('BEGIN IMMEDIATE')
-            current = db.execute(query, (email, surface)).fetchone()
-            if current is None or current['revision'] != staff['revision']:
-                return None
-            return finish_authentication(db, current, factor)
+        return staff['id'], staff['revision'], bool(staff['mfa'])
+
+
+def complete_password_login(path, account, revision, factor, *, surface):
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        current = db.execute('''SELECT *,secret IS NOT NULL AS mfa FROM staff
+                              WHERE id=? AND revision=? AND active=1 AND surface=?''',
+                             (account, revision, surface)).fetchone()
+        return finish_authentication(db, current, factor)
+
+
+def authenticate_password(path, email, password, factor, *, surface):
+    verified = verify_password(path, email, password, surface=surface)
+    if verified is None:
+        return None
+    account, revision, _ = verified
+    return complete_password_login(path, account, revision, factor, surface=surface)
 
 
 def finish_authentication(db, staff, factor):

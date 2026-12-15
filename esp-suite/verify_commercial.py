@@ -1,6 +1,8 @@
 """Verify commercial configuration and organization enrollment without network access."""
 
 from contextlib import closing
+from email import policy
+from email.parser import BytesParser
 from email.message import Message
 from html import unescape
 from http import HTTPStatus
@@ -124,13 +126,30 @@ def verify_held_workflow(path, tenant, owner, rival):
     portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': 'campaign', 'name': 'Campaign',
                                                           'sender': sender, 'recipient': recipient, 'template': 'fixture'})
     portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': 'campaign', 'key': key['secret']})
-    portal.apply_operation('/automation', tenant, session, {'operation': 'hold', 'event': 'event', 'sender': sender,
-                                                          'recipient': recipient, 'template': 'fixture', 'key': key['secret']})
+    for trigger in ('welcome', 'confirmation'):
+        portal.apply_operation('/automation', tenant, session, {'operation': 'create', 'id': trigger, 'name': trigger,
+            'trigger': trigger, 'template': 'fixture', 'sender': sender})
+        event = {'operation': 'hold', 'event': trigger, 'workflow': trigger, 'recipient': recipient, 'key': key['secret']}
+        portal.apply_operation('/automation', tenant, session, event)
+        portal.apply_operation('/automation', tenant, session, event)
+    portal.apply_operation('/automation', tenant, session, {'operation': 'hold', 'event': 'receipt', 'sender': sender,
+        'recipient': recipient, 'template': 'fixture', 'key': key['secret']})
     with closing(model.admin.connect(path)) as db:
-        assert [tuple(row) for row in db.execute('SELECT state,attempts,count(*) FROM v18_dispatch GROUP BY state,attempts')] == [('held', 0, 3)]
-        message = db.execute('SELECT message FROM suite_message_data WHERE submission=?', (result['id'],)).fetchone()[0]
-        assert b'List-Unsubscribe-Post: List-Unsubscribe=One-Click' in message
-    assert sum(row[2] for row in suite.suite_reports.summarize(path, tenant, 7)) == 3
+        assert [tuple(row) for row in db.execute('SELECT state,attempts,count(*) FROM v18_dispatch GROUP BY state,attempts')] == [('held', 0, 5)]
+        messages = db.execute("""SELECT CASE WHEN e.id IS NOT NULL THEN e.id
+                         WHEN c.campaign IS NOT NULL THEN 'campaign' ELSE 'api' END AS kind,m.message
+                         FROM suite_message_data m LEFT JOIN customer_events e ON e.submission=m.submission
+                         LEFT JOIN customer_campaign_recipients c ON c.submission=m.submission""").fetchall()
+        for kind, raw in messages:
+            mime = BytesParser(policy=policy.default).parsebytes(raw)
+            links = mime.get_all('List-Unsubscribe', [])
+            if kind in {'api', 'campaign', 'welcome'}:
+                assert len(links) == 1 and links[0].startswith('<https://workspace.example.com/unsubscribe/'), kind
+                assert mime.get_all('List-Unsubscribe-Post', []) == ['List-Unsubscribe=One-Click'], kind
+            else:
+                assert not links and not mime.get_all('List-Unsubscribe-Post'), kind
+        assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 3
+    assert sum(row[2] for row in suite.suite_reports.summarize(path, tenant, 7)) == 5
     assert not any(row[1] for row in suite.suite_reports.summarize(path, rival, 7))
 
 

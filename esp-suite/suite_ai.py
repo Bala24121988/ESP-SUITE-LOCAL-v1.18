@@ -21,6 +21,7 @@ SCHEMA = (
     )""",
 )
 TONES = ('Friendly', 'Professional', 'Concise')
+REQUEST_TTL = 300
 
 
 def balance(db, tenant):
@@ -30,7 +31,20 @@ def balance(db, tenant):
 
 def credits(path, tenant):
     with closing(admin.connect(path)) as db:
+        cutoff = int(time.time()) - REQUEST_TTL
+        if db.execute("""SELECT 1 FROM suite_ai_requests
+                          WHERE tenant=? AND state='pending' AND created<? LIMIT 1""", (tenant, cutoff)).fetchone():
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                expire_requests(db, tenant, cutoff)
         return balance(db, tenant)
+
+
+def expire_requests(db, tenant, cutoff):
+    count = db.execute("""UPDATE suite_ai_requests SET state='refunded'
+        WHERE tenant=? AND state='pending' AND created<?""", (tenant, cutoff)).rowcount
+    if count:
+        db.execute('UPDATE suite_ai_credits SET balance=balance+? WHERE tenant=?', (count, tenant))
 
 
 def grant(path, tenant, amount, actor):
@@ -98,25 +112,29 @@ def generate(path, tenant, form, provider):
     if tone not in TONES:
         raise ValueError('Choose a writing tone.')
     fingerprint = sha256(json.dumps([brief, tone]).encode()).hexdigest()
+    error_message = None
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        expired = db.execute("""UPDATE suite_ai_requests SET state='refunded'
-            WHERE tenant=? AND state='pending' AND created<?""", (tenant, int(time.time()) - 300)).rowcount
-        if expired:
-            db.execute('UPDATE suite_ai_credits SET balance=balance+? WHERE tenant=?', (expired, tenant))
+        now = int(time.time())
+        expire_requests(db, tenant, now - REQUEST_TTL)
         prior = db.execute('SELECT * FROM suite_ai_requests WHERE tenant=? AND id=?', (tenant, ident)).fetchone()
         if prior:
             if prior['fingerprint'] != fingerprint:
-                raise ValueError('Start a new request for an edited brief.')
-            if prior['state'] == 'complete':
+                error_message = 'Start a new request for an edited brief.'
+            elif prior['state'] == 'complete':
                 return {'draft': json.loads(prior['result']), 'credits': balance(db, tenant)}
-            if prior['state'] == 'pending':
-                raise ValueError('This draft is already being generated.')
-            raise ValueError('This request ended and its credit was returned. Start a new request.')
-        debit = db.execute('UPDATE suite_ai_credits SET balance=balance-1 WHERE tenant=? AND balance>0', (tenant,))
-        if not debit.rowcount:
-            raise ValueError('No writing credits remain.')
-        db.execute("INSERT INTO suite_ai_requests VALUES (?,?,?,?,'pending',NULL)", (tenant, ident, fingerprint, int(time.time())))
+            elif prior['state'] == 'pending':
+                error_message = 'This draft is already being generated.'
+            else:
+                error_message = 'This request ended and its credit was returned. Start a new request.'
+        else:
+            debit = db.execute('UPDATE suite_ai_credits SET balance=balance-1 WHERE tenant=? AND balance>0', (tenant,))
+            if debit.rowcount:
+                db.execute("INSERT INTO suite_ai_requests VALUES (?,?,?,?,'pending',NULL)", (tenant, ident, fingerprint, now))
+            else:
+                error_message = 'No writing credits remain.'
+    if error_message:
+        raise ValueError(error_message)
 
     try:
         result = validate_draft(provider(brief, tone))
@@ -127,12 +145,15 @@ def generate(path, tenant, form, provider):
                 WHERE tenant=? AND id=? AND state='pending'""", (tenant, ident))
             if refund.rowcount:
                 db.execute('UPDATE suite_ai_credits SET balance=balance+1 WHERE tenant=?', (tenant,))
-        raise ValueError('Draft generation failed. Your credit was returned.') from error
+        reason = 'The writing provider timed out.' if isinstance(error, TimeoutError) else 'Draft generation failed.'
+        raise ValueError(f'{reason} Your credit was returned.') from error
 
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        expire_requests(db, tenant, int(time.time()) - REQUEST_TTL)
         saved = db.execute("""UPDATE suite_ai_requests SET state='complete',result=?
             WHERE tenant=? AND id=? AND state='pending'""", (json.dumps(result), tenant, ident))
-        if not saved.rowcount:
-            raise ValueError('The draft took too long. Your credit was returned.')
-        return {'draft': result, 'credits': balance(db, tenant)}
+        remaining = balance(db, tenant)
+    if not saved.rowcount:
+        raise ValueError('The draft took too long. Your credit was returned.')
+    return {'draft': result, 'credits': remaining}

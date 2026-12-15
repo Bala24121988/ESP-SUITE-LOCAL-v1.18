@@ -5,6 +5,8 @@ import json
 from urllib.parse import quote, urlencode
 
 import suite_reports
+from billing import plan_display_name
+from model import new_id
 from views import date, dollars, esc, notice, operation_button, token
 
 
@@ -35,7 +37,7 @@ def table(columns, rows, empty):
     header = ''.join(f'<th scope="col">{esc(value)}</th>' for value in columns)
     body = ''.join(f'<tr>{"".join(f"<td>{value}</td>" for value in values)}</tr>' for values in rows)
     if not body:
-        body = f'<tr><td colspan="{len(columns)}">{esc(empty)}</td></tr>'
+        body = f'<tr><td class="table-empty" colspan="{len(columns)}">{esc(empty)}</td></tr>'
     return f'<div class="table-scroll"><table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
@@ -137,11 +139,11 @@ def team(rows, session, result, *, password_auth=False):
             verb = 'Suspend' if row['active'] else 'Restore'
             action = form('/team', session, hidden('account', row['id']), operation_button(verb.lower(), verb))
         role = 'Owner' if row['role'] == 'admin' else 'Viewer'
-        items.append((esc(row['name']), esc(row['id']), role, 'Active' if row['active'] else 'Suspended', action))
-    results = table(('Name', 'Account ID', 'Role', 'Status', 'Actions'), items, 'No team members.')
+        items.append((esc(row['name']), role, 'Active' if row['active'] else 'Suspended', action))
+    results = table(('Name', 'Role', 'Status', 'Actions'), items, 'No team members.')
     content = f'<section class="panel">{results}</section>'
     if session.can_manage:
-        fields = input_field('Account ID', 'account', 32) + input_field('Display name', 'name', 80)
+        fields = input_field('Display name', 'name', 80)
         if password_auth:
             fields += views.password_inputs(email=True)
         content += controls('Add a viewer', form('/team', session, fields, operation_button('create', 'Create viewer', 'primary')))
@@ -150,11 +152,19 @@ def team(rows, session, result, *, password_auth=False):
     return content
 
 
+def consent_source_label(source):
+    if source == 'demo seed':
+        return 'Sample contact'
+    if source.startswith('Demo signup '):
+        return 'Signup form ' + source.removeprefix('Demo signup ')
+    return source
+
+
 def contacts(data, session, *, commercial=False):
     rows, lists, *segment_data = data
     columns = ('Email address', 'Consent', 'Source', 'Recorded')
     details = [(esc(row['recipient']), 'Suppressed' if row['suppressed'] else esc(row['status'].capitalize()),
-                esc(row['source']), date(row['updated_at'])) for row in rows]
+                esc(consent_source_label(row['source'])), date(row['updated_at'])) for row in rows]
     filters = ''
     if segment_data:
         columns += ('First name', 'Tags')
@@ -167,22 +177,29 @@ def contacts(data, session, *, commercial=False):
         fields += '<label>Consent<select name="status"><option value="granted">Granted</option><option value="withdrawn">Withdrawn</option></select></label>'
         fields += input_field('Consent source', 'source', 100)
         content += controls('Record consent', form('/contacts', session, fields, operation_button('save', 'Save consent', 'primary')))
-    list_table = table(('List', 'ID', 'Contacts'), [(esc(row['name']), esc(row['id']), row['total']) for row in lists],
+    list_names = {row['id']: row['name'] for row in lists}
+    list_table = table(('List', 'Contacts'), [(esc(row['name']), row['total']) for row in lists],
                        'No contact lists.')
     content += f'<section class="panel stacked"><div class="panel-head"><h2>Contact lists</h2></div>{list_table}</section>'
     if session.can_manage:
-        fields = input_field('List name', 'name', 80) + input_field('List ID', 'list', 48)
+        if lists:
+            options = ''.join(f'<option value="{esc(ident)}">{esc(name)}</option>' for ident, name in list_names.items())
+            fields = f'''<label>Import into<select name="existing_list">
+<option value="">Create a new list</option>{options}</select></label>
+<label>New list name<input name="name" maxlength="80"></label>'''
+        else:
+            fields = input_field('New list name', 'name', 80)
         fields += '<label class="wide-field">CSV contacts<textarea name="csv" rows="5" maxlength="4000" required>email,status,source</textarea></label>'
         content += controls('Import consent records', form('/contacts', session, fields, operation_button('import', 'Import CSV into list', 'primary')))
     if segment_data:
         segments = segment_data[0]
-        rules = table(('Segment', 'ID', 'Contact list', 'Recipient domain', 'Tag', 'Eligible'),
-                      [(esc(row['name']), esc(row['id']), esc(row['list'] or 'Any'),
+        rules = table(('Segment', 'Contact list', 'Recipient domain', 'Tag', 'Eligible'),
+                      [(esc(row['name']), esc(list_names.get(row['list'], 'Any')),
                         esc(row['domain'] or 'Any'), esc(row['tag'] or 'Any'), row['eligible']) for row in segments], 'No saved segments.')
         content += f'<section class="panel stacked"><div class="panel-head"><h2>Segments</h2></div>{rules}</section>'
         if session.can_manage:
             selector = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
-            fields = input_field('Segment name', 'name', 80) + input_field('Segment ID', 'id', 48)
+            fields = input_field('Segment name', 'name', 80)
             fields += f'<label>Base list<select name="list"><option value="">Any list</option>{selector}</select></label>'
             placeholder = 'example.com' if commercial else 'Any .test domain'
             fields += f'<label>Recipient domain<input name="domain" maxlength="253" placeholder="{placeholder}"></label>'
@@ -233,15 +250,16 @@ def templates(rows, session, integrated=False):
             content += f'<a class="template-edit" href="/templates/edit?{esc(query)}">Edit layout</a>'
         return content
 
-    listing = table(('Template', 'ID', 'Revision', 'Subject', 'Preview'),
-                    [(esc(row['name']), esc(row['id']), row['revision'], esc(row['subject']),
+    listing = table(('Template', 'Revision', 'Subject', 'Preview'),
+                    [(esc(row['name']), row['revision'], esc(row['subject']),
                       preview(row))
                      for row in rows], 'No templates.')
     content = f'<section class="panel">{listing}</section>'
     if session.can_manage:
         if integrated:
             content = '<div class="template-toolbar"><a class="button primary" href="/templates/edit">Design an email</a></div>' + content
-        fields = input_field('Template name', 'name', 80) + input_field('Template ID', 'id', 48)
+        fields = template_select(rows, 'Save to', field='id', new_option='New template') if rows else ''
+        fields += input_field('Template name', 'name', 80)
         fields += input_field('Subject', 'subject', 120)
         fields += '<label>Heading block<input name="heading" maxlength="90"></label>'
         fields += '<label>Action label<input name="button" maxlength="40"></label>'
@@ -250,7 +268,7 @@ def templates(rows, session, integrated=False):
             fields += '<label>Message format<select name="format"><option value="plain">Plain text</option><option value="html">HTML with plain-text alternative</option></select></label>'
             fields += '<label>Action URL<input name="action_url" type="url" maxlength="500" placeholder="https://example.test/"></label>'
             fields += '<label>Personalize this revision<select name="personalize"><option value="no">Off</option><option value="yes">Use {{first_name}} and {{email}}</option></select></label>'
-        content += controls('Save a template revision', form('/templates', session, fields, operation_button('save', 'Save revision', 'primary')))
+        content += controls('Save a template', form('/templates', session, fields, operation_button('save', 'Save template', 'primary')))
     return content
 
 
@@ -260,7 +278,6 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     revision = design.get('revision')
     context = f'<span class="editor-revision">Revision {revision}</span>' if revision else ''
     checked = ' checked' if design.get('personalize') else ''
-    read_only = ' readonly' if str(design.get('base_revision', '0')) != '0' else ''
     chosen_theme = design.get('theme', 'indigo')
     themes = ''.join(f'<option value="{name}"{" selected" if name == chosen_theme else ""}>{name.capitalize()}</option>'
                      for name in ('indigo', 'forest', 'berry', 'ink'))
@@ -273,7 +290,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     ))
     ai_writer = ''
     if ai_mode:
-        mode = ('Demo writer uses local sample copy.' if ai_mode == 'demo'
+        mode = ('The local writer generates sample copy.' if ai_mode == 'demo'
                 else 'The writer sends your brief and tone to OpenAI. Keep contact and private information out of the brief.')
         ai_writer = f'''<details class="editor-drawer" id="ai-panel" data-mode="{esc(ai_mode)}"><summary>AI email writer</summary>
 <p>{mode} Each draft costs one credit. <strong id="ai-credits">{credits}</strong> available.</p>
@@ -285,6 +302,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     return f'''{notice(message)}
 <form id="email-editor" method="post" action="/templates/edit" data-draft="{'dirty' if message else 'clean'}">{token(session.csrf)}
 {hidden('base_revision', design.get('base_revision', 0))}
+{hidden('id', design.get('id', ''))}
 <input type="hidden" id="editor-state" name="blocks" value="{esc(data)}">
 <input type="hidden" id="editor-library" value="{esc(json.dumps(library))}">
 <div class="editor-actions editor-toolbar" aria-label="Editor actions">
@@ -346,7 +364,6 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <label>Template name<input name="name" maxlength="80" required value="{esc(design.get('name', ''))}"></label>
 <label>Subject<input name="subject" maxlength="120" required value="{esc(design.get('subject', ''))}"></label></div>
 <details class="editor-advanced"><summary>Settings</summary><div class="form-grid">
-<label>Template ID<input name="id" maxlength="48" required value="{esc(design.get('id', ''))}"{read_only}></label>
 <label>Accent color<select name="theme">{themes}</select></label>
 <label class="check-field"><input type="checkbox" name="personalize" value="yes"{checked}>
 Use merge fields</label></div><p class="muted">Available fields <code>{{{{first_name}}}}</code> and <code>{{{{email}}}}</code></p></details></div>
@@ -392,8 +409,8 @@ def phone_channels(records, session, message=''):
             actions = form('/channels', session, fields, operation_button('cancel', 'Cancel'))
             if row['state'] == 'draft':
                 actions = form('/channels', session, fields, operation_button('queue-draft', 'Queue held message')) + actions
-        rows.append((names[row['channel']], esc(row['name']), esc(row['id']), esc(row['phone']), esc(row['body']), esc(state), actions))
-    message_table = table(('Channel', 'Message', 'ID', 'Number', 'Body', 'Status', 'Actions'), rows, 'No channel messages drafted.')
+        rows.append((names[row['channel']], esc(row['name']), esc(row['phone']), esc(row['body']), esc(state), actions))
+    message_table = table(('Channel', 'Message', 'Number', 'Body', 'Status', 'Actions'), rows, 'No channel messages drafted.')
     tools = ''
     if session.can_manage:
         target = ('<label>Channel<select name="channel"><option value="sms">SMS</option>'
@@ -402,7 +419,7 @@ def phone_channels(records, session, message=''):
         consent_fields = target + ('<label>Consent<select name="status"><option value="granted">Granted</option>'
                                    '<option value="withdrawn">Withdrawn</option></select></label>')
         consent_fields += input_field('Consent source', 'source', 100)
-        draft = target + input_field('Message ID', 'id', 48) + input_field('Message name', 'name', 80)
+        draft = target + hidden('id', new_id('message')) + input_field('Message name', 'name', 80)
         draft += '<label class="wide-field">Message<textarea name="body" maxlength="1000" required rows="3"></textarea></label>'
         tools = controls('Channel consent', form('/channels', session, consent_fields, operation_button('consent', 'Record consent')))
         buttons = operation_button('save-draft', 'Save draft', 'primary') + operation_button('hold', 'Queue held message')
@@ -412,13 +429,14 @@ def phone_channels(records, session, message=''):
             + tools + controls('Channel messages', message_table) + controls('Consent records', consent_table))
 
 
-def template_select(revisions, label='Template', selected=None):
+def template_select(revisions, label='Template', selected=None, *, field='template', new_option=None):
     names = {}
     for row in revisions:
         names.setdefault(row['id'], f'{row["name"]} · v{row["revision"]}')
-    options = ''.join(f'<option value="{esc(value)}"{" selected" if value == selected else ""}>{esc(name)}</option>'
-                      for value, name in names.items())
-    return f'<label>{esc(label)}<select name="template">{options}</select></label>'
+    options = f'<option value="">{esc(new_option)}</option>' if new_option else ''
+    options += ''.join(f'<option value="{esc(value)}"{" selected" if value == selected else ""}>{esc(name)}</option>'
+                       for value, name in names.items())
+    return f'<label>{esc(label)}<select name="{esc(field)}">{options}</select></label>'
 
 
 def campaigns(data, session, integrated=False):
@@ -426,6 +444,7 @@ def campaigns(data, session, integrated=False):
     schedules = schedule_data[0] if schedule_data else {}
     context = schedule_data[1] if len(schedule_data) > 1 else {}
     reviews = context.get('reviews', {})
+    list_names = {row['id']: row['name'] for row in lists}
     items = []
     for row in rows:
         action = ''
@@ -458,7 +477,7 @@ value="{esc(row['sender'])}" required></label>'''
                 revision += template_select(revisions, 'Revised template', row['template'])
                 action += '<details><summary>Revise draft</summary>' + form('/campaigns', session, revision,
                                                                             operation_button('revise', 'Save revised draft')) + '</details>'
-        label = context.get('audiences', {}).get(row['id'], row['list'])
+        label = context.get('audiences', {}).get(row['id'], list_names.get(row['list']))
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
         scheduled = date(row['scheduled_at']) if row['scheduled_at'] else ''
         if row['state'] == 'paused' and schedules.get(row['id']):
@@ -470,12 +489,12 @@ value="{esc(row['sender'])}" required></label>'''
         if review and review['reason']:
             review_details += f'<small>{esc(review["reason"])}</small>'
         items.append((esc(row['name']), audience, esc(row['subject']),
-                      f'{esc(row["template"])} · v{row["revision"]}', esc(row['state'].capitalize()) + review_details,
+                      f'{esc(row["template_name"])} · v{row["revision"]}', esc(row['state'].capitalize()) + review_details,
                       scheduled, action))
     listing = table(('Campaign', 'Audience', 'Subject', 'Revision', 'State', 'Schedule', 'Actions'), items, 'No campaigns.')
     content = f'<section class="panel">{listing}</section>'
     if session.can_manage and revisions:
-        fields = input_field('Campaign name', 'name', 80) + input_field('Campaign ID', 'id', 48)
+        fields = input_field('Campaign name', 'name', 80)
         fields += template_select(revisions)
         fields += input_field('Verified sender', 'sender', 254, field_type='email')
         options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
@@ -529,6 +548,7 @@ def review_panel(tenant, session, data):
 
 def automation(data, session, integrated=False):
     (workflows, events), revisions = data
+    template_names = {(row['id'], row['revision']): row['name'] for row in revisions}
     rows = []
     for workflow in workflows:
         action = ''
@@ -536,36 +556,37 @@ def automation(data, session, integrated=False):
             field = hidden('id', workflow['id'])
             action = form('/automation', session, field, operation_button('pause', 'Pause workflow'))
         rows.append((esc(workflow['label']), esc(workflow['trigger'].capitalize()),
-                     f'{esc(workflow["template"])} · v{workflow["revision"]}',
+                     f'{esc(template_names.get((workflow["template"], workflow["revision"]), "Saved template"))} · v{workflow["revision"]}',
                      'Active' if workflow['active'] else 'Paused', action))
     workflow_table = table(('Workflow', 'Trigger', 'Template', 'State', 'Actions'), rows, 'No workflows.')
-    event_table = table(('Event ID', 'Type', 'Recipient', 'Time'),
-                        [(esc(e['id']), esc(e['trigger'].capitalize()), esc(e['recipient']), date(e['recorded_at']))
+    event_table = table(('Type', 'Recipient', 'Time'),
+                        [(esc(e['trigger'].capitalize()), esc(e['recipient']), date(e['recorded_at']))
                          for e in events], 'No test events recorded.')
     content = f'<section class="panel"><div class="panel-head"><h2>Workflows</h2></div>{workflow_table}</section>'
     event_heading = 'Recorded events' if integrated else 'Simulated events'
     content += f'<section class="panel stacked"><div class="panel-head"><h2>{event_heading}</h2></div>{event_table}</section>'
     if session.can_manage and revisions:
         sender = input_field('Verified sender', 'sender', 254, field_type='email')
-        fields = input_field('Workflow name', 'name', 80) + input_field('Workflow ID', 'id', 48)
+        fields = input_field('Workflow name', 'name', 80)
         fields += '<label>Trigger<select name="trigger"><option value="welcome">Welcome</option><option value="confirmation">Confirmation</option></select></label>'
         fields += template_select(revisions) + sender
         content += controls('Create a workflow', form('/automation', session, fields, operation_button('create', 'Create workflow', 'primary')))
-        event_fields = input_field('Event ID', 'event', 48) + input_field('Recipient', 'recipient', 254, field_type='email')
+        event_fields = input_field('Recipient', 'recipient', 254, field_type='email')
         event_fields += input_field('API key', 'key', 128, field_type='password')
         options = ''.join(f'<option value="{esc(w["id"])}">{esc(w["label"])}</option>' for w in workflows if w['active'])
         label = 'Queue held event' if integrated else 'Simulate event'
         action = operation_button('hold' if integrated else 'simulate', label, 'primary')
         verb = 'Queue' if integrated else 'Simulate'
         if options:
-            fields = event_fields + f'<label>Workflow<select name="workflow">{options}</select></label>'
+            fields = hidden('event', new_id('event')) + event_fields + f'<label>Workflow<select name="workflow">{options}</select></label>'
             content += controls(f'{verb} a workflow event', form('/automation', session, fields, action))
-        content += controls(f'{verb} a transactional event', form('/automation', session, event_fields + template_select(revisions) + sender, action))
+        fields = hidden('event', new_id('event')) + event_fields + template_select(revisions) + sender
+        content += controls(f'{verb} a transactional event', form('/automation', session, fields, action))
     return content
 
 
 def totals_cards(items):
-    return ''.join(f'<div class="metric panel"><span>{label}</span><strong>{total:,}</strong></div>' for label, total in items)
+    return views.metric_cards(items)
 
 
 def overview(data, integrated=False, can_manage=False):
@@ -577,7 +598,7 @@ def overview(data, integrated=False, can_manage=False):
                           ('Eligible contacts', data['contacts']['eligible'])))
     checks = (
         ('/sending', 'Verify a sending domain', data['sending']['verified']),
-        ('/sending', 'Activate a demo credential', data['sending']['active']),
+        ('/sending', 'Activate an API key', data['sending']['active']),
         ('/contacts', 'Record recipient consent', data['contacts']['eligible']),
     )
     steps = ''.join(f'<li><a href="{path}">{label}</a><span class="badge {"good" if count else "neutral"}">'
@@ -586,20 +607,23 @@ def overview(data, integrated=False, can_manage=False):
     shortcuts = ''
     if integrated and can_manage:
         shortcuts = '''<section class="panel form-panel"><h2>Quick actions</h2><div class="quick-actions">
-<a class="button primary" href="/templates/edit">Design an email</a>
-<a class="button quiet" href="/campaigns">Start a campaign</a>
-<a class="button quiet" href="/contacts">Manage your audience</a>
+<a href="/templates/edit"><span aria-hidden="true">▧</span>Design an email</a>
+<a href="/campaigns"><span aria-hidden="true">◈</span>Start a campaign</a>
+<a href="/contacts"><span aria-hidden="true">◎</span>Manage your audience</a>
 </div></section>'''
     return f'''<section class="metrics" aria-label="Campaign totals">{cards}</section>
-{shortcuts}<section class="panel form-panel"><h2>Workspace setup</h2><ul class="configuration-list">{steps}</ul></section>'''
+<div class="dashboard-details">{shortcuts}
+<section class="panel form-panel"><h2>Workspace setup</h2><ul class="configuration-list">{steps}</ul></section></div>'''
 
 
-def delivery_report(path, rows, days, *, tenant=None):
+def delivery_report(path, rows, days, *, tenant=None, tenants=()):
     selected = f'days={days}'
     filter_field = ''
     if tenant is not None:
         selected = urlencode({'days': days, 'tenant': tenant})
-        filter_field = f'<label>Tenant ID<input name="tenant" maxlength="64" value="{esc(tenant)}" placeholder="All tenants"></label>'
+        options = ''.join(f'<option value="{esc(row["id"])}"{" selected" if row["id"] == tenant else ""}>{esc(row["name"])}</option>'
+                          for row in tenants)
+        filter_field = f'<label>Tenant<select name="tenant"><option value="">All tenants</option>{options}</select></label>'
     periods = ''.join(f'<option value="{value}"{" selected" if value == days else ""}>{value} days</option>' for value in (7, 30))
     activity = rows if any(row[1] for row in rows) else []
     listing = table(('Date (UTC)', 'Admitted', *suite_reports.LABELS), activity, 'No messages recorded.')
@@ -630,7 +654,8 @@ def billing_page(data, session, integrated):
     if integrated:
         columns += ('Sandbox checkout',)
     for row in rows:
-        display = (esc(row['plan_name']), esc(row['period']), dollars(row['cents']), esc(row['status'].capitalize()))
+        display = (esc(plan_display_name(row['plan_name'])), esc(row['period']), dollars(row['cents']),
+                   esc(row['status'].capitalize()))
         if integrated:
             action = ''
             if session.can_manage and row['status'] == 'open':
@@ -644,14 +669,15 @@ def billing_page(data, session, integrated):
                 action = form('/billing', session, fields, button)
             display += (action,)
         items.append(display)
-    prefix = '<p class="stacked">Checkout records a synthetic payment in the demo ledger.</p>' if integrated else ''
+    prefix = '<p class="stacked">Checkout records a test payment in this workspace.</p>' if integrated else ''
     return prefix + '<section class="panel stacked">' + table(columns, items, 'No invoices.') + '</section>'
 
 
 def signup_forms(data, session):
     records, lists = data
     if records is None:
-        return '<section class="panel form-panel"><p>Subscriber forms are available in the disposable demo.</p></section>'
+        return '<section class="panel form-panel"><p>Subscriber forms are unavailable in this workspace.</p></section>'
+    list_names = {row['id']: row['name'] for row in lists}
     rows = []
     for row in records:
         state = 'Published' if row['published'] else 'Draft'
@@ -660,12 +686,12 @@ def signup_forms(data, session):
         if session.can_manage:
             operation, label = ('signup-form-unpublish', 'Unpublish form') if row['published'] else ('signup-form-publish', 'Publish form')
             action = form('/forms', session, hidden('id', row['id']), operation_button(operation, label))
-        rows.append((esc(row['title']), esc(row['list'] or 'All contacts'), state, row['confirmed'], share, action))
+        rows.append((esc(row['title']), esc(list_names.get(row['list'], 'All contacts')), state, row['confirmed'], share, action))
     content = '<section class="panel">' + table(('Form', 'List', 'Status', 'Confirmed signups', 'Preview', 'Actions'),
                                                rows, 'No signup forms.') + '</section>'
     if session.can_manage:
         options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
-        fields = input_field('Form title', 'title', 80) + input_field('Form ID', 'id', 48)
+        fields = input_field('Form title', 'title', 80)
         fields += input_field('Consent statement', 'statement', 240)
         fields += f'<label>Contact list<select name="list"><option value="">All contacts</option>{options}</select></label>'
         content += controls('Create signup form', form('/forms', session, fields, operation_button('signup-form-create', 'Create form', 'primary')))
@@ -692,7 +718,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif path == '/sending':
         row, domains, _, keys = payload
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
-        key_panel = views.credential_panel(row['id'], keys, session, '/sending', commercial=commercial)
+        key_panel = views.credential_panel(row['id'], keys, session, '/sending')
         content = views.result_panel(result, commercial=commercial) + domain_panel + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
@@ -719,12 +745,15 @@ The request format is in the suite README.</p><p>Accepted submissions appear in 
 and the Super Admin queue.</p></section>'''
     else:
         content = '''<section class="panel form-panel"><h2>Sending configuration</h2>
-<p>Create and activate a demo API key under <a href="/sending">Sending</a>. For campaign simulation, use a sender
+<p>Create and activate an API key under <a href="/sending">Sending</a>. For campaign simulation, use a sender
 on a verified .test domain and a synthetic contact with recorded consent.</p>
 <p>The simulation checks the credential, consent, suppression and quota, then records one synthetic usage unit.
 Use the campaign draft to try the workflow.</p></section>'''
     workspace_status = ''
     if integrated and not tenant['active']:
         workspace_status = 'Workspace inactive' if tenant['approved'] else 'Awaiting platform approval'
-    return layout_view(title, f'''<div class="page-title"><div><h1>{esc(title)}</h1><p class="muted">{esc(tenant["name"])}</p>
-</div></div>{notice(message or workspace_status)}{content}''', active=path, session=session)
+    heading, description = ('Workspace overview', tenant['name']) if path == '/' else (title, tenant['name'])
+    heading_class = 'page-title dashboard-hero' if path == '/' else 'page-title'
+    return layout_view(title, f'''<div class="{heading_class}"><div><h1>{esc(heading)}</h1>
+<p class="muted">{esc(description)}</p></div></div>{notice(message or workspace_status)}{content}''',
+                       active=path, session=session)

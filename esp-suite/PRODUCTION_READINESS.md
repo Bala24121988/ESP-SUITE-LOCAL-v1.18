@@ -1,5 +1,17 @@
 # Production readiness
 
+## Current candidate and release gates
+
+Commercial RC3 schema 15 passed isolated Windows and WSL regression, source verification, populated local restore and Chrome smoke. The candidate is ready for further controlled acceptance testing. Production approval remains **BLOCKED**.
+
+- Validate the approved production proxy, trusted HTTPS origin, DNS and operational limits under the restricted service identity. Preserve the delivery holds.
+- Obtain the exact pinned Postal image and run the isolated Ruby verifier. Confirm final DKIM coverage, deployed opt-out, and authenticated bounce and complaint evidence for A06.
+- Complete hosted Razorpay Test Mode with the authorized merchant and approval scope. Live billing has its own acceptance.
+- Rehearse schema 15 migration and rollback with the pinned pre-upgrade schema 14 archive and snapshot. Complete A11 replacement-host recovery with measured RTO/RPO and monitoring.
+- Complete the role/tenant and WCAG 2.2 AA checks and representative sustained load and backpressure testing. Obtain written A12 approval for the exact app, configuration and rollback artifacts. [Current evidence](docs/09-testing/REMEDIATION_VERIFICATION.md)
+
+## Historical acceptance criteria
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-010 · rev. 1 |

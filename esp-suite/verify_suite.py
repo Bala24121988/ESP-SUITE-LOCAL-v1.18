@@ -73,7 +73,7 @@ def exercise(platform, workspace, codes, path):
     assert owner.post('/contacts', 'save', recipient=recipient, source='Local test consent', status='granted')[0] == 303
     status, reply = owner.post('/sending', 'credential-issue', channel='api')
     assert status == 200
-    key = re.search(r'Demo key shown once</strong><code>([^<]+)', reply)[1]
+    key = re.search(r'Key shown once</strong><code>([^<]+)', reply)[1]
     credential = re.search(r'name="credential" value="([^"]+)', reply)[1]
     assert owner.post('/sending', 'credential-activate', credential=credential)[0] == 303
     assert credential in operator.request(tenant)[1]
@@ -107,7 +107,8 @@ def exercise(platform, workspace, codes, path):
     assert owner.post('/automation', 'hold', **event)[0] == 303
     assert owner.post('/automation', 'hold', **event)[0] == 303
     assert 'Queued' in owner.request('/campaigns')[1]
-    assert 'river-event' in owner.request('/automation')[1]
+    automation = owner.request('/automation')[1]
+    assert 'Transactional' in automation and recipient in automation
     assert 'River Labs' in operator.request('/queue?state=held')[1]
 
     extra = 'zzz@river.example.test'
@@ -118,6 +119,7 @@ def exercise(platform, workspace, codes, path):
     assert owner.post('/contacts', 'save', recipient=extra, source='Local withdrawal', status='withdrawn')[0] == 303
     assert owner.post('/campaigns', 'hold', id='atomic-campaign', key=key)[0] == 400
     with closing(admin.connect(path)) as db:
+        assert db.execute("SELECT COUNT(*) FROM customer_events WHERE tenant='river-labs' AND id='river-event'").fetchone()[0] == 1
         assert db.execute("SELECT state FROM customer_campaigns WHERE id='atomic-campaign'").fetchone()[0] == 'draft'
         assert db.execute('SELECT COUNT(*) FROM suite_message_data').fetchone()[0] == 3
         assert db.execute("SELECT COUNT(*) FROM v18_usage WHERE tenant='river-labs'").fetchone()[0] == 3
@@ -138,7 +140,7 @@ def exercise(platform, workspace, codes, path):
     assert ident not in private.request('/messages')[1]
     status, reply = private.post('/sending', 'credential-issue', channel='api')
     assert status == 200
-    private_key = re.search(r'Demo key shown once</strong><code>([^<]+)', reply)[1]
+    private_key = re.search(r'Key shown once</strong><code>([^<]+)', reply)[1]
     private_credential = re.search(r'name="credential" value="([^"]+)', reply)[1]
     assert private.post('/sending', 'credential-activate', credential=private_credential)[0] == 303
     assert api_status(workspace, private_key, ident)[0] == 404
@@ -146,7 +148,7 @@ def exercise(platform, workspace, codes, path):
     assert operator.post('/billing', 'plan-assign', tenant='river-labs', plan='growth', cadence='monthly')[0] == 303
     assert operator.post('/billing', 'invoice-issue', tenant='river-labs')[0] == 303
     bill_page = owner.request('/billing')[1]
-    assert 'Demo Growth' in bill_page
+    assert '<td>Growth</td>' in bill_page
     invoice = re.search(r'name="invoice" value="([^"]+)', bill_page)[1]
     assert private.post('/billing', 'sandbox-start', invoice=invoice)[0] == 400
     for _ in range(2):

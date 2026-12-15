@@ -4,7 +4,7 @@ from contextlib import closing
 import time
 
 import customer
-from model import admin, commercial_admin
+from model import admin, commercial_admin, new_id
 import suite_templates
 
 
@@ -54,7 +54,7 @@ ELIGIBLE = """
 
 
 def save_segment(path, tenant, form, *, commercial=False):
-    segment_id = customer.slug(form.get('id', ''))
+    segment_id = customer.slug(form.get('id') or new_id('segment'))
     name = customer.nonempty(form.get('name', ''), 80)
     domain = form.get('domain', '').strip()
     if domain:
@@ -141,9 +141,9 @@ def draft_for_segment(path, tenant, form, *, commercial=False):
         addresses = [row['recipient'] for row in rows]
         if not 1 <= len(addresses) <= 75:
             raise ValueError('The segment needs 1–75 eligible recipients for this rehearsal.')
-        customer.draft_campaign(db, tenant, form, segment_addresses=addresses, commercial=commercial)
+        campaign = customer.draft_campaign(db, tenant, form, segment_addresses=addresses, commercial=commercial)
         db.execute('INSERT INTO suite_campaign_segments VALUES (?,?,?,?)',
-                   (tenant, form['id'], segment_id, segment['name']))
+                   (tenant, campaign, segment_id, segment['name']))
 
 
 def requires_review(db, tenant):

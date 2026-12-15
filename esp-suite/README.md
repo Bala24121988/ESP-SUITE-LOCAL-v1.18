@@ -1,6 +1,8 @@
 # MS Sketch ESP Customer Workspace
 
-This working copy integrates Commercial RC3 and uses SQLite schema 14. Run `py -3 -B verify_local_baseline.py` on Windows or `python3 -B verify_local_baseline.py` on Linux for the portable checks. Run `python3 -B verify_commercial.py` with OpenSSL on `PATH` for the commercial configuration and workflow fixture. The [commercial guide](docs/COMMERCIAL_RELEASE.md) covers dedicated workspace setup, HTTPS and MFA. See the [engineering index](DOCUMENTATION_INDEX.md) and [checkpoint](CURRENT_CHECKPOINT.md) for the integration record.
+See the [schema 15 remediation and local release evidence](docs/09-testing/REMEDIATION_VERIFICATION.md). The commercial app remains Commercial RC3.
+
+This working copy integrates Commercial RC3 and uses SQLite schema 15. Run `py -3 -B verify_local_baseline.py` on Windows or `python3 -B verify_local_baseline.py` on Linux for the portable checks. Run `python3 -B verify_commercial.py` with OpenSSL on `PATH` for the commercial configuration and workflow fixture. The [commercial guide](docs/COMMERCIAL_RELEASE.md) covers dedicated workspace setup, HTTPS and MFA. See the [engineering index](DOCUMENTATION_INDEX.md) and [checkpoint](CURRENT_CHECKPOINT.md) for the integration record.
 
 Run the isolated Phase 3 preview from the folder containing `customer.py`.
 
@@ -15,9 +17,9 @@ Open the address printed in the terminal, usually `http://127.0.0.1:8766/`. The 
 
 1. Check workspace setup on **Overview**. Verify a `.test` domain and activate a local demo API key under **Sending**.
 2. Under **Contacts**, record synthetic consent or import up to 50 CSV rows into a contact list. Use the header `email,status,source`. Each row requires a distinct `.test` address, a `granted` or `withdrawn` status, and a consent source. An invalid import is rolled back as a unit.
-3. Under **Templates**, save and preview heading, plain-text and action-label blocks. Saving the same template ID creates a revision.
+3. Under **Templates**, save and preview heading, plain-text and action-label blocks. Choose an existing template by name to save a revision.
 4. Under **Campaigns**, create a draft for one eligible recipient or a contact list. The draft pins the template revision and audience. Schedule a future UTC rehearsal or simulate an eligible draft with the API key. Scheduled rehearsals run only when you select **Simulate campaign** after their due time. Consent, suppression and quota are checked when the rehearsal runs. The simulation records usage once.
-5. Under **Automation**, configure a Welcome or Confirmation rule, or submit an isolated transactional simulation. Use a unique event ID for each intended event. Identical retries reuse the recorded result. The same event ID with different request fields is rejected.
+5. Under **Automation**, configure a Welcome or Confirmation rule, or submit an isolated transactional simulation. The form allocates an event reference and reuses it if the same submission is retried.
 6. **Analytics** reports demo usage outcomes and eligible contacts. **Billing** displays invoices for the signed-in tenant. **Team** supports viewer creation, suspension and restoration. **Account** has optional authenticator setup and one-time recovery codes.
 
 The Customer preview initializes its own temporary SQLite file with its own browser cookie. The Super Admin module and core policy are reusable source. The preview implements local workflows for evaluation. It has no live SMTP delivery, production API endpoint, payment processor, or background scheduling service.
@@ -42,11 +44,13 @@ For the email/password commercial release profile, see the [commercial release c
 | Super Admin | `http://127.0.0.1:8770/` |
 | Customer Workspace | `http://127.0.0.1:8771/` |
 
-The first launch creates a blank workspace and prints separate platform administrator and auditor codes. Keep the codes securely. The default data directory is `esp-suite-data` next to your current working directory. Choose a different directory with `--data-dir`, or different ports with `--admin-port` and `--customer-port`. Reopening the same directory retains accounts, tenants, messages and invoices. Each launch starts new browser sessions.
+The first local launch creates a blank workspace and prints a Super Admin email address and a generated password. Sign in with the email first and password second. If you enroll an authenticator under **Account**, a separate third screen asks for an authenticator or recovery code on later sign-ins. Change the initial password under **Account**. The default data directory is `esp-suite-data` next to your current working directory. Choose a different directory with `--data-dir` or different ports with `--admin-port` and `--customer-port`. Reopening the same directory retains accounts, tenants, messages and invoices.
+
+For a loopback workspace created before email sign-in was introduced, stop the suite and run it once with `--bootstrap-local-login` and the same data directory. This issues a generated password only if the workspace does not yet have an active platform administrator with a password. To set credentials for a specific existing account, use `--set-login ACCOUNT --login-email EMAIL --data-dir DIRECTORY` in a private terminal.
 
 ### Open a customer workspace immediately
 
-Run `py -3 suite.py --demo` in Windows PowerShell, or `python3 suite.py --demo` on Linux. The terminal prints a **Customer owner access code** for Northstar Labs. Use it on port 8771 and leave the authenticator field blank on the first sign-in. The demo uses temporary data and issues fresh codes on each launch. Start the regular launcher without `--demo` to return to your saved workspace.
+Run `py -3 suite.py --demo` in Windows PowerShell, or `python3 suite.py --demo` on Linux. The terminal prints the customer owner email and generated password for Northstar Labs. Use them on port 8771. The demo uses temporary data and generates fresh credentials on each launch. Start the regular launcher without `--demo` to return to your saved workspace.
 
 ### Open the source in Visual Studio Code
 
@@ -62,8 +66,10 @@ Open **Plan catalog** in Super Admin to manage the listed INR plans and recipien
 
 ### Walk through onboarding and the held queue
 
+A tenant is one customer's workspace. Enter its display name and the suite assigns its permanent internal tenant ID. The other creation forms also allocate their record IDs. Existing lists, templates, tenants and checkouts can be picked by name where they are used.
+
 1. In Super Admin, create an inactive tenant, then create and verify a demo TXT challenge for a domain such as `river.example.test`. Approve and activate the tenant.
-2. In the tenant's **Customer workspace** panel, provision its owner and copy the one-time access code. Sign in to the customer portal with it. Leave the authenticator field blank until that account has been enrolled.
+2. In the tenant's **Customer workspace** panel, provision its owner with an email and password. Use those credentials in the customer portal. An authenticator can be enrolled from the owner's **Account** page.
 3. In Customer Workspace, record consent for a synthetic recipient, save a template and create and activate an API key under **Sending**.
 4. Create a campaign draft and choose **Queue held campaign**, or queue an automation event. The subject and text use the pinned template revision. **Messages** shows each submission. For unattended processing, set a UTC date and time with **Set schedule**, using an active **Scheduling API key**. While the suite runs, due campaigns are queued automatically. The scheduler checks workspace status, the authorizing owner and API key, sending domain, consent, suppression and quota again. If any recipient fails, it rolls back the campaign and shows the reason alongside the paused schedule. Pause or cancel a campaign before its due time to prevent queueing.
 5. In Super Admin, open **Queue** to see the same submissions. Cancel an unattempted job there and refresh **Messages** to check the result. Super Admin plan assignments and issued invoices are visible to the corresponding customer. A customer owner can open and confirm a sandbox checkout for an issued invoice. Both portals show the single resulting test payment.
@@ -119,7 +125,7 @@ Pass a PEM certificate chain and its PEM key to the suite. Use a certificate val
 py -3 suite.py --demo --tls-cert .\loopback-cert.pem --tls-key .\loopback-key.pem --require-mfa
 ```
 
-Open the two `https://` addresses printed in the terminal. With `--require-mfa`, the initial access code opens the Account page for enrollment. Once enrolled, use the access code and authenticator code or a one-time recovery code at sign-in. TLS mode uses Secure, HttpOnly, host-only session cookies and checks the full HTTPS origin for browser form submissions. Both ports still bind to loopback.
+Open the two `https://` addresses printed in the terminal. With `--require-mfa`, an email and password sign-in opens the Account page for enrollment. Once enrolled, enter an authenticator or one-time recovery code on the separate third sign-in screen. TLS mode uses Secure, HttpOnly, host-only cookies and checks the full HTTPS origin for browser form submissions. Both ports bind to loopback.
 
 On Linux with OpenSSL installed, verify the HTTPS and MFA workflow inside an isolated loopback namespace. The test creates and removes its own certificate and private key.
 
@@ -140,7 +146,7 @@ sudo unshare --net -- sh -c 'ip link set lo up && python3 -B verify_delivery_lab
 
 ### Request a workspace in the demo
 
-On the customer sign-in page, choose **Request a workspace** to create a pending tenant and its owner in one operation. Use the issued owner code to see the application's status. The platform administrator verifies the synthetic domain, approves the workspace and activates it before the owner can change contacts or queue mail. This signup screen is available only in demo mode.
+On the customer sign-in page, choose **Request a workspace** to create a pending tenant and its owner in one operation. Sign in with the email and password chosen on the form to see the application's status. The platform administrator verifies the synthetic domain, approves the workspace and activates it before the owner can change contacts or queue mail. This signup screen is available only in demo mode.
 
 **Analytics** provides 7-day and 30-day UTC delivery summaries and CSV exports for a signed-in tenant. In Super Admin, open **Delivery report** from the queue to see platform totals or filter by tenant ID. The report counts the current state of submissions admitted on each date. It includes only suite submissions, which may have lab delivery or failure outcomes.
 

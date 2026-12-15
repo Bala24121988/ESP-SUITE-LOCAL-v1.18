@@ -1,5 +1,7 @@
 # Engineering handoff
 
+The active checkpoint is Commercial RC3 schema 15. Local validation includes 20 packaged invocations, nine targeted cases, 65 source pins, and Windows and Chrome checks. Keep the schema 14 package and snapshot for rollback to the previous RC3 build. [Batch and changed files](docs/16-engineering-history/2026-12-15-remediation.md) · [Test evidence](docs/09-testing/REMEDIATION_VERIFICATION.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-007 · rev. 1 |

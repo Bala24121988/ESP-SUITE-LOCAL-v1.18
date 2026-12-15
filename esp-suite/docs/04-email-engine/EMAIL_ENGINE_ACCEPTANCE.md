@@ -1,5 +1,7 @@
 # Email engine assurance
 
+Commercial RC3 schema 15 verifies held MIME for commercial API, manual and scheduled campaigns, and Welcome automation. The local one-click endpoint passed credential-free HTTPS POST, replay, GET safety, suppression and tenant-scope checks. Confirmation and standalone transactional events retain their classification. The separate Ruby DKIM verifier is blocked by the unavailable pinned Postal image and installed DKIM library. [Current mail verification](../09-testing/REMEDIATION_VERIFICATION.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-023 · rev. 1 |

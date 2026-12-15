@@ -4,11 +4,19 @@ from datetime import datetime, timezone
 from html import escape
 from urllib.parse import quote, urlencode
 
+from billing import plan_display_name
 from model import QUEUE_STATES
 
 
 NAVIGATION = (('/', 'Overview'), ('/tenants', 'Tenants'), ('/queue', 'Queue'), ('/abuse', 'Suppression'),
               ('/billing', 'Billing'), ('/audit', 'Audit'))
+NAV_ICONS = {
+    '/': '⊞', '/tenants': '▤', '/pilot': '✉', '/contacts': '◎', '/forms': '▤', '/team': '◎',
+    '/templates': '▧', '/campaigns': '◈', '/automation': '⑂', '/sending': '↗',
+    '/messages': '✉', '/channels': '◇', '/queue': '≡', '/abuse': '⊘', '/analytics': '▥',
+    '/billing': '▱', '/client-plans': '▱', '/audit': '◷', '/developers': '‹›',
+    '/account': '⚙', '/access': '⊕',
+}
 AUTHENTICATOR_SCRIPT = '/static/authenticator-qr.js'
 EVENTS = {'suite_segment_save': 'Audience segment saved', 'suite_campaign_policy': 'Campaign approval policy changed',
           'suite_campaign_review_requested': 'Campaign review requested', 'suite_campaign_review_decided': 'Campaign review recorded',
@@ -23,8 +31,8 @@ EVENTS = {'suite_segment_save': 'Audience segment saved', 'suite_campaign_policy
           'suite_lab_attempt': 'Local delivery rehearsal', 'postal_delivery': 'Delivery confirmed',
           'preview-campaign-scheduled': 'Campaign scheduled', 'preview-campaign-paused': 'Campaign paused',
           'preview-campaign-cancelled': 'Campaign cancelled', 'customer-campaign-processed': 'Campaign processed', 'recipient_suppression': 'Recipient suppressed',
-          'demo_subscription_assign': 'Demo plan assigned', 'demo_subscription_cancel': 'Demo subscription cancelled',
-          'demo_invoice_issue': 'Demo invoice issued', 'demo_payment_record': 'Demo payment recorded',
+          'demo_subscription_assign': 'Plan assigned', 'demo_subscription_cancel': 'Subscription cancelled',
+          'demo_invoice_issue': 'Invoice issued', 'demo_payment_record': 'Test payment recorded',
           'suite_checkout_started': 'Sandbox checkout opened', 'suite_checkout_confirmed': 'Sandbox checkout confirmed',
           'domain-challenge': 'Domain challenge created',
           'domain-verify': 'Domain verified', 'domain-disable': 'Domain disabled',
@@ -34,6 +42,12 @@ EVENTS = {'suite_segment_save': 'Audience segment saved', 'suite_campaign_policy
 
 def esc(value):
     return escape(str(value), quote=True)
+
+
+def metric_cards(items):
+    return ''.join(f'''<div class="metric panel"><span class="metric-icon" aria-hidden="true">{symbol}</span>
+<span class="metric-label">{esc(label)}</span><strong>{value:,}</strong></div>'''
+                   for (label, value), symbol in zip(items, ('⊞', '◎', '◷', '↗')))
 
 
 def shell(title, content, *, active=None, session=None, menu=None, product="Super Admin", roles=("Admin", "Auditor"),
@@ -53,7 +67,8 @@ def shell(title, content, *, active=None, session=None, menu=None, product="Supe
     navigation = []
     if active is not None:
         for group, members in groups:
-            links = ''.join(f'<a href="{path}"{(" aria-current=page" if path == active else "")}>{esc(label)}</a>'
+            links = ''.join(f'<a href="{path}"{(" aria-current=page" if path == active else "")}>'
+                            f'<span class="nav-icon" aria-hidden="true">{NAV_ICONS.get(path, "·")}</span>{esc(label)}</a>'
                             for path, label in paths if path in members)
             if links:
                 navigation.append(f'<div class="nav-group"><p>{group}</p>{links}</div>')
@@ -72,6 +87,11 @@ aria-controls="desktop-navigation" aria-expanded="false" aria-label="Expand main
                          if compact_navigation and navigation else '')
     mobile_nav = (f'<details class="mobile-nav"><summary>Menu <span>{esc(title)}</span></summary>'
                   f'<nav aria-label="Main navigation">{nav_links}</nav></details>') if nav_links else ''
+    topbar = ''
+    if nav_links and not compact_navigation:
+        topbar = f'''<div class="workspace-topbar"><div class="workspace-topbar-inner">
+<div class="workspace-location"><a href="/">{esc(product)}</a><span aria-hidden="true">/</span><span>{esc(title)}</span></div>
+<span class="delivery-state">Delivery held</span></div></div>'''
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · MS Sketch {esc(product)}</title><link rel="stylesheet" href="/static/admin.css">{javascript}</head>
@@ -80,7 +100,7 @@ aria-controls="desktop-navigation" aria-expanded="false" aria-label="Expand main
 <a class="wordmark" href="/" aria-label="MS Sketch {esc(product)}"><span class="brand-mark" aria-hidden="true">M</span><span class="workspace-name">MS Sketch<small>{esc(product)}</small></span></a>
 {navigation_toggle}{desktop_nav}{mobile_nav}
 {sign_out}</div></header>
-<div class="workspace-content"><main id="main">{content}</main><footer>Synthetic workspace · Delivery disabled</footer></div>
+<div class="workspace-content">{topbar}<main id="main">{content}</main></div>
 </body></html>'''
 
 
@@ -92,6 +112,30 @@ def notice(value):
     return f'<p class="notice" role="status">{esc(value)}</p>' if value else ''
 
 
+def sign_in_panel(content):
+    return f'''<div class="sign-in-layout"><section class="login panel sign-in-form">{content}</section>
+<div class="sign-in-art" aria-hidden="true"><div class="mail-illustration">
+<i></i><i></i><i></i><span class="mail-envelope"></span><span class="mail-spark">✦</span>
+</div></div></div>'''
+
+
+def login_step(attempt, *, factor=False, error='', layout=shell):
+    if factor:
+        title, action, button = 'Verify your sign-in', '/login/authenticator', 'Verify and sign in'
+        field = '''<label for="factor">Authenticator or recovery code</label>
+<input id="factor" name="factor" type="text" autocomplete="one-time-code" maxlength="24" required autofocus>
+<p class="muted">Enter the current code from your authenticator app or a one-time recovery code.</p>'''
+    else:
+        title, action, button = 'Enter your password', '/login/password', 'Sign in'
+        field = f'''<input class="sr-only" type="email" name="username" value="{esc(attempt.email)}"
+autocomplete="username" tabindex="-1" readonly>
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required autofocus>'''
+    return layout(title, sign_in_panel(f'''<h1>{title}</h1><p class="muted">{esc(attempt.email)}</p>
+{notice(error)}<form method="post" action="{action}">{token(attempt.csrf)}{field}
+<button class="primary">{button}</button></form><p><a href="/login">Use a different email</a></p>'''))
+
+
 def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False):
     if pilot:
         invitation = 'Have an invitation?' if commercial else 'Have a pilot invitation?'
@@ -100,22 +144,22 @@ def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=Fa
         help_text = 'Enter the access code you saved when registering.'
     else:
         link = '<p><a href="/request-workspace">Request a workspace</a></p>' if signup else ''
-        help_text = 'Use the local access code shown when the demo starts.'
+        help_text = 'Enter the access code issued for this workspace.'
     fields = ('''<label for="code">Access code</label>
 <input id="code" name="code" type="password" required autocomplete="off" maxlength="128">''')
     if password_auth:
-        fields = '''<label for="email">Email address</label>
-<input id="email" name="email" type="email" required autocomplete="username" maxlength="254">
-<label for="password">Password</label>
-<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">'''
-        help_text = 'Use your email address and password.'
-    return layout('Sign in', f'''<section class="login panel"><h1>Sign in</h1>
+        return layout('Sign in', sign_in_panel(f'''<h1>Sign in</h1>
+<p class="muted">Enter the email address associated with your workspace account.</p>{notice(error)}
+<form method="post" action="/login"><label for="email">Email address</label>
+<input id="email" name="email" type="email" required autocomplete="username" maxlength="254" autofocus>
+<button class="primary">Continue</button></form>{link}'''))
+    return layout('Sign in', sign_in_panel(f'''<h1>Sign in</h1>
 <p class="muted">{help_text}</p>{notice(error)}
 <form method="post" action="/login">{fields}
 <label for="factor">Authenticator or recovery code</label>
 <input id="factor" name="factor" type="password" autocomplete="one-time-code" maxlength="24"
        aria-describedby="factor-help"><small id="factor-help">Leave blank if you have yet to enroll.</small>
-<button class="primary">Open workspace</button></form>{link}</section>''')
+<button class="primary">Open workspace</button></form>{link}'''))
 
 
 def date(value):
@@ -135,8 +179,8 @@ def tenant_rows(tenants):
         tone = 'good' if row['active'] else 'neutral'
         domain = esc(row['domain']) if row['domain'] else 'No domain'
         check = 'Verified' if row['verified'] else 'Unverified'
-        items.append(f'''<tr><th scope="row"><a href="/tenants/{tenant}">{esc(row['name'])}</a>
-<small>{esc(row['id'])}</small></th><td><span class="badge {tone}">{state}</span></td>
+        items.append(f'''<tr><th scope="row"><a href="/tenants/{tenant}">{esc(row['name'])}</a></th>
+<td><span class="badge {tone}">{state}</span></td>
 <td>{domain}<small>{check if row['domain'] else ''}</small></td><td>{row['used']:,} / {row['daily']:,}</td></tr>''')
     return ''.join(items) or '<tr><td colspan="4">No matching tenants.</td></tr>'
 
@@ -156,13 +200,13 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False):
     stats, tenants, activity, queue = data
     numbers = (('Tenants', stats['tenants']), ('Active tenants', stats['active']),
                ('Delivered', stats['delivered']), ('Held', stats['held']))
-    cards = ''.join(f'<div class="metric panel"><span>{label}</span><strong>{value:,}</strong></div>' for label, value in numbers)
+    cards = metric_cards(numbers)
     add = '<a class="button primary" href="/tenants#new">Create tenant</a>' if session.can_manage else ''
     if pilot:
         label = 'Organization registrations' if commercial else 'Pilot registrations'
         add = f'<a class="button primary" href="/pilot">{label}</a>'
-    return shell('Overview', f'''<div class="page-title"><div><h1>Overview</h1>
-<p class="muted">Tenant, delivery and queue activity.</p></div>{add}</div>
+    return shell('Overview', f'''<div class="page-title dashboard-hero"><div><h1>Platform overview</h1>
+<p class="muted">Monitor tenants, review activity, and manage the held delivery queue.</p></div>{add}</div>
 <section class="metrics" aria-label="Workspace totals">{cards}</section>
 <section class="panel"><div class="panel-head"><h2>Tenants</h2><a href="/tenants">View all</a></div>{tenant_table(tenants[:5])}</section>
 <div class="lower"><section class="panel"><div class="panel-head"><h2>Recent audit activity</h2><a href="/audit">View audit</a></div>{audit_table(activity[:5])}</section>
@@ -179,7 +223,6 @@ def tenants(rows, search, session, message=''):
 <section class="panel form-panel" id="new"><h2>Create tenant</h2><p class="muted">New tenants begin inactive. Activation requires a verified sending domain.</p>
 <form method="post" action="/tenants">{token(session.csrf)}<div class="form-grid">
 <label>Tenant name<input name="name" required maxlength="120"></label>
-<label>Tenant ID<input name="tenant" required minlength="3" maxlength="64" pattern="[a-z0-9][a-z0-9_\\-]{{2,63}}"></label>
 <label>Per minute<input name="rpm" required type="number" min="1" max="10000000" value="60"></label>
 <label>Per hour<input name="hourly" required type="number" min="1" max="10000000" value="1000"></label>
 <label>Per day<input name="daily" required type="number" min="1" max="10000000" value="5000"></label>
@@ -202,9 +245,8 @@ def operation_button(action, label, tone='quiet'):
 
 
 def domain_panel(tenant, domains, session, action_url=None, *, commercial=False):
-    proof_label = 'Published TXT value' if commercial else 'Demo TXT value'
-    verify_label = 'Verify DNS' if commercial else 'Verify in demo DNS'
-    challenge_label = 'Create TXT challenge' if commercial else 'Create demo TXT challenge'
+    proof_label = 'Published TXT value' if commercial else 'TXT value'
+    verify_label = 'Verify DNS' if commercial else 'Verify locally'
     placeholder = 'mail.example.com' if commercial else 'mail.example.test'
     items = []
     for row in domains:
@@ -223,11 +265,11 @@ def domain_panel(tenant, domains, session, action_url=None, *, commercial=False)
     form = ''
     if session.can_manage:
         form = operation_form(tenant, session, f'<label>New domain<input name="domain" placeholder="{placeholder}" required maxlength="253"></label>'
-                              + operation_button('domain-challenge', challenge_label), action_url)
+                              + operation_button('domain-challenge', 'Create TXT challenge'), action_url)
     return f'<section class="panel form-panel"><h2>Sending domains</h2><ul class="configuration-list">{"".join(items) or "<li>No sending domain</li>"}</ul>{form}</section>'
 
 
-def credential_panel(tenant, credentials, session, action_url=None, *, commercial=False):
+def credential_panel(tenant, credentials, session, action_url=None):
     items = []
     for row in credentials:
         state = 'Revoked' if row['revoked_at'] else 'Active' if row['active'] else 'Inactive'
@@ -241,9 +283,8 @@ def credential_panel(tenant, credentials, session, action_url=None, *, commercia
         items.append(f'<li><div><strong>{esc(row["channel"].upper())} · {state}</strong><small>{esc(row["id"])}</small></div>{action}</li>')
     form = ''
     if session.can_manage:
-        label = 'Create key' if commercial else 'Create demo key'
         form = operation_form(tenant, session, '<label>Channel<select name="channel"><option value="api">API</option><option value="smtp">SMTP</option></select></label>'
-                              + operation_button('credential-issue', label), action_url)
+                              + operation_button('credential-issue', 'Create key'), action_url)
     return f'<section class="panel form-panel"><h2>Credentials</h2><ul class="configuration-list">{"".join(items) or "<li>No credentials</li>"}</ul>{form}</section>'
 
 
@@ -251,12 +292,10 @@ def result_panel(result, *, commercial=False):
     if not result:
         return ''
     if 'secret' in result:
-        title = 'Key shown once' if commercial else 'Demo key shown once'
-        return f'<section class="notice" role="status"><strong>{title}</strong><code>{esc(result["secret"])}</code></section>'
-    title = 'DNS TXT challenge' if commercial else 'Demo TXT challenge'
+        return f'<section class="notice" role="status"><strong>Key shown once</strong><code>{esc(result["secret"])}</code></section>'
     instruction = ('Publish this TXT record in your DNS, then enter the same value in the verification form.'
-                   if commercial else 'Copy the TXT value into the verification form below.')
-    return f'''<section class="notice" role="status"><strong>{title}</strong><code>{esc(result['name'])}</code>
+                   if commercial else 'Copy this TXT value into the local verification form.')
+    return f'''<section class="notice" role="status"><strong>DNS TXT challenge</strong><code>{esc(result['name'])}</code>
 <code>{esc(result['value'])}</code><p>{instruction}</p></section>'''
 
 
@@ -274,8 +313,8 @@ def detail(data, session, message='', result=None, *, workspace='', commercial=F
     state = 'Active' if row['active'] else 'Inactive'
     approval = 'Approved' if row['approved'] else 'Approval pending'
     return shell(row['name'], f'''<a class="breadcrumb" href="/tenants">All tenants</a>
-<div class="page-title"><div><h1>{esc(row['name'])}</h1><p class="muted">{esc(row['id'])} · {state} · {approval}</p></div>{control}</div>
-{notice(message)}{result_panel(result, commercial=commercial)}<div class="lower"><div>{domain_panel(tenant, domains, session, commercial=commercial)}{credential_panel(tenant, credentials, session, commercial=commercial)}</div>
+<div class="page-title"><div><h1>{esc(row['name'])}</h1><p class="muted">{state} · {approval}</p></div>{control}</div>
+{notice(message)}{result_panel(result, commercial=commercial)}<div class="lower"><div>{domain_panel(tenant, domains, session, commercial=commercial)}{credential_panel(tenant, credentials, session)}</div>
 <section class="panel form-panel"><h2>Usage by limit</h2><dl class="queue-list">{limits}</dl>{edit}</section></div>{workspace}''', active='/tenants', session=session)
 
 
@@ -285,8 +324,9 @@ def audit(rows, staff_events, session):
         'staff-role': 'Access role changed', 'staff-suspend': 'Account suspended',
         'staff-restore': 'Account restored', 'staff-reset': 'Access reset',
         'staff-mfa-enrolled': 'Authenticator enrolled', 'staff-recovery-used': 'Recovery code used',
+        'staff-password-initialized': 'Initial password issued', 'staff-password-changed': 'Password changed',
     }
-    entries = ''.join(f"""<tr><td>{esc(labels[row['action']])}</td><td>{esc(row['actor'])}</td>
+    entries = ''.join(f"""<tr><td>{esc(labels.get(row['action'], row['action']))}</td><td>{esc(row['actor'])}</td>
 <td>{esc(row['target'])}</td><td>{date(row['ts'])}</td></tr>""" for row in staff_events)
     entries = entries or '<tr><td colspan="4">No staff activity recorded.</td></tr>'
     return shell('Audit', f'''<div class="page-title"><h1>Audit</h1></div>
@@ -380,7 +420,7 @@ def access(accounts, session, message='', *, issued=None, password_auth=False):
 <th scope="col">MFA</th><th scope="col">Actions</th></tr></thead><tbody>{''.join(entries)}</tbody></table></div></section>
 <section class="panel form-panel"><h2>Create staff account</h2>
 <form class="operation" method="post" action="/access">{token(session.csrf)}
-<input type="hidden" name="operation" value="staff-create"><label>Account ID<input name="account" required maxlength="32"></label>
+<input type="hidden" name="operation" value="staff-create">
 <label>Display name<input name="name" required maxlength="80"></label>
 {password_inputs(email=True) if password_auth else ''}
 <label>Role<select name="role">{role_options()}</select></label><button class="primary">Create account</button></form></section>''',
@@ -434,7 +474,7 @@ def abuse(data, session, message=''):
         options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in tenants)
         form = f'''<section class="panel form-panel"><h2>Add manual suppression</h2><form class="operation" method="post" action="/abuse">
 {token(session.csrf)}<label>Tenant<select name="tenant" required>{options}</select></label>
-<label>Demo recipient<input type="email" name="recipient" placeholder="receiver@example.test" required maxlength="254"></label>
+<label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.test" required maxlength="254"></label>
 <button class="primary">Suppress recipient</button></form></section>'''
     return shell('Suppression', f'''<div class="page-title"><h1>Suppression</h1></div>{notice(message)}
 <section class="panel"><div class="table-scroll"><table><thead><tr><th>Recipient</th><th>Tenant</th><th>Recorded</th></tr>
@@ -451,7 +491,7 @@ def billing_form(session, inputs, buttons):
 
 def billing(data, session, message=''):
     plans, tenants, subscriptions, invoices, totals = data
-    plan_rows = ''.join(f'<tr><th scope="row">{esc(p["name"])}</th><td>{dollars(p["monthly_cents"])}</td><td>{dollars(p["annual_cents"])}</td></tr>'
+    plan_rows = ''.join(f'<tr><th scope="row">{esc(plan_display_name(p["name"]))}</th><td>{dollars(p["monthly_cents"])}</td><td>{dollars(p["annual_cents"])}</td></tr>'
                         for p in plans)
     subscription_rows = []
     for row in subscriptions:
@@ -460,30 +500,30 @@ def billing(data, session, message=''):
             buttons = operation_button('invoice-issue', 'Issue invoice') + operation_button('subscription-cancel', 'Cancel subscription')
             action = billing_form(session, f'<input type="hidden" name="tenant" value="{esc(row["tenant"])}">', buttons)
         state = 'Active' if row['active'] else 'Cancelled'
-        subscription_rows.append(f'''<tr><th scope="row">{esc(row['name'])}</th><td>{esc(row['plan'])}</td>
+        subscription_rows.append(f'''<tr><th scope="row">{esc(row['name'])}</th><td>{esc(plan_display_name(row['plan']))}</td>
 <td>{esc(row['cadence'].capitalize())}</td><td>{state}</td><td>{action}</td></tr>''')
     invoice_rows = []
     for row in invoices:
         action = ''
         if session.can_manage and row['status'] == 'open':
             action = billing_form(session, f'<input type="hidden" name="invoice" value="{esc(row["id"])}">',
-                                  operation_button('payment-simulate', 'Record demo payment'))
+                                  operation_button('payment-simulate', 'Record test payment'))
         invoice_rows.append(f'''<tr><th scope="row">{esc(row['name'])}<small>{esc(row['period'])}</small></th>
-<td>{esc(row['plan_name'])}</td><td>{dollars(row['cents'])}</td><td>{esc(row['status'].capitalize())}</td><td>{action}</td></tr>''')
+<td>{esc(plan_display_name(row['plan_name']))}</td><td>{dollars(row['cents'])}</td><td>{esc(row['status'].capitalize())}</td><td>{action}</td></tr>''')
     create = assign = ''
     if session.can_manage:
         create = billing_form(session, '''<label>Plan name<input name="name" maxlength="80" required></label>
-<label>Plan ID<input name="plan" maxlength="33" required></label><label>Monthly price in USD<input name="monthly_price" inputmode="decimal" required></label>
-<label>Annual price in USD<input name="annual_price" inputmode="decimal" required></label>''', operation_button('plan-create', 'Create demo plan'))
-        plan_options = ''.join(f'<option value="{esc(p["id"])}">{esc(p["name"])}</option>' for p in plans)
+<label>Monthly price in USD<input name="monthly_price" inputmode="decimal" required></label>
+<label>Annual price in USD<input name="annual_price" inputmode="decimal" required></label>''', operation_button('plan-create', 'Create plan'))
+        plan_options = ''.join(f'<option value="{esc(p["id"])}">{esc(plan_display_name(p["name"]))}</option>' for p in plans)
         tenant_options = ''.join(f'<option value="{esc(t["id"])}">{esc(t["name"])}</option>' for t in tenants)
         assign = billing_form(session, f'''<label>Tenant<select name="tenant">{tenant_options}</select></label>
 <label>Plan<select name="plan">{plan_options}</select></label><label>Interval<select name="cadence"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>''',
-                              operation_button('plan-assign', 'Assign demo plan'))
+                              operation_button('plan-assign', 'Assign plan'))
     create_panel = f'<div class="form-panel">{create}</div>' if create else ''
     assign_panel = f'<div class="form-panel">{assign}</div>' if assign else ''
-    return shell('Billing', f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">Demo invoices and simulated payments in USD.</p></div></div>{notice(message)}
-<section class="metrics" aria-label="Demo billing totals"><div class="metric panel"><span>Open invoices</span><strong>{dollars(totals['due'])}</strong></div>
+    return shell('Billing', f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">Manage plans and invoices in USD. Payments are simulated in this workspace.</p></div></div>{notice(message)}
+<section class="metrics" aria-label="Billing totals"><div class="metric panel"><span>Open invoices</span><strong>{dollars(totals['due'])}</strong></div>
 <div class="metric panel"><span>Simulated payments</span><strong>{dollars(totals['received'])}</strong></div></section>
 <section class="panel"><div class="panel-head"><h2>Plans</h2></div><div class="table-scroll"><table>
 <thead><tr><th>Plan</th><th>Monthly</th><th>Annual</th></tr></thead><tbody>{plan_rows}</tbody></table></div>{create_panel}</section>

@@ -123,10 +123,11 @@ def reserve_message(db, credential, request_id, sender, recipient, subject, text
     return {'id': ident, 'state': 'held'}, True
 
 
-def queue_workspace_message(db, tenant, key, request_id, sender, recipient, template, revision, now, *, unsubscribe_origin=None):
+def queue_workspace_message(db, tenant, key, request_id, sender, recipient, template, revision, now, *,
+                            unsubscribe_origin=None, marketing=False):
     credential = customer.require_api_key(db, tenant, key)
     return queue_template(db, credential, request_id, sender, recipient, template, revision, now,
-                          unsubscribe_origin=unsubscribe_origin)
+                          unsubscribe_origin=unsubscribe_origin if marketing else None)
 
 
 def queue_template(db, credential, request_id, sender, recipient, template, revision, now, *, unsubscribe_origin=None):
@@ -136,9 +137,8 @@ def queue_template(db, credential, request_id, sender, recipient, template, revi
     subject, text, html_body = suite_templates.render(db, credential['tenant'], row, recipient, inline_images=images)
     if html_body:
         html_body = f'<!doctype html><html lang="en"><meta charset="utf-8"><body>{html_body}</body></html>'
-    origin = unsubscribe_origin if request_id.startswith('campaign:') else None
     return reserve_message(db, credential, request_id, sender, recipient, subject, text, now, html_body=html_body,
-                           unsubscribe_origin=origin, inline_images=images)[0]['id']
+                           unsubscribe_origin=unsubscribe_origin, inline_images=images)[0]['id']
 
 
 def status_result(ident, row):

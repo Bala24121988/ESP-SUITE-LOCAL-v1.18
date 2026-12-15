@@ -69,8 +69,9 @@ def request_path(mime, origin):
 
 
 def exercise(path, server, context, code):
+    welcome = 'welcome@unsubscribe.example.test'
     for tenant in (TENANT, 'papertrail'):
-        for recipient in (ADDRESS, SECOND):
+        for recipient in (ADDRESS, SECOND, welcome):
             model.commercial_admin.run(path, 'consent-grant', {'tenant': tenant, 'recipient': recipient, 'source': 'Synthetic consent'})
     key = model.manage_credential(path, TENANT, 'credential-issue', channel='api')
     model.manage_credential(path, TENANT, 'credential-activate', credential=key['credential_id'])
@@ -90,26 +91,37 @@ def exercise(path, server, context, code):
     # Transactional notifications use the same template pipeline without campaign headers.
     assert operate(server, context, cookie, '/automation', operation='hold', event='receipt-test',
                    template='email-template', sender=SENDER, recipient=SECOND, key=key['secret']) == 303
+    assert operate(server, context, cookie, '/automation', operation='create', id='welcome-flow', name='Welcome',
+                   trigger='welcome', template='email-template', sender=SENDER) == 303
+    for _ in range(2):
+        assert operate(server, context, cookie, '/automation', operation='hold', event='welcome-test',
+                       workflow='welcome-flow', recipient=welcome, key=key['secret']) == 303
 
     with closing(model.admin.connect(path)) as db:
         first_path = request_path(message(db, 'manual-release'), server.unsubscribe_origin)
-        assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 1
+        assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 2
         event = db.execute('''SELECT m.message FROM customer_events e JOIN suite_message_data m ON m.submission=e.submission
                               WHERE e.tenant=? AND e.id='receipt-test' ''', (TENANT,)).fetchone()
         assert BytesParser(policy=policy.default).parsebytes(event['message'])['List-Unsubscribe'] is None
+        automation = db.execute("""SELECT m.message FROM customer_events e
+            JOIN suite_message_data m ON m.submission=e.submission
+            WHERE e.tenant=? AND e.id='welcome-test'""", (TENANT,)).fetchone()
+        automation_path = request_path(BytesParser(policy=policy.default).parsebytes(automation['message']),
+                                       server.unsubscribe_origin)
         scheduled = db.execute("SELECT scheduled_at FROM customer_campaigns WHERE tenant=? AND id='scheduled-release'",
                                (TENANT,)).fetchone()[0]
     assert suite_scheduler.process_due(path, scheduled, unsubscribe_origin=server.unsubscribe_origin) == 1
     assert suite_scheduler.process_due(path, scheduled + 1, unsubscribe_origin=server.unsubscribe_origin) == 0
     with closing(model.admin.connect(path)) as db:
         second_path = request_path(message(db, 'scheduled-release'), server.unsubscribe_origin)
-        assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 2
+        assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 3
 
     form = b'List-Unsubscribe=One-Click'
     status, headers, _ = callback(server, context, first_path)
     assert status == 405 and headers['Allow'] == 'POST'
     assert callback(server, context, first_path, body=b'List-Unsubscribe=Wrong')[0] == 400
     assert callback(server, context, '/unsubscribe/' + 'a' * 43, body=form)[0] == 400
+    assert callback(server, context, '/unsubscribe/short', body=form)[0] == 404
     assert callback(server, context, first_path, body=form, extra={'Cookie': cookie})[0] == 400
     with closing(model.admin.connect(path)) as db:
         assert db.execute('SELECT used_at FROM v18_optout WHERE recipient=? AND tenant=?', (ADDRESS, TENANT)).fetchone()[0] is None
@@ -121,18 +133,21 @@ def exercise(path, server, context, code):
                  b'--fixture--\r\n')
     assert callback(server, context, second_path, body=multipart,
                     content_type='multipart/form-data; boundary=fixture')[0] == 204
+    assert callback(server, context, automation_path)[0] == 405
+    assert callback(server, context, automation_path, body=form)[0] == 204
+    assert callback(server, context, automation_path, body=form)[0] == 204
     with closing(model.admin.connect(path)) as db:
-        for address in (ADDRESS, SECOND):
+        for address in (ADDRESS, SECOND, welcome):
             records = db.execute('SELECT tenant,status FROM v18_consent WHERE recipient=? ORDER BY tenant',
                                  (address,)).fetchall()
             assert [tuple(row) for row in records] == [(TENANT, 'withdrawn'), ('papertrail', 'granted')]
-        assert db.execute("SELECT COUNT(*) FROM v18_audit WHERE tenant=? AND action='unsubscribe'", (TENANT,)).fetchone()[0] == 2
+        assert db.execute("SELECT COUNT(*) FROM v18_audit WHERE tenant=? AND action='unsubscribe'", (TENANT,)).fetchone()[0] == 3
 
     assert operate(server, context, cookie, '/campaigns', operation='draft', id='blocked-after-optout',
                    name='Blocked', sender=SENDER, recipient=ADDRESS, template='email-template') == 303
     assert operate(server, context, cookie, '/campaigns', operation='hold', id='blocked-after-optout', key=key['secret']) == 400
     with closing(model.admin.connect(path)) as db:
-        assert db.execute("SELECT COUNT(*) FROM v18_submissions s JOIN suite_message_data m ON m.submission=s.id").fetchone()[0] == 3
+        assert db.execute("SELECT COUNT(*) FROM v18_submissions s JOIN suite_message_data m ON m.submission=s.id").fetchone()[0] == 4
         assert db.execute("SELECT COUNT(*) FROM v18_dispatch WHERE attempts>0").fetchone()[0] == 0
 
 

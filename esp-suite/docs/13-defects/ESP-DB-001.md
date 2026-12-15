@@ -1,0 +1,9 @@
+# ESP-DB-001 · SQLite usage-ledger scans
+
+**P2 · Locally verified · Sustained capacity acceptance pending.** Discovered 2026-12-15 IST against Commercial RC3 schema 14 at `34481a43da3da0d846a0300c6162ba660d801342`. The baseline fresh workspace returned `SCAN v18_usage` for the tenant and timestamp quota query. Run `python -B verify_remediation.py Remediation.test_usage_query_plan_and_time_window` and `python -B measure_usage_ledger.py`.
+
+Quota predicates select one tenant and a lower timestamp bound, then aggregate recipients. They run during atomic admission transactions. Schema 15 adds `v18_usage_tenant_ts_recipients(tenant, ts, recipients)` for covering range access. No quota thresholds, window boundaries or transaction isolation settings changed. No suite admission query applies a platform-wide aggregate quota to this ledger. The separately maintained transport controls remain outside the suite's local limits. [Migration](../../suite.py#L78) · [Quota query](../../core/admission.py#L99)
+
+Fresh and restored workspaces used a covering index search. With one million rows and 101 evenly distributed tenants, median HTTP latency fell from 1,183 ms to 44 ms and median write-lock duration from 295 ms to 8 ms. With the target tenant owning approximately 80% of rows, medians moved from 1,286 ms to 308 ms and from 319 ms to 74 ms. Index allocation added 24.09 MB at one million rows. The benchmark executed 80 held loopback requests per combination using four clients. [Benchmark method and raw data](../10-performance/USAGE_LEDGER_OPTIMIZATION.md)
+
+Rolling-window edge, usage preservation, wallet-independent admission replay, atomic last-recipient contention, SQLite integrity and foreign keys were verified locally. Schema 14 rollback requires the pre-upgrade snapshot. [Execution and timestamp](../09-testing/REMEDIATION_VERIFICATION.md)

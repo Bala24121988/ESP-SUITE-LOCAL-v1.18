@@ -5,7 +5,7 @@ from time import time
 import re
 
 import customer
-from model import admin
+from model import admin, new_id
 
 CHANNELS = {'sms': 'SMS', 'whatsapp': 'WhatsApp'}
 PHONE = re.compile(r'\+120255501[0-9]{2}')
@@ -47,7 +47,10 @@ def apply(path, tenant, form):
             db.execute('''INSERT INTO suite_phone_consent VALUES (?,?,?,?,?) ON CONFLICT(tenant,channel,phone)
                           DO UPDATE SET status=excluded.status,source=excluded.source''', (tenant, channel, phone, status, source))
         elif operation in {'save-draft', 'hold', 'cancel', 'queue-draft'}:
-            ident = customer.slug(form.get('id', ''))
+            ident = form.get('id', '')
+            if not ident and operation in ('save-draft', 'hold'):
+                ident = new_id('message')
+            ident = customer.slug(ident)
             old = db.execute('SELECT * FROM suite_channel_drafts WHERE tenant=? AND channel=? AND id=?',
                              (tenant, channel, ident)).fetchone()
             if operation == 'cancel':
@@ -69,7 +72,7 @@ def apply(path, tenant, form):
             new_state = 'draft' if operation == 'save-draft' else 'held'
             if old and old['state'] != 'draft':
                 if (old['name'], old['phone'], old['body'], old['state']) != (name, phone, body, new_state):
-                    raise ValueError('Use a new message ID after queueing or cancelling.')
+                    raise ValueError('Compose a new message after queueing or cancelling this one.')
                 return
             if new_state == 'held':
                 consent = db.execute('SELECT status FROM suite_phone_consent WHERE tenant=? AND channel=? AND phone=?',

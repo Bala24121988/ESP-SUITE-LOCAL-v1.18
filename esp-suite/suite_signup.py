@@ -5,7 +5,7 @@ import secrets
 import time
 
 import customer
-from model import admin, commercial_admin
+from model import admin, commercial_admin, new_id
 
 
 SCHEMA = (
@@ -32,11 +32,11 @@ def list_forms(path, tenant):
 
 
 def apply(path, tenant, form):
-    form_id = customer.slug(form.get('id', ''))
     operation = form.get('operation')
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         if operation == 'signup-form-create':
+            form_id = customer.slug(form.get('id') or new_id('form'))
             title = customer.nonempty(form.get('title', ''), 80)
             statement = customer.nonempty(form.get('statement', ''), 240)
             list_id = form.get('list', '').strip() or None
@@ -46,6 +46,7 @@ def apply(path, tenant, form):
                        (tenant, form_id, secrets.token_urlsafe(18), title, statement, list_id))
             changed = 'created'
         elif operation in ('signup-form-publish', 'signup-form-unpublish'):
+            form_id = customer.slug(form.get('id', ''))
             published = int(operation == 'signup-form-publish')
             row = db.execute('UPDATE suite_signup_forms SET published=? WHERE tenant=? AND id=?',
                              (published, tenant, form_id))
@@ -102,7 +103,7 @@ def confirm_signup(path, token, now=None):
         tenant, address = row['tenant'], row['recipient']
         # Refuse a late suppression and preserve the consent source in the shared ledger.
         customer.save_contact(db, tenant, {'recipient': address, 'status': 'granted',
-                                          'source': 'Demo signup ' + row['form']})
+                                          'source': 'Signup form ' + row['form']})
         if row['list']:
             db.execute('INSERT OR IGNORE INTO customer_list_members VALUES (?,?,?)', (tenant, row['list'], address))
         db.execute('UPDATE suite_signup_requests SET used_at=? WHERE digest=?', (stamp, digest))

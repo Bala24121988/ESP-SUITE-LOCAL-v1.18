@@ -1,5 +1,14 @@
 # Engineering documentation index
 
+## Commercial RC3 remediation
+
+- [Engineering record, baseline, release decision and handoff](docs/16-engineering-history/2026-12-15-remediation.md)
+- [Canonical defect register and individual root causes](docs/13-defects/MASTER_DEFECT_REGISTER.md) · [Implementation tracker](docs/13-defects/IMPLEMENTATION_TRACKER.md)
+- [Security, tenant, state and transaction review](docs/06-security/REMEDIATION_SECURITY_AUDIT.md)
+- [SQLite schema and rollback](docs/07-database/DATABASE_SCHEMA.md) · [Usage ledger benchmark](docs/10-performance/USAGE_LEDGER_OPTIMIZATION.md)
+- [Test traceability, browser and Postal scope, and raw evidence](docs/09-testing/REMEDIATION_VERIFICATION.md)
+- [Production gates and approvals](PRODUCTION_READINESS.md) · [Engineering scorecard](ENGINEERING_SCORECARD.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-020 · rev. 1 |

@@ -8,7 +8,7 @@ import secrets
 import time
 
 import identity
-from model import admin
+from model import admin, new_id
 from suite_razorpay import SUBSCRIPTION_ID, ProviderError, checkout_url
 
 
@@ -61,6 +61,7 @@ def catalog(path, *, public=True):
 
 def save_plan(path, actor, form):
     ident, name, description = (form.get(key, '').strip() for key in ('id', 'name', 'description'))
+    ident = ident or new_id('plan')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,32}', ident) or not 1 <= len(name) <= 50 or not 1 <= len(description) <= 150:
         raise ValueError('Enter a plan ID, a short name and a description.')
     amounts = []
@@ -98,7 +99,10 @@ def effective(db, tenant, now):
                          FROM client_subscriptions s WHERE s.tenant=? AND s.state='active' AND s.period_end>?
                          AND (s.mode='simulation' OR EXISTS (SELECT 1 FROM client_payments p
                              WHERE p.subscription=s.id AND p.period_end=s.period_end AND p.provider_invoice IS NOT NULL
-                             AND p.amount_refunded=0))
+                             AND p.amount_refunded=0
+                             AND NOT EXISTS (SELECT 1 FROM client_webhook_inbox w WHERE w.payment_id=p.id
+                                             AND w.operation='refund' AND w.state<>'complete'
+                                             AND (w.reference IS NULL OR w.reference=s.id))))
                          UNION ALL SELECT name,recipients,NULL,0,'free',NULL FROM client_plans WHERE id='free'
                          LIMIT 1''', (tenant, now)).fetchone()
 
@@ -264,7 +268,8 @@ def cancel(path, tenant, reference, provider, *, end_simulation=False):
 
 def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, payment=None):
     ident = payload.get('id', '')
-    state = PROVIDER_STATES.get(payload.get('status'))
+    status = payload.get('status')
+    state = PROVIDER_STATES.get(status) if isinstance(status, str) else None
     notes = payload.get('notes')
     end = payload.get('current_end')
     if (not isinstance(ident, str) or not SUBSCRIPTION_ID.fullmatch(ident) or not state
@@ -286,11 +291,14 @@ def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, 
             payment_id, amount = payment['id'], payment['amount']
             if amount != row['amount']:
                 raise ValueError('The Razorpay test charge does not match the agreed price.')
-            db.execute('''INSERT INTO client_payments (id,subscription,amount,recorded_at,period_end,provider_invoice)
-                VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period_end=excluded.period_end,
-                provider_invoice=excluded.provider_invoice WHERE client_payments.subscription=excluded.subscription
-                AND client_payments.amount=excluded.amount AND client_payments.provider_invoice IS NULL''',
-                (payment_id, reference, amount, now, payment['period_end'], payment['invoice']))
+            db.execute('''INSERT INTO client_payments
+                (id,subscription,amount,recorded_at,period_end,provider_invoice,amount_refunded)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period_end=excluded.period_end,
+                provider_invoice=excluded.provider_invoice,amount_refunded=MAX(client_payments.amount_refunded,excluded.amount_refunded)
+                WHERE client_payments.subscription=excluded.subscription AND client_payments.amount=excluded.amount
+                  AND (client_payments.provider_invoice IS NULL OR
+                       (client_payments.provider_invoice=excluded.provider_invoice AND client_payments.period_end=excluded.period_end))''',
+                (payment_id, reference, amount, now, payment['period_end'], payment['invoice'], payment['amount_refunded']))
             prior = db.execute('SELECT subscription,amount,period_end,provider_invoice FROM client_payments WHERE id=?',
                                (payment_id,)).fetchone()
             if tuple(prior) != (reference, amount, payment['period_end'], payment['invoice']):
@@ -356,7 +364,11 @@ def recover(path, reference, ident, provider):
     update_remote(path, reference, provider.read(ident))
 
 
-def admin_overview(path):
+def admin_overview(path, *, awaiting_link=False):
     with closing(admin.connect(path)) as db:
-        return db.execute('''SELECT s.*,t.name AS organization FROM client_subscriptions s
-                             JOIN v18_tenants t ON t.id=s.tenant ORDER BY s.created_at DESC,s.id DESC LIMIT 100''').fetchall()
+        query = '''SELECT s.*,t.name AS organization FROM client_subscriptions s
+                   JOIN v18_tenants t ON t.id=s.tenant'''
+        order = ' ORDER BY s.created_at DESC,s.id DESC'
+        if awaiting_link:
+            return db.execute(query + " WHERE s.mode='razorpay-test' AND s.provider_id IS NULL" + order).fetchall()
+        return db.execute(query + order + ' LIMIT 100').fetchall()

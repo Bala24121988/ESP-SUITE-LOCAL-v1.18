@@ -1,5 +1,7 @@
 # ESP Suite engineering instructions
 
+The active Commercial RC3 remediation uses SQLite schema 15. Use the [current checkpoint](CURRENT_CHECKPOINT.md) and [ENG-010 engineering record](docs/16-engineering-history/2026-12-15-remediation.md) for active source, dependencies and release gates.
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-001 · rev. 1 |

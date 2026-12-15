@@ -1,5 +1,25 @@
 # Engineering scorecard
 
+## Commercial RC3 schema 15 evidence
+
+| Category | Weight | Observed evidence and remaining coverage |
+| --- | ---: | --- |
+| Functional correctness | 10% | Four supplied defects verified locally. Hosted end-to-end journeys remain open. |
+| Cybersecurity | 15% | Local controls reviewed and package fixtures passed. Deployment and full security assessment unverified. |
+| Multi-tenant isolation | 15% | Scope and roles passed selected synthetic fixtures. Full resource matrix and deployed isolation unverified. |
+| Email compliance and infrastructure | 15% | Stored MIME, opt-out and signed feedback simulations passed. Postal/DKIM and live feedback blocked. |
+| Financial and transaction integrity | 10% | Unordered refunds, AI ledger concurrency and injected rollback passed. Hosted merchant acceptance unverified. |
+| Database integrity and performance | 10% | Migration integrity and measurable workload gains verified locally. Sustained deployed capacity unverified. |
+| Automated testing | 10% | 20 packaged invocations passed, including nine targeted cases. Full coverage measurement unverified. |
+| Reliability and recovery | 5% | Local copy, restart and interrupt recovery passed. A11 and operational alerting open. |
+| Code maintainability | 5% | Existing component boundaries retained and 65 pins verified. Specialized SAST and deeper maintainability metrics unverified. |
+| UI/UX and accessibility | 3% | Chrome desktop/mobile smoke passed. WCAG 2.2 AA unverified. |
+| Documentation | 2% | Defect, checkpoint, assurance and evidence records maintained. |
+
+No aggregate score is assigned while external and incomplete categories remain open. [Evidence](docs/09-testing/REMEDIATION_VERIFICATION.md)
+
+## Historical schema 13 scorecard
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-044 · rev. 1 |

@@ -1,6 +1,6 @@
 # ESP Customer Workspace commercial release candidate
 
-This candidate provides Super Admin and Customer Workspace with email/password sign-in and required authenticator MFA. An administrator invites each organization and approves its workspace. Approval creates an empty workspace. Its sender domains, contacts, and templates come from that organization.
+This candidate provides Super Admin and Customer Workspace with separate email, password, and authenticator screens. The dedicated commercial profile requires MFA enrollment. An administrator invites each organization and approves its workspace. Approval creates an empty workspace. Its sender domains, contacts, and templates come from that organization.
 
 The application queues email in the held workspace. Commercial delivery requires the approved private production transport integration. Customer billing is unavailable in this profile. The existing Razorpay Test Mode workflow runs in a separate staging workspace.
 
@@ -10,7 +10,7 @@ After approval, open **Sending** and create a TXT challenge for your sender doma
 
 Install `dig` on the application host and ensure the service can reach its configured DNS resolver. The pinned VPS service permits loopback networking and uses the host resolver on `127.0.0.53`. Validate an actual TXT lookup under the service restrictions before accepting the deployment.
 
-Create and activate an API key under **Sending**, then record the recipient's consent under **Contacts**. Submit to `/api/v1/messages` on the configured customer HTTPS origin using the existing JSON format. Successful API, campaign and automation admissions appear as **Held**. Commercial HTTP API submissions and customer campaign and automation submissions add one-click unsubscribe headers for the customer HTTPS origin. The workspace holds message content in its private SQLite state until the production transport integration is accepted.
+Create and activate an API key under **Sending**, then record the recipient's consent under **Contacts**. Submit to `/api/v1/messages` on the configured customer HTTPS origin using the existing JSON format. Successful API, campaign and automation admissions appear as **Held**. Commercial API submissions, manual and scheduled campaigns, and Welcome workflow events add both one-click headers for the configured HTTPS origin. Confirmation workflows and standalone transactional events retain their transactional classification. The scheduler handles campaigns. Workflow events are submitted on demand. The workspace retains admitted MIME for idempotent retries and holds delivery pending production transport acceptance.
 
 ## Initialize the release workspace
 
@@ -47,6 +47,8 @@ The deployment command is the same with `--check-commercial` removed. The custom
 - If initial deployment needs rollback, stop the new service and withdraw only its customer proxy route. Preserve its workspace and audit history under restricted access. If replacing a prior release, pin its files and pre-change encrypted workspace snapshot before activation. Restore that snapshot to a separate directory and reconcile newer records before returning traffic.
 
 ### RC3 workspace upgrade
+
+The remediated RC3 startup upgrades schema 14 to 15 for the durable refund inbox and tenant usage index. Snapshot the stopped schema 14 service before any approved upgrade. Local verification restored a populated schema 14 copy, migrated it, and checked the retained records and foreign keys. Rollback to the original schema 14 RC3 app requires its pre-upgrade snapshot. [Database migration and rollback](07-database/DATABASE_SCHEMA.md)
 
 Use the RC3 archive's SHA-256 sidecar and `RELEASE_SHA256SUMS` to verify the ZIP and extracted source. Install the app alongside RC1 or RC2. Before changing the commercial service's `WorkingDirectory`, stop that service and capture its database with the current version's `--backup` command. Keep the backup under protected storage and verify its encrypted copy. Retain the previous effective systemd configuration and confirm the existing TLS paths and customer origin.
 

@@ -90,7 +90,7 @@ def exercise(server):
     assert request('/tenants/northstar', fields={'csrf': csrf, 'operation': 'credential-activate', 'credential': new_key})[0] == 400
     assert action('credential-activate', credential=new_key)[0] == 303
     code, _, rotated = action('credential-rotate', credential=new_key)
-    assert code == 200 and 'Demo key shown once' in rotated and secret not in rotated
+    assert code == 200 and 'Key shown once' in rotated and secret not in rotated
     assert action('credential-activate', credential=new_key)[0] == 400
     with closing(model.admin.connect(server.database)) as db:
         active, revoked = db.execute('SELECT active,revoked_at FROM v18_credentials WHERE id=?', (new_key,)).fetchone()
@@ -104,7 +104,7 @@ def exercise(server):
     _, headers, _ = request('/login', fields={'code': 'synthetic auditor code'}, signed_in=False)
     cookie = headers['Set-Cookie'].split(';', 1)[0]
     _, _, audience = request(tenant)
-    assert 'Auditor' in audience and 'Create demo key' not in audience and 'Create demo TXT challenge' not in audience
+    assert 'Auditor' in audience and 'Create key' not in audience and 'Create TXT challenge' not in audience
     auditor_csrf = re.search(r'name="csrf" value="([a-zA-Z0-9_-]+)"', audience)[1]
     assert request(tenant, fields={'csrf': auditor_csrf, 'operation': 'credential-issue', 'channel': 'api'})[0] == 403
     assert request('/tenants', fields=fields | {'csrf': auditor_csrf})[0] == 403
@@ -143,7 +143,7 @@ def exercise(server):
         assert db.execute('SELECT COUNT(*), SUM(cents) FROM demo_payments').fetchone()[:] == (1, 1250)
     assert bill('subscription-cancel', tenant='northstar')[0] == 303
     assert bill('invoice-issue', tenant='northstar')[0] == 400
-    assert 'Demo payment recorded' in request('/audit')[2]
+    assert 'Test payment recorded' in request('/audit')[2]
 
     with closing(model.admin.connect(server.database)) as db:
         key = model.admin.issue_key(db, 'northstar', 'api')['credential_id']

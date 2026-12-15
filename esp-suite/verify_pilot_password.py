@@ -35,8 +35,7 @@ def cookie(headers):
 
 def enroll(server, context, email, password):
     origin = server.browser_origin
-    status, headers, _ = request(server, context, '/login',
-        fields={'email': email, 'password': password}, origin=origin)
+    status, headers, _ = password_step(server, context, email, password)
     assert (status, headers['Location']) == (303, '/account')
     session = cookie(headers)
     assert request(server, context, '/', cookie=session)[1]['Location'] == '/account'
@@ -52,6 +51,26 @@ def enroll(server, context, email, password):
         fields={'operation': 'mfa-confirm', 'csrf': token, 'factor': factor})
     assert status == 200 and 'Save your one-time recovery codes' in page
     return cookie(headers), re.findall(r'<li><code>([a-f0-9]{20})</code>', page)
+
+
+def password_step(server, context, email, password):
+    origin = server.browser_origin
+    status, headers, _ = request(server, context, '/login', fields={'email': email}, origin=origin)
+    assert (status, headers['Location']) == (303, '/login/password')
+    pending = cookie(headers)
+    assert '_signin=' in pending and 'Secure' in headers['Set-Cookie']
+    status, _, page = request(server, context, '/login/password', cookie=pending)
+    assert status == 200 and 'name="password"' in page and 'name="factor"' not in page
+    assert request(server, context, '/', cookie=pending)[1]['Location'] == '/login'
+    return request(server, context, '/login/password', fields={'password': password, 'csrf': csrf(page)},
+                   origin=origin, cookie=pending)
+
+
+def factor_step(server, context, pending, factor):
+    status, _, page = request(server, context, '/login/authenticator', cookie=pending)
+    assert status == 200 and 'name="factor"' in page and 'name="password"' not in page
+    return request(server, context, '/login/authenticator', fields={'factor': factor, 'csrf': csrf(page)},
+                   origin=server.browser_origin, cookie=pending)
 
 
 def main():
@@ -78,12 +97,21 @@ def main():
         portal = start(stack, database, suite.SuiteCustomerHandler, tls, mutations)
         admin.pilot_customer_origin = portal.browser_origin
         status, _, login = request(admin, context, '/login')
-        assert status == 200 and 'name="email"' in login and 'name="code"' not in login
+        assert status == 200 and 'name="email"' in login
+        assert all(f'name="{field}"' not in login for field in ('code', 'password', 'factor'))
         assert request(admin, context, '/login', fields={'code': codes[0]}, origin=admin.browser_origin)[0] == 401
-        time.sleep(1.05)
+        assert request(admin, context, '/login/authenticator')[1]['Location'] == '/login'
         admin_session, recovery = enroll(admin, context, 'ADMIN@example.com', password)
-        assert request(admin, context, '/login', fields={'email': 'admin@example.com', 'password': password},
-                       origin=admin.browser_origin)[0] == 401
+        status, headers, _ = password_step(admin, context, 'admin@example.com', password)
+        assert (status, headers['Location']) == (303, '/login/authenticator')
+        pending = cookie(headers)
+        assert request(admin, context, '/', cookie=pending)[1]['Location'] == '/login'
+        assert factor_step(admin, context, pending, 'invalid-code')[0] == 401
+        time.sleep(1.05)
+        status, headers, _ = factor_step(admin, context, pending, recovery[0])
+        assert (status, headers['Location']) == (303, '/')
+        admin_session = cookie(headers)
+        assert request(admin, context, '/login/authenticator', cookie=pending)[1]['Location'] == '/login'
 
         status, _, page = request(admin, context, '/pilot', cookie=admin_session)
         assert status == 200
@@ -113,11 +141,11 @@ def main():
                     'password': replacement, 'confirm': replacement})
         assert (status, headers['Location']) == (303, '/login')
         assert request(admin, context, '/pilot', cookie=admin_session)[1]['Location'] == '/login'
-        details = {'email': 'admin@example.com', 'password': password, 'factor': recovery[0]}
-        assert request(admin, context, '/login', fields=details, origin=admin.browser_origin)[0] == 401
+        assert password_step(admin, context, 'admin@example.com', password)[0] == 401
         time.sleep(1.05)
-        assert request(admin, context, '/login', fields=details | {'password': replacement},
-                       origin=admin.browser_origin)[0] == 303
+        status, headers, _ = password_step(admin, context, 'admin@example.com', replacement)
+        assert (status, headers['Location']) == (303, '/login/authenticator')
+        assert factor_step(admin, context, cookie(headers), recovery[1])[0] == 303
     print('PASS: schema migration, password-only pilot sign-in, MFA, invite registration, and session revocation')
 
 

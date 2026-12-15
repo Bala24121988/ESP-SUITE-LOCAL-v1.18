@@ -102,14 +102,15 @@ def receipt(row):
 <div><dt>Mode</dt><dd>{mode}</dd></div></dl><p>This receipt records a test transaction.</p></section>'''
 
 
-def operator(plans, subscriptions, session, *, provider=False, message='', events=()):
+def operator(plans, subscriptions, session, *, provider=False, message='', events=(), awaiting_link=()):
     content = '<div class="page-title"><h1>Plan catalog</h1></div>' + notice(message)
     content += '<p>Pricing in INR. Existing subscriptions keep their recorded price and allowance.</p>'
     rows = []
     for plan in plans:
         action = ''
         if session.can_manage:
-            action = f'''<details><summary>Edit {esc(plan["name"])}</summary>''' + edit_plan(session, plan) + '</details>'
+            action = (f'''<details><summary>Edit {esc(plan["name"])}</summary>'''
+                      + edit_plan(session, plan, show_reference=provider) + '</details>')
         rows.append((esc(plan['name']), rupees(plan['monthly']), rupees(plan['annual']), f"{plan['recipients']:,}",
                     'Listed' if plan['listed'] else 'Hidden', action))
     content += controls('Available plans', table(('Plan', 'Monthly', 'Annual', 'Recipients per 30 days', 'Visibility', 'Actions'),
@@ -117,9 +118,14 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
     if session.can_manage:
         content += controls('Add a plan', edit_plan(session))
     if session.can_manage and provider:
-        fields = input_field('ESP checkout reference', 'reference', 32) + input_field('Razorpay test subscription ID', 'provider_id', 48)
-        content += controls('Recover a test checkout', form('/client-plans', session, fields,
-                                                            operation_button('recover', 'Reconcile checkout')))
+        checkouts = {row['id']: row for row in (*awaiting_link, *subscriptions) if row['mode'] == 'razorpay-test'}
+        options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["organization"])} · {esc(row["name"])} · {esc(row["state"])}</option>'
+                          for row in checkouts.values())
+        if options:
+            fields = f'<label>Checkout<select name="reference" required>{options}</select></label>'
+            fields += input_field('Subscription reference from Razorpay', 'provider_id', 48)
+            content += controls('Recover a test checkout', form('/client-plans', session, fields,
+                                                                operation_button('recover', 'Reconcile checkout')))
     rows = [(esc(row['organization']), esc(row['name']), esc(row['cadence']), rupees(row['amount']),
              esc(row['mode']), esc(row['state']), esc(row['id'])) for row in subscriptions]
     content += controls('Client subscriptions', table(('Organization', 'Plan', 'Interval', 'Amount', 'Mode', 'Status', 'ESP reference'),
@@ -130,24 +136,25 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
             retry = ''
             if provider and session.can_manage and item['state'] == 'failed':
                 retry = form('/client-plans', session, hidden('event', item['id']), operation_button('retry-event', 'Retry webhook'))
-            rows.append((esc(item['id']), esc(item['reference']), esc(item['state'].capitalize()), item['attempts'],
+            state = 'Awaiting charge' if item['state'] == 'pending' and not item['reference'] else item['state'].capitalize()
+            rows.append((esc(item['id']), esc(item['reference'] or 'Unlinked'), esc(state), item['attempts'],
                          date(item['received_at']), esc(item['last_error']), retry))
         content += controls('Razorpay test webhooks', table(('Event', 'Checkout', 'State', 'Attempts', 'Received', 'Last error', 'Actions'),
                                                           rows, 'No Razorpay test webhooks received.'))
     return content
 
 
-def edit_plan(session, plan=None):
+def edit_plan(session, plan=None, *, show_reference=False):
     values = dict(plan) if plan else {}
-    fields = ''
-    for label, name, limit in (('Plan ID', 'id', 33), ('Name', 'name', 50), ('Description', 'description', 150),
+    fields = hidden('id', plan['id']) if plan else ''
+    for label, name, limit in (('Name', 'name', 50), ('Description', 'description', 150),
                                ('Monthly price in INR', 'monthly', 11), ('Annual price in INR', 'annual', 11),
                                ('Recipients per 30 days', 'recipients', 7)):
         value = values.get(name, '')
         if name in ('monthly', 'annual') and value != '':
             value = f'{value // 100}.{value % 100:02}'
-        readonly = ' readonly' if plan and name == 'id' else ''
-        fields += f'<label>{label}<input name="{name}" maxlength="{limit}" value="{esc(value)}"{readonly} required></label>'
+        fields += f'<label>{label}<input name="{name}" maxlength="{limit}" value="{esc(value)}" required></label>'
     visibility = ' selected' if values and not values['listed'] else ''
     fields += f'<label>Visibility<select name="listed"><option value="yes">Listed</option><option value="no"{visibility}>Hidden</option></select></label>'
-    return form('/client-plans', session, fields, operation_button('save-plan', 'Save plan', 'primary'))
+    reference = f'<p>Integration reference <code>{esc(plan["id"])}</code></p>' if plan and show_reference else ''
+    return reference + form('/client-plans', session, fields, operation_button('save-plan', 'Save plan', 'primary'))

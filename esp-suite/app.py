@@ -60,6 +60,20 @@ class Session:
         return self.role == 'admin' and not self.enrollment_only
 
 
+LOGIN_LIFETIME = 300
+LOGIN_LIMIT = 128
+LOGIN_PATHS = ('/login', '/login/password', '/login/authenticator')
+
+
+@dataclass(frozen=True)
+class LoginAttempt:
+    email: str
+    csrf: str
+    expires: float
+    account: str | None = None
+    revision: int | None = None
+
+
 class Preview(HTTPServer):
     scheme = 'http'
     require_mfa = False
@@ -76,8 +90,18 @@ class Preview(HTTPServer):
         super().__init__(('127.0.0.1', port), handler)
         self.database = database
         self.sessions = {}
+        self.login_attempts = {}
         self.allowed_hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
         self.failed_until = 0
+
+    def start_login_attempt(self, email, *, account=None, revision=None):
+        now = time.monotonic()
+        self.login_attempts = {key: attempt for key, attempt in self.login_attempts.items() if attempt.expires > now}
+        if len(self.login_attempts) >= LOGIN_LIMIT:
+            self.login_attempts.pop(next(iter(self.login_attempts)))
+        key = secrets.token_urlsafe(32)
+        self.login_attempts[key] = LoginAttempt(email, secrets.token_urlsafe(32), now + LOGIN_LIFETIME, account, revision)
+        return key
 
     def sign_in(self, staff):
         session = Session(secrets.token_urlsafe(32), secrets.token_urlsafe(32), staff['id'],
@@ -95,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
     tenant_view = staticmethod(views.detail)
     queue_view = staticmethod(views.queue)
     login_view = staticmethod(views.login)
+    login_step_view = staticmethod(views.login_step)
     account_view = staticmethod(views.account)
     form_limit = 4096
     workspace_images = False
@@ -107,7 +132,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None, download=None, script=False):
+    def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
+              login_cookie=None, download=None, script=False):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -128,10 +154,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Location', location)
         if download:
             self.send_header('Content-Disposition', f'attachment; filename="{download}"')
+        secure = '; Secure' if self.server.scheme == 'https' else ''
         if cookie is not None:
-            lifetime = str(SESSION_LIFETIME if cookie else 0)
-            secure = '; Secure' if self.server.scheme == 'https' else ''
-            self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={lifetime}{secure}')
+            self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LIFETIME if cookie else 0}{secure}')
+        if login_cookie is not None:
+            self.send_header('Set-Cookie', f'{self.session_cookie_name}_signin={login_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_LIFETIME if login_cookie else 0}{secure}')
         self.end_headers()
         self.wfile.write(body)
 
@@ -177,6 +204,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(HTTPStatus.OK, script.read_bytes(), media='text/javascript; charset=utf-8')
         if url.path == '/login':
             return self.reply(HTTPStatus.OK, self.login_view())
+        if self.server.password_auth and url.path in LOGIN_PATHS[1:]:
+            _, attempt = self.login_attempt()
+            if not attempt:
+                return self.reply(HTTPStatus.SEE_OTHER, location='/login', login_cookie='')
+            expected = LOGIN_PATHS[2 if attempt.account else 1]
+            if expected != url.path:
+                return self.reply(HTTPStatus.SEE_OTHER, location=expected)
+            return self.reply(HTTPStatus.OK, self.login_step_view(attempt, factor=bool(attempt.account)))
         session = self.session()
         if session is None:
             return self.reply(HTTPStatus.SEE_OTHER, location='/login')
@@ -236,16 +271,68 @@ class Handler(BaseHTTPRequestHandler):
         if time.monotonic() < self.server.failed_until:
             return self.reply(HTTPStatus.TOO_MANY_REQUESTS, self.login_view('Wait a moment and try again.'))
         factor = form.get('factor', '').strip()
-        if self.server.password_auth:
-            staff = identity.authenticate_password(self.server.database, form.get('email', ''),
-                                                   form.get('password', ''), factor, surface=self.surface)
-        else:
-            staff = identity.authenticate(self.server.database, form.get('code', ''), factor, surface=self.surface)
+        staff = identity.authenticate(self.server.database, form.get('code', ''), factor, surface=self.surface)
         if staff is None:
             self.server.failed_until = time.monotonic() + 1
             return self.reply(HTTPStatus.UNAUTHORIZED, self.login_view('The sign-in details did not match.'))
+        return self.finish_sign_in(staff)
+
+    def login_attempt(self):
+        try:
+            key = SimpleCookie(self.headers.get('Cookie', ''))[f'{self.session_cookie_name}_signin'].value
+        except (CookieError, KeyError):
+            return None, None
+        attempt = self.server.login_attempts.get(key)
+        if attempt and attempt.expires <= time.monotonic():
+            self.server.login_attempts.pop(key, None)
+            attempt = None
+        return key, attempt
+
+    def finish_sign_in(self, staff, *, login_cookie=None):
         session = self.server.sign_in(staff)
-        return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session.enrollment_only else '/', cookie=session.token)
+        return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session.enrollment_only else '/',
+                          cookie=session.token, login_cookie=login_cookie)
+
+    def password_sign_in(self, form):
+        key, attempt = self.login_attempt()
+        if self.path == '/login':
+            try:
+                email = identity.password_email(form.get('email', ''))
+            except ValueError:
+                return self.reply(HTTPStatus.UNAUTHORIZED, self.login_view('Enter a valid email address.'))
+            self.server.login_attempts.pop(key, None)
+            key = self.server.start_login_attempt(email)
+            return self.reply(HTTPStatus.SEE_OTHER, location=LOGIN_PATHS[1], login_cookie=key)
+        factor_step = self.path == LOGIN_PATHS[2]
+        if not attempt or factor_step != bool(attempt.account):
+            return self.reply(HTTPStatus.SEE_OTHER, location='/login', login_cookie='')
+        csrf = form.get('csrf', '')
+        if not csrf.isascii() or not hmac.compare_digest(csrf, attempt.csrf):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        if time.monotonic() < self.server.failed_until:
+            return self.reply(HTTPStatus.TOO_MANY_REQUESTS,
+                              self.login_step_view(attempt, factor=factor_step, error='Wait a moment and try again.'))
+        if factor_step:
+            staff = identity.complete_password_login(self.server.database, attempt.account, attempt.revision,
+                                                    form.get('factor', '').strip(), surface=self.surface)
+        else:
+            verified = identity.verify_password(self.server.database, attempt.email, form.get('password', ''),
+                                                surface=self.surface)
+            if verified is not None:
+                account, revision, needs_factor = verified
+                if needs_factor:
+                    self.server.login_attempts.pop(key, None)
+                    key = self.server.start_login_attempt(attempt.email, account=account, revision=revision)
+                    return self.reply(HTTPStatus.SEE_OTHER, location=LOGIN_PATHS[2], login_cookie=key)
+                staff = identity.complete_password_login(self.server.database, account, revision, '', surface=self.surface)
+            else:
+                staff = None
+        if staff is None:
+            self.server.failed_until = time.monotonic() + 1
+            error = 'The authenticator or recovery code did not match.' if factor_step else 'The sign-in details did not match.'
+            return self.reply(HTTPStatus.UNAUTHORIZED, self.login_step_view(attempt, factor=factor_step, error=error))
+        self.server.login_attempts.pop(key, None)
+        return self.finish_sign_in(staff, login_cookie='')
 
     def do_POST(self):
         if not self.allowed_post_origin():
@@ -254,6 +341,8 @@ class Handler(BaseHTTPRequestHandler):
             form = self.read_form()
         except (ValueError, UnicodeError):
             return self.reply(HTTPStatus.BAD_REQUEST)
+        if self.server.password_auth and self.path in LOGIN_PATHS:
+            return self.password_sign_in(form)
         if self.path == '/login':
             return self.sign_in(form)
         csrf = form.get('csrf', '')
@@ -327,13 +416,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             account = form.get('account', '')
             operation = form.get('operation', '')
+            if operation == 'staff-create' and not account:
+                account = model.new_id('staff')
             credential = None
             if self.server.password_auth and operation in ('staff-create', 'staff-reset'):
                 credential = identity.password_config(form.get('email', ''), form.get('password', ''))
             code = identity.manage(path, session.account, account, operation, role=form.get('role', ''),
                                    name=form.get('name', '').strip(), credential=credential)
         except (ValueError, sqlite3.IntegrityError) as error:
-            message = 'That staff account ID already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+            message = 'That staff account or email address already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
             return self.reply(HTTPStatus.BAD_REQUEST, views.access(identity.staff_list(path), session, message, password_auth=self.server.password_auth))
         if code:
             return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, issued=(account, code)))
@@ -341,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def add_tenant(self, form, session):
         try:
-            tenant = form.get('tenant', '')
+            tenant = form.get('tenant') or model.new_id('tenant')
             model.create_tenant(self.server.database, tenant, form.get('name', '').strip(), form_limits(form))
         except (ValueError, sqlite3.IntegrityError) as error:
             message = 'That tenant ID already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
@@ -371,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
         tenant = form.get('tenant', '')
         try:
             if operation == 'plan-create':
-                billing.create_plan(path, form.get('plan', ''), form.get('name', '').strip(),
+                billing.create_plan(path, form.get('plan') or model.new_id('plan'), form.get('name', '').strip(),
                                     form_cents(form.get('monthly_price', '')), form_cents(form.get('annual_price', '')))
             elif operation == 'plan-assign':
                 billing.assign_plan(path, tenant, form.get('plan', ''), form.get('cadence', ''))
@@ -384,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 raise ValueError('Unknown billing operation')
         except (ValueError, sqlite3.IntegrityError) as error:
-            message = 'That demo plan ID already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+            message = 'That plan already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
             return self.reply(HTTPStatus.BAD_REQUEST, views.billing(billing.overview(path), session, message))
         return self.reply(HTTPStatus.SEE_OTHER, location='/billing')
 

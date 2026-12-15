@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 Commercial RC3 remediation
+
+- Added shared one-click handling for Welcome automation and verified its held MIME.
+- Persisted Test Mode refunds received ahead of charge reconciliation and hardened malformed provider handling.
+- Committed AI expiry refunds before returning terminal errors and refreshed the editor balance from committed values.
+- Added schema 15 migration and the tenant usage covering index, expanded the manifest and ran final release verification. [Evidence](docs/16-engineering-history/2026-12-15-remediation.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-006 · rev. 1 |

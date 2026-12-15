@@ -26,6 +26,7 @@ CHECKS = (
     ('verify_pilot_password.py',),
     ('verify_commercial.py',),
     ('verify_client_billing.py',),
+    ('verify_remediation.py',),
     ('verify_preview_security.py',),
     ('verify.py',),
     ('verify_customer.py',),

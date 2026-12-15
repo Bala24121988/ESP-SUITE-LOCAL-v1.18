@@ -1,2 +1,11 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Source packages verify these files by their raw bytes.
+esp-suite/**/*.py text eol=lf
+esp-suite/**/*.js text eol=lf
+esp-suite/**/*.mjs text eol=lf
+esp-suite/**/*.css text eol=lf
+esp-suite/**/*.rb text eol=lf
+esp-suite/static/Inter-LICENSE.txt text eol=lf
+esp-suite/SOURCE_SHA256SUMS text eol=lf

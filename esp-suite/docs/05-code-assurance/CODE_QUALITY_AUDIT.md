@@ -1,5 +1,7 @@
 # Code assurance baseline
 
+The current schema 15 candidate compiled 58 Python files, parsed three JavaScript files including the browser harness, and verified 65 source and asset pins. The transaction and state variant review covered credits, payment event order, message admission, and the tenant usage query. Specialized SAST and deployed dependency assessment remain unexecuted. [Security and assurance record](../06-security/REMEDIATION_SECURITY_AUDIT.md) · [Verification](../09-testing/REMEDIATION_VERIFICATION.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-024 · rev. 1 |

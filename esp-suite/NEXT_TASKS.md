@@ -1,5 +1,7 @@
 # Next engineering tasks
 
+The next local work extends the tenant-role and browser accessibility matrices and verifies representative stress and startup migration behavior. With external prerequisites, run the pinned Postal verifier in an isolated image, validate the approved HTTPS proxy and real DNS resolver, and complete hosted Razorpay Test Mode. A06, A11 and A12 remain under their existing owners. [Implementation tracker](docs/13-defects/IMPLEMENTATION_TRACKER.md) · [Readiness](PRODUCTION_READINESS.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-004 · rev. 1 |

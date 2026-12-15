@@ -1,5 +1,7 @@
 # Project status
 
+ENG-010 passed local remediation verification on Windows and isolated WSL. Commercial RC3 now uses schema 15. Local status supports further controlled acceptance testing. Production acceptance remains blocked. [Engineering record](docs/16-engineering-history/2026-12-15-remediation.md) · [Verification](docs/09-testing/REMEDIATION_VERIFICATION.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-002 · rev. 1 |
@@ -7,7 +9,7 @@
 | Created / updated | 2026-12-15 / 2026-12-15T14:22+05:30 |
 | Responsible role | ESP engineering |
 
-The workspace now integrates Commercial RC3 and uses SQLite schema 14. The commercial profile requires invitation, password sign-in, authenticator MFA and a dedicated workspace. The demo and pilot remain available via their existing flags. See the [RC3 integration report](docs/16-engineering-history/2026-12-15-rc3-integration.md) and [commercial profile guide](docs/COMMERCIAL_RELEASE.md).
+The commercial profile requires invitation, password sign-in, authenticator MFA and a dedicated workspace. Demo and pilot retain their existing flags. [Commercial profile guide](docs/COMMERCIAL_RELEASE.md)
 
 The maintained history records v1.8 commit `9a1395c` as the last accepted integrated baseline and nine closed production gates. A06, A11 and A12 remain open in the available record. Their current production state requires the separate operations records. [Architecture and acceptance plan](docs/ARCHITECTURE.md)
 

@@ -1,0 +1,5 @@
+# ESP-BILLING-002 · Malformed provider snapshot can stop reconciliation
+
+**P2 · Locally verified.** Variant identified 2026-12-15 IST during ESP-BILLING-001 work. In baseline commit `34481a43da3da0d846a0300c6162ba660d801342`, provider subscription status was passed directly to a mapping lookup. A JSON array would raise a type error outside the worker's expected error handling. A deeply nested provider response could also escape JSON error handling.
+
+The subscription state parser now checks the provider value type, and the HTTP client treats excessive JSON nesting as an unusable provider response. The worker records the invalid subscription snapshot as failed and continues. The synthetic regression presented a malformed status, verified a durable failure state, corrected the mock snapshot and retried it to completion. Affected scope is Razorpay Test Mode reconciliation. No merchant endpoint was contacted. [Source](../../suite_plans.py#L269) · [Regression evidence](../09-testing/REMEDIATION_VERIFICATION.md)
