@@ -15,5 +15,6 @@
 | 2026-12-15 | Refreshed shared portal navigation, sign-in, dashboards, controls and editor chrome. Verified the Windows baseline and 26 desktop/mobile Chrome views. Restarted the persistent local instance and verified both redesigned sign-in pages. | [ENG-011 UI evidence](../02-ui-ux/UI_UX_AUDIT.md) |
 | 2026-12-15 | Enabled staged email, password and enrolled authenticator sign-in in the integrated suite. Exercised optional enrollment in Chrome and required enrollment in the trusted TLS fixture. Initialized the existing loopback administrator password and verified the email-first form on both running portals. | [ENG-012 sign-in evidence](../02-ui-ux/UI_UX_AUDIT.md) |
 | 2026-12-15 | Made creation IDs automatic, added named selections for existing lists, templates, tenants and checkouts, and verified creation and replay behavior in disposable workspaces. | [ENG-013 evidence](../02-ui-ux/UI_UX_AUDIT.md) |
+| 2026-12-15 | Revised built-in billing, credential, domain and workspace copy for Commercial RC3. Verified historic plan-label rendering, simulated checkout wording, and matching Chrome screens in both portals. | [ENG-014 evidence](../02-ui-ux/UI_UX_AUDIT.md) |
 
 [Scope, findings, dependencies, verification and revision record](../../docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](../../docs/00-project-management/TASK_TRACKER.md)

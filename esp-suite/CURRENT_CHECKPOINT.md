@@ -1,5 +1,7 @@
 # Current checkpoint
 
+ENG-014 updated Commercial RC3's user-facing billing, sending and workspace terminology. The persistent local instance was restarted at ports 8772 and 8773. [Copy and browser verification](docs/02-ui-ux/UI_UX_AUDIT.md)
+
 ENG-013 made identifiers automatic in the two portals' creation forms and changed report and billing lookup controls to use named selections. Existing references and the API's caller-supplied request key remain valid. [Verification](docs/02-ui-ux/UI_UX_AUDIT.md)
 
 ENG-012 switched the integrated suite to email-first, password-second sign-in. Enrolled users complete a separate authenticator page. The existing local workspace was restarted on ports 8772 and 8773 with the new flow and a locally initialized Super Admin password. [Sign-in checks](docs/02-ui-ux/UI_UX_AUDIT.md)

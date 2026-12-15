@@ -22,5 +22,6 @@
 | ENG-011 | Refresh visual design across both portals · UI engineering | Shared server-rendered views, editor stylesheet and Chrome | Implemented and checked on desktop and mobile | [UI audit and screenshots](../02-ui-ux/UI_UX_AUDIT.md) |
 | ENG-012 | Email, password and separate authenticator screens · Identity and UI engineering | Existing password accounts, authenticator enrollment and loopback browser fixtures | Verified in Chrome and trusted loopback TLS | [Sign-in evidence](../02-ui-ux/UI_UX_AUDIT.md) |
 | ENG-013 | Automatically allocate IDs in creation forms · UI and application engineering | Existing stable keys, named selectors and scoped relationships | Verified creation and follow-on actions locally | [UI and browser evidence](../02-ui-ux/UI_UX_AUDIT.md) |
+| ENG-014 | Commercial RC3 interface wording · UI engineering | Existing billing ledger and portal workflows | Verified in local HTTP fixtures and Chrome | [Billing screenshot and terminology](../02-ui-ux/UI_UX_AUDIT.md) |
 
 [Scope, findings, dependencies, verification and revision record](../../docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](../../docs/00-project-management/TASK_TRACKER.md)

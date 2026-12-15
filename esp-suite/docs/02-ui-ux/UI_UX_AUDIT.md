@@ -1,5 +1,9 @@
 # Portal UI and design-system audit
 
+## Commercial RC3 wording
+
+System-generated portal copy uses commercial terms for plans, subscriptions, invoices, credentials and consent. Billing describes its actual behavior with **Payments are simulated in this workspace** and **Record test payment**. Legacy built-in plan names and consent-source labels are translated at display time. Stored invoice snapshots, plan IDs, prices and payment behavior retain their existing semantics. Chrome checked the rendered portal copy and captured [Super Admin billing](../09-testing/evidence/commercial-copy/commercial-copy-admin-billing.png) and [Customer Workspace billing](../09-testing/evidence/commercial-copy/commercial-copy-customer-billing.png).
+
 ## Automatic record identifiers
 
 Creation forms generate tenant, staff, owner, viewer, list, template, segment, campaign, workflow, signup form, channel draft, automation event and billing plan IDs. Existing lists and templates can be picked by name for imports and revisions. Tenant reports use a named workspace selector. External provider references and API idempotency keys remain part of their contracts. Existing database IDs and links require no migration. The verification covers same-name tenant creation, contact re-imports, template revision identity, segment links and replay-safe automation. Chrome created a tenant and a visual template without entering an ID. [Browser evidence](../09-testing/evidence/automatic-ids/automatic-ids-generated-tenant.png)
