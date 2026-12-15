@@ -1,0 +1,47 @@
+# Client plans and Razorpay test billing
+
+Start the persistent suite with `--pilot`. The public Customer Workspace **Plans** page is at `/plans`. **Plan catalog** in Super Admin manages the listed offers and their thirty-day recipient allowances. A plan can be added, hidden or edited. Each checkout saves the name, interval, price and allowance at the time it starts.
+
+| Default pilot plan | Monthly price | Annual price | Held recipients in 30 days |
+| --- | --- | --- | --- |
+| Free | ₹0 | ₹0 | 2,500 |
+| Starter | ₹999 | ₹9,990 | 10,000 |
+| Growth | ₹2,499 | ₹24,990 | 50,000 |
+| Business | ₹4,999 | ₹49,990 | 150,000 |
+
+These values are editable starting prices for the pilot. The displayed INR amounts are test totals. Review final prices and billing terms before a paid release.
+
+## Try billing without credentials
+
+1. Start the suite with `python3 suite.py --pilot --data-dir ./esp-pilot-data`.
+2. Register and approve a test workspace using **Pilot registrations**.
+3. As its owner, choose a paid plan in **Billing**, then confirm the simulated subscription. Review the plan allowance, period and test receipt.
+4. Cancel at period end or choose **End simulation now** to return to Free and try another plan. Previously recorded test payments remain visible.
+
+The local simulation records one test payment per checkout. It uses no bank details or gateway and does not renew or collect payment automatically. Plan usage counts recipients admitted to the held queue over a rolling thirty days. Existing recipient consent, campaign approval and delivery controls apply. Downgrading or retiring a plan never changes previously queued messages.
+
+## Configure Razorpay Test Mode
+
+Create matching INR plans in the Razorpay Test Mode dashboard. Use interval `1` with `monthly` or `yearly` and match the configured suite amount in paise. Set the following variables in the server process through your normal secret configuration:
+
+- `RAZORPAY_KEY_ID` with a test key ID.
+- `RAZORPAY_KEY_SECRET` with the corresponding API secret.
+- `RAZORPAY_WEBHOOK_SECRET` with a separate webhook secret of at least 16 characters.
+- `RAZORPAY_ACCOUNT_ID` with the expected merchant account ID for secure staging.
+- `ESP_RAZORPAY_PLAN_MAP` with a JSON mapping such as `{"starter.monthly":"plan_yourtestid","growth.annual":"plan_yourannualid"}`. Only mapped plan intervals offer a hosted checkout.
+
+Launch with `--pilot --razorpay-test` and your usual pilot data directory options. Live keys are rejected. The suite checks the mapped plan price, interval and currency server-side before creating a hosted test checkout. Payments are entered on Razorpay's hosted page. The suite never handles card details. It asks Razorpay to create a checkout without notifying the customer and caps each test subscription at 12 monthly cycles or one annual cycle. [Razorpay subscriptions API](https://razorpay.com/docs/api/payments/subscriptions/create-subscription)
+
+On the configured HTTPS customer pilot host, register `/billing/razorpay-webhook` in Razorpay Test Mode. Subscribe to `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.updated`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.paused`, and `subscription.resumed`. Use the configured webhook secret. Start with one test payment and verify the correct tenant, amount, entitlement, receipt, duplicate delivery and cancellation. An owner can also select **Refresh test status** to read the currently linked subscription from Razorpay. [Razorpay webhook verification](https://razorpay.com/docs/webhooks/validate-test)
+
+Also subscribe to `refund.processed`. Acknowledged events are stored as verified references before the worker reads Razorpay. The paid test allowance applies only to a period with both a verified capture and a matching subscription invoice. Test refunds are reflected in receipts and remove the paid allowance for the refunded period. Inspect or retry failures from **Plan catalog** in Super Admin. [Razorpay refund events](https://razorpay.com/docs/webhooks/refunds)
+
+For an unconfirmed checkout creation, use the ESP checkout reference shown in the portal to locate the corresponding Test Mode subscription with the same reference in its Razorpay notes. In Super Admin **Plan catalog**, use **Recover a test checkout** with the local reference and exact Razorpay subscription ID. The suite verifies both the note and plan before it attaches the provider result. Preserve the checkout record during reconciliation to avoid creating a second mandate.
+
+Only one paid checkout or subscription can be open per workspace. Cancel an unpaid checkout before selecting another plan. To change an active Razorpay test plan, schedule cancellation, let Razorpay confirm the end, then select the new plan. Mid-cycle provider changes and proration require separate implementation and acceptance.
+
+## Release readiness
+
+This package enables managed pilot enrollment and test billing. A live charging release still requires verified merchant configuration, live checkout and signed webhook acceptance, reconciliation and refund procedures, approved prices and billing policies, and explicit commercial release approval. The suite does not accept live Razorpay keys or collect real charges in this pilot branch. Production mail remains held.
+
+See [Paid launch staging and release checks](PAID_RELEASE.md) for the required HTTPS and MFA profile, checkout pause and rollback procedure.

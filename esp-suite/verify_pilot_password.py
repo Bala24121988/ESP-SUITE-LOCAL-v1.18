@@ -1,0 +1,125 @@
+"""Exercise pilot password sign-in, migration and MFA over trusted loopback TLS."""
+
+from contextlib import closing, ExitStack
+from pathlib import Path
+import re
+import socket
+import ssl
+from tempfile import TemporaryDirectory
+from threading import RLock, Thread
+import time
+
+import identity
+import model
+import suite
+from verify_suite_tls import make_certificate, request
+
+
+def start(stack, database, handler, tls, mutations):
+    server = stack.enter_context(suite.SuiteServer(0, database, handler, mutations,
+        tls=tls, require_mfa=True, pilot=True, password_auth=True))
+    worker = Thread(target=server.serve_forever)
+    worker.start()
+    stack.callback(worker.join)
+    stack.callback(server.shutdown)
+    return server
+
+
+def csrf(page):
+    return re.search('name="csrf" value="([^"]+)', page)[1]
+
+
+def cookie(headers):
+    return headers['Set-Cookie'].split('; ', 1)[0]
+
+
+def enroll(server, context, email, password):
+    origin = server.browser_origin
+    status, headers, _ = request(server, context, '/login',
+        fields={'email': email, 'password': password}, origin=origin)
+    assert (status, headers['Location']) == (303, '/account')
+    session = cookie(headers)
+    assert request(server, context, '/', cookie=session)[1]['Location'] == '/account'
+    status, _, page = request(server, context, '/account', cookie=session)
+    assert status == 200
+    token = csrf(page)
+    status, _, page = request(server, context, '/account', cookie=session, origin=origin,
+        fields={'operation': 'mfa-start', 'csrf': token})
+    assert status == 200
+    secret = re.search('id="mfa-setup-key">([^<]+)', page)[1]
+    factor = identity.otp(secret, int(time.time()) // 30)
+    status, headers, page = request(server, context, '/account', cookie=session, origin=origin,
+        fields={'operation': 'mfa-confirm', 'csrf': token, 'factor': factor})
+    assert status == 200 and 'Save your one-time recovery codes' in page
+    return cookie(headers), re.findall(r'<li><code>([a-f0-9]{20})</code>', page)
+
+
+def main():
+    assert __debug__ and [name for _, name in socket.if_nameindex()] == ['lo']
+    with TemporaryDirectory() as directory, ExitStack() as stack:
+        root = Path(directory)
+        database, codes = suite.open_workspace(root)
+        with closing(model.admin.connect(database)) as db, db:
+            db.execute('DROP TABLE suite_commercial_domain_challenges')
+            db.execute('DROP TABLE staff_passwords')
+            db.execute('PRAGMA user_version=12')
+        assert suite.open_workspace(root) == (database, None)
+        password = ' test password with spaces '
+        replacement = 'new test password 2026'
+        with closing(model.admin.connect(database)) as db, db:
+            identity.set_password(db, 'workspace-admin', identity.password_config('ADMIN@example.com', password))
+            assert tuple(db.execute('SELECT email,length(salt),length(verifier) FROM staff_passwords').fetchone()) == (
+                'admin@example.com', 16, 32)
+        cert, key = make_certificate(root)
+        tls = suite.load_tls(cert, key)
+        context = ssl.create_default_context(cafile=str(cert))
+        mutations = RLock()
+        admin = start(stack, database, suite.SuiteAdminHandler, tls, mutations)
+        portal = start(stack, database, suite.SuiteCustomerHandler, tls, mutations)
+        admin.pilot_customer_origin = portal.browser_origin
+        status, _, login = request(admin, context, '/login')
+        assert status == 200 and 'name="email"' in login and 'name="code"' not in login
+        assert request(admin, context, '/login', fields={'code': codes[0]}, origin=admin.browser_origin)[0] == 401
+        time.sleep(1.05)
+        admin_session, recovery = enroll(admin, context, 'ADMIN@example.com', password)
+        assert request(admin, context, '/login', fields={'email': 'admin@example.com', 'password': password},
+                       origin=admin.browser_origin)[0] == 401
+
+        status, _, page = request(admin, context, '/pilot', cookie=admin_session)
+        assert status == 200
+        status, _, page = request(admin, context, '/pilot', origin=admin.browser_origin, cookie=admin_session,
+            fields={'csrf': csrf(page), 'operation': 'invite', 'email': 'owner@example.com'})
+        assert status == 201
+        invite = re.search(r'id="pilot-invite">([^<]+)', page)[1]
+        registration = {'name': 'Example Pilot', 'owner': 'Example Owner', 'email': 'owner@example.com',
+                        'invite': invite, 'pilot_held': 'yes', 'password': 'a separate customer password'}
+        assert request(portal, context, '/request-workspace', fields=registration | {'confirm': 'mismatch'},
+                       origin=portal.browser_origin)[0] == 400
+        status, _, page = request(portal, context, '/request-workspace', origin=portal.browser_origin,
+                                  fields=registration | {'confirm': registration['password']})
+        assert status == 201 and 'pilot-owner-code' not in page and 'Sign in with your email' in page
+        customer_session, _ = enroll(portal, context, 'owner@example.com', registration['password'])
+        assert 'Awaiting platform approval' in request(portal, context, '/', cookie=customer_session)[2]
+        with closing(model.admin.connect(database)) as db:
+            assert tuple(db.execute('SELECT state, email FROM suite_pilot_requests').fetchone()) == (
+                'pending', 'owner@example.com')
+            assert db.execute('SELECT COUNT(*) FROM v18_dispatch').fetchone()[0] == 0
+
+        time.sleep(1.05)
+        status, _, page = request(admin, context, '/account', cookie=admin_session)
+        assert status == 200
+        status, headers, _ = request(admin, context, '/account', origin=admin.browser_origin, cookie=admin_session,
+            fields={'operation': 'password-change', 'csrf': csrf(page), 'current': password,
+                    'password': replacement, 'confirm': replacement})
+        assert (status, headers['Location']) == (303, '/login')
+        assert request(admin, context, '/pilot', cookie=admin_session)[1]['Location'] == '/login'
+        details = {'email': 'admin@example.com', 'password': password, 'factor': recovery[0]}
+        assert request(admin, context, '/login', fields=details, origin=admin.browser_origin)[0] == 401
+        time.sleep(1.05)
+        assert request(admin, context, '/login', fields=details | {'password': replacement},
+                       origin=admin.browser_origin)[0] == 303
+    print('PASS: schema migration, password-only pilot sign-in, MFA, invite registration, and session revocation')
+
+
+if __name__ == '__main__':
+    main()

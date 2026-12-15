@@ -1,0 +1,108 @@
+"""Durable authorization and bounded processing for local scheduled campaigns."""
+
+from contextlib import closing
+from functools import partial
+import sqlite3
+import time
+
+import customer
+from customer import admission
+from model import admin
+import suite_messages
+import suite_campaigns
+
+
+SCHEMA = """
+CREATE TABLE suite_schedules (
+    tenant TEXT NOT NULL, campaign TEXT NOT NULL, credential TEXT NOT NULL REFERENCES v18_credentials(id),
+    actor TEXT NOT NULL REFERENCES staff(id), actor_revision INTEGER NOT NULL, reason TEXT,
+    PRIMARY KEY (tenant,campaign),
+    FOREIGN KEY (tenant,campaign) REFERENCES customer_campaigns(tenant,id)
+)
+"""
+INDEX = 'CREATE INDEX suite_campaigns_due ON customer_campaigns (scheduled_at,tenant,id) WHERE state=\'scheduled\''
+BATCH = 16
+
+
+def arm(path, tenant, session, form):
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        suite_campaigns.require_approval(db, tenant, form.get('id', ''))
+        credential = customer.require_api_key(db, tenant, form.get('key', ''))
+        customer.schedule_campaign(db, tenant, form)
+        db.execute('''INSERT INTO suite_schedules VALUES (?,?,?,?,?,NULL)
+                      ON CONFLICT(tenant,campaign) DO UPDATE SET credential=excluded.credential,
+                        actor=excluded.actor,actor_revision=excluded.actor_revision,reason=NULL''',
+                   (tenant, form.get('id', ''), credential['id'], session.account, session.revision))
+
+
+def schedule_details(path, tenant):
+    with closing(admin.connect(path)) as db:
+        return {row['campaign']: row['reason'] for row in db.execute(
+            'SELECT campaign,reason FROM suite_schedules WHERE tenant=?', (tenant,))}
+
+
+def check_manual_hold(path, tenant, campaign):
+    with closing(admin.connect(path)) as db:
+        if db.execute('''SELECT 1 FROM customer_campaigns c JOIN suite_schedules s
+                         ON s.tenant=c.tenant AND s.campaign=c.id
+                         WHERE c.tenant=? AND c.id=? AND c.state='scheduled' ''', (tenant, campaign)).fetchone():
+            raise ValueError('This campaign is armed for automatic queueing.')
+
+
+def active_authority(db, schedule):
+    credential = db.execute('''SELECT c.id,c.tenant,c.channel FROM v18_credentials c
+                               JOIN v18_tenants t ON t.id=c.tenant
+                               WHERE c.id=? AND c.tenant=? AND c.channel='api'
+                                 AND c.active=1 AND c.revoked_at IS NULL AND t.active=1''',
+                            (schedule['credential'], schedule['tenant'])).fetchone()
+    if credential is None:
+        raise ValueError('The workspace or scheduled API key is inactive.')
+    actor = db.execute('''SELECT 1 FROM customer_members m JOIN staff s ON s.id=m.account
+                          WHERE m.tenant=? AND m.account=? AND s.active=1 AND s.surface='customer'
+                            AND s.role='admin' AND s.revision=?''',
+                       (schedule['tenant'], schedule['actor'], schedule['actor_revision'])).fetchone()
+    if actor is None:
+        raise ValueError('The owner’s scheduling authorization changed.')
+    return credential
+
+
+def process_due(path, now, *, unsubscribe_origin=None):
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        schedules = db.execute('''SELECT c.*,s.credential,s.actor,s.actor_revision FROM customer_campaigns c
+                                  JOIN suite_schedules s ON s.tenant=c.tenant AND s.campaign=c.id
+                                  WHERE c.state='scheduled' AND c.scheduled_at<=?
+                                  ORDER BY c.scheduled_at,c.tenant,c.id LIMIT ?''', (now, BATCH)).fetchall()
+        for schedule in schedules:
+            db.execute('SAVEPOINT scheduled_campaign')
+            try:
+                suite_campaigns.require_approval(db, schedule['tenant'], schedule['id'])
+                credential = active_authority(db, schedule)
+                reserve = partial(suite_messages.queue_template, db, credential, unsubscribe_origin=unsubscribe_origin)
+                customer.record_campaign(db, schedule, now, reserve=reserve)
+            except (ValueError, admission.Rejected) as error:
+                db.execute('ROLLBACK TO scheduled_campaign')
+                db.execute("UPDATE customer_campaigns SET state='paused',recorded_at=? WHERE tenant=? AND id=?",
+                           (now, schedule['tenant'], schedule['id']))
+                db.execute('UPDATE suite_schedules SET reason=? WHERE tenant=? AND campaign=?',
+                           (str(error), schedule['tenant'], schedule['id']))
+                admin.audit(db, schedule['tenant'], 'suite_schedule_blocked', 'paused')
+            db.execute('RELEASE scheduled_campaign')
+        return len(schedules)
+
+
+def serve(path, mutations, stopped, *, unsubscribe_origin=None):
+    reporting_error = False
+    while not stopped.is_set():
+        with mutations:
+            if stopped.is_set():
+                break
+            try:
+                process_due(path, int(time.time()), unsubscribe_origin=unsubscribe_origin)
+                reporting_error = False
+            except sqlite3.Error:
+                if not reporting_error:
+                    print('Local scheduler could not read or update its workspace. It will retry.', flush=True)
+                    reporting_error = True
+        stopped.wait(2 if reporting_error else 1)

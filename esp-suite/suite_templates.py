@@ -1,0 +1,462 @@
+"""Tenant-scoped merge fields and safe HTML template rendering."""
+
+from base64 import b32encode
+from contextlib import closing
+from hashlib import sha256
+from html import escape
+import json
+import re
+import secrets
+from urllib.parse import urlsplit
+
+import customer
+from model import admin, commercial_admin
+
+
+SCHEMA = (
+    """CREATE TABLE suite_contact_profiles (
+       tenant TEXT NOT NULL, recipient TEXT NOT NULL, first_name TEXT NOT NULL,
+       PRIMARY KEY(tenant,recipient), FOREIGN KEY(tenant,recipient) REFERENCES v18_consent(tenant,recipient)
+    )""",
+    """CREATE TABLE suite_template_options (
+       tenant TEXT NOT NULL, template TEXT NOT NULL, revision INTEGER NOT NULL,
+       format TEXT NOT NULL CHECK(format IN ('plain','html')), personalize INTEGER NOT NULL CHECK(personalize IN (0,1)),
+       action_url TEXT, PRIMARY KEY(tenant,template,revision),
+       FOREIGN KEY(tenant,template,revision) REFERENCES customer_templates(tenant,id,revision)
+    )""",
+)
+LAYOUT_SCHEMA = """
+CREATE TABLE suite_template_layouts (
+    tenant TEXT NOT NULL, template TEXT NOT NULL, revision INTEGER NOT NULL, blocks TEXT NOT NULL,
+    PRIMARY KEY (tenant,template,revision),
+    FOREIGN KEY (tenant,template,revision) REFERENCES customer_templates(tenant,id,revision)
+)
+"""
+LIBRARY_SCHEMA = """
+CREATE TABLE suite_block_library (
+    tenant TEXT NOT NULL REFERENCES v18_tenants(id), id TEXT NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE, block TEXT NOT NULL,
+    PRIMARY KEY(tenant,id), UNIQUE(tenant,name)
+)
+"""
+IMAGE_SCHEMA = """CREATE TABLE suite_template_images (
+    tenant TEXT NOT NULL REFERENCES v18_tenants(id), id TEXT NOT NULL,
+    subtype TEXT NOT NULL CHECK(subtype IN ('png','jpeg')), content BLOB NOT NULL,
+    PRIMARY KEY(tenant,id)
+)"""
+MARKER = re.compile(r'\{\{([^{}]+)\}\}')
+FIELDS = frozenset(('email', 'first_name'))
+SAMPLE = 'preview@recipient.example.test'
+BLOCK_LIMIT = 12
+TEXT_FIELDS = {'heading': {'text': 120}, 'text': {'text': 1200}, 'button': {'text': 80},
+               'divider': {}, 'spacer': {}, 'image': {'alt': 160}, 'image-pair': {'alt': 160, 'alt2': 160},
+               'image-text': {'alt': 160, 'text': 1200}, 'columns': {'text': 1200, 'text2': 1200},
+               'list': {'text': 1200}, 'numbered': {'text': 1200}, 'quote': {'text': 1200}, 'link': {'text': 80},
+               'linked-image': {'alt': 160}, 'header': {'title': 120, 'text': 1200},
+               'callout': {'title': 120, 'text': 1200}, 'footer': {'title': 120, 'text': 1200},
+               'article': {'title': 120, 'text': 1200}, 'social': {}}
+IMAGE_FIELDS = {'image': ('image',), 'image-pair': ('image', 'image2'), 'image-text': ('image',),
+                'linked-image': ('image',)}
+LINK_BLOCKS = {'button', 'link', 'linked-image', 'article'}
+SOCIAL_HOSTS = {'Instagram': 'www.instagram.com', 'Facebook': 'www.facebook.com', 'LinkedIn': 'www.linkedin.com',
+                'YouTube': 'www.youtube.com', 'X': 'x.com'}
+IMAGE_ID = re.compile(r'[0-9a-f]{64}')
+IMAGE_LIMIT = 65536
+THEMES = {'indigo': '#354bd7', 'forest': '#1c6a53', 'berry': '#9a345f', 'ink': '#263452'}
+
+
+def action_url(value, *, article=False, commercial=False):
+    value = value.strip()
+    if not value:
+        return None
+    parsed = urlsplit(value)
+    if (len(value) > 500 or parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.port not in (None, 443)
+            or any(char.isspace() or ord(char) < 32 or char == '\\' for char in value)):
+        raise ValueError('Use a valid HTTPS link.')
+    domain = commercial_admin.domain(parsed.hostname)
+    if article or commercial:
+        if '.' not in domain or domain.rsplit('.', 1)[-1].isdigit():
+            raise ValueError('Use a named HTTPS website for the link.')
+    elif not domain.endswith('.test'):
+        raise ValueError('Use an HTTPS link on a synthetic .test domain.')
+    return value
+
+
+def save_profile(path, tenant, form, *, commercial=False):
+    recipient = customer.workspace_address(form.get('recipient', ''), commercial=commercial)
+    name = form.get('first_name', '').strip()
+    if len(name) > 80 or any(ord(char) < 32 or ord(char) == 127 for char in name):
+        raise ValueError('Use a single-line first name of at most 80 characters.')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if not db.execute('SELECT 1 FROM v18_consent WHERE tenant=? AND recipient=?', (tenant, recipient)).fetchone():
+            raise ValueError('Contact unavailable.')
+        db.execute('''INSERT INTO suite_contact_profiles VALUES (?,?,?) ON CONFLICT(tenant,recipient)
+                      DO UPDATE SET first_name=excluded.first_name''', (tenant, recipient, name))
+        admin.audit(db, tenant, 'suite_contact_profile', 'updated')
+
+
+def save(path, tenant, form, *, commercial=False):
+    mode = form.get('format', 'plain')
+    if mode not in ('plain', 'html'):
+        raise ValueError('Select plain text or HTML.')
+    personalize = form.get('personalize') == 'yes'
+    if personalize:
+        check_fields(form.get(key, '') for key in ('subject', 'heading', 'body', 'button'))
+    link = action_url(form.get('action_url', ''), commercial=commercial)
+    if link and not form.get('button', '').strip():
+        raise ValueError('Add an action label for the link.')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        revision = customer.save_template(db, tenant, form)
+        db.execute('INSERT INTO suite_template_options VALUES (?,?,?,?,?,?)',
+                   (tenant, form['id'], revision, mode, int(personalize), link))
+
+
+def check_fields(values):
+    if any(marker not in FIELDS for text in values for marker in MARKER.findall(text)):
+        raise ValueError('Use {{first_name}} and {{email}} as merge fields.')
+
+
+def save_image(path, tenant, subtype, content, name=''):
+    if not 0 < len(content) <= IMAGE_LIMIT or not (
+        subtype == 'png' and content.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
+        or subtype == 'jpeg' and content.startswith(b'\xff\xd8\xff') and content.endswith(b'\xff\xd9')
+    ):
+        raise ValueError('Upload a PNG or JPEG image up to 64 KB.')
+    ident = sha256(content).hexdigest()
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if read_image(db, tenant, ident) is None:
+            if db.execute('SELECT COUNT(*) FROM suite_template_images WHERE tenant=?', (tenant,)).fetchone()[0] >= 100:
+                raise ValueError('This workspace has reached its 100-image limit.')
+            name = ''.join(char for char in name if char.isprintable()).strip()[:120]
+            db.execute('INSERT INTO suite_template_images (tenant,id,subtype,content,name) VALUES (?,?,?,?,?)',
+                       (tenant, ident, subtype, content, name))
+        row = db.execute('SELECT id,name FROM suite_template_images WHERE tenant=? AND id=?', (tenant, ident)).fetchone()
+    return dict(row)
+
+
+def image_library(path, tenant):
+    with closing(admin.connect(path)) as db:
+        return [dict(row) for row in db.execute('SELECT id,name FROM suite_template_images WHERE tenant=? ORDER BY rowid DESC', (tenant,))]
+
+
+def social_links(values):
+    result = {}
+    for name, value in values.items():
+        value = value.strip()
+        if not value:
+            result[name] = ''
+            continue
+        parsed = urlsplit(value)
+        host = SOCIAL_HOSTS[name]
+        profile = r'/(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+/?'
+        if (parsed.scheme != 'https' or parsed.netloc.lower() not in {host, host.removeprefix('www.')}
+                or not re.fullmatch(profile, parsed.path) or parsed.query or parsed.fragment or len(value) > 300):
+            raise ValueError(f'Enter a direct HTTPS {name} profile or page link.')
+        result[name] = value
+    if not any(result.values()):
+        raise ValueError('Add at least one social profile link.')
+    return result
+
+
+def read_image(db, tenant, ident):
+    return db.execute('SELECT subtype,content FROM suite_template_images WHERE tenant=? AND id=?',
+                      (tenant, ident)).fetchone()
+
+
+def image_ids(blocks):
+    return dict.fromkeys(block[key] for block in blocks for key in IMAGE_FIELDS.get(block['type'], ()))
+
+
+def require_images(db, tenant, blocks):
+    if any(read_image(db, tenant, ident) is None for ident in image_ids(blocks)):
+        raise ValueError('Choose images uploaded to this workspace.')
+
+
+def design_blocks(value, *, allow_empty_content=False, commercial=False):
+    try:
+        blocks = json.loads(value)
+    except (ValueError, RecursionError) as error:
+        raise ValueError('Save a valid email layout.') from error
+    if not isinstance(blocks, list) or not 1 <= len(blocks) <= BLOCK_LIMIT:
+        raise ValueError('Add between 1 and 12 blocks.')
+    result = []
+    total = 0
+    for block in blocks:
+        if not isinstance(block, dict) or not isinstance(block.get('type'), str) or block['type'] not in TEXT_FIELDS:
+            raise ValueError('Choose a supported block type.')
+        kind = block['type']
+        fields = TEXT_FIELDS[kind]
+        images = IMAGE_FIELDS.get(kind, ())
+        expected = {'type', *fields, *images}
+        if kind == 'social':
+            expected.update(SOCIAL_HOSTS)
+        if kind in LINK_BLOCKS:
+            expected.add('url')
+        if set(block) != expected or any(not isinstance(block[key], str) for key in expected - {'url'}):
+            raise ValueError('Check the fields for each email block.')
+        if kind == 'social':
+            block.update(social_links({name: block[name] for name in SOCIAL_HOSTS}))
+            total += 1
+        for key, limit in fields.items():
+            block[key] = customer.nonempty(block[key], limit)
+            if limit < 1200 and len(block[key].splitlines()) != 1:
+                raise ValueError('Short labels and image descriptions must fit on one line.')
+            total += len(block[key])
+        if any(not IMAGE_ID.fullmatch(block[key]) for key in images):
+            raise ValueError('Choose an image for each picture slot.')
+        if kind in LINK_BLOCKS:
+            link = block['url']
+            if link is not None and not isinstance(link, str):
+                raise ValueError('Enter a valid link.')
+            block['url'] = action_url(link or '', article=kind == 'article', commercial=commercial)
+            if kind in {'link', 'linked-image'} and not block['url']:
+                raise ValueError('Enter a link URL.')
+        result.append(block)
+    if (not total and not allow_empty_content) or total > 4000:
+        raise ValueError('Use between 1 and 4,000 characters of email content.')
+    if len(image_ids(result)) > 8:
+        raise ValueError('Use at most eight different images in a design.')
+    return result
+
+
+def save_design(path, tenant, form, *, commercial=False):
+    blocks = design_blocks(form.get('blocks', ''), commercial=commercial)
+    theme = form.get('theme', 'indigo')
+    if theme not in THEMES:
+        raise ValueError('Choose a supported accent color.')
+    base = form.get('base_revision', '')
+    if not re.fullmatch(r'[0-9]{1,9}', base):
+        raise ValueError('Open the email editor again before saving.')
+    template = customer.slug(form.get('id', ''))
+    personalize = form.get('personalize') == 'yes'
+    text = [block[key] for block in blocks for key in TEXT_FIELDS[block['type']]]
+    if personalize:
+        check_fields([form.get('subject', ''), *text])
+    overview = next((block['text'] for block in blocks if block['type'] == 'text'), text[0] if text else 'Social profiles')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        require_images(db, tenant, blocks)
+        latest = db.execute('SELECT COALESCE(MAX(revision),0) FROM customer_templates WHERE tenant=? AND id=?',
+                            (tenant, template)).fetchone()[0]
+        if latest != int(base):
+            raise ValueError('This template changed since the editor opened. Open the latest revision before saving.')
+        revision = customer.save_template(db, tenant, {
+            'id': template, 'name': form.get('name', ''), 'subject': form.get('subject', ''), 'body': overview,
+        })
+        db.execute('INSERT INTO suite_template_options VALUES (?,?,?,?,?,NULL)',
+                   (tenant, template, revision, 'html', int(personalize)))
+        db.execute('INSERT INTO suite_template_layouts (tenant,template,revision,blocks,theme) VALUES (?,?,?,?,?)',
+                   (tenant, template, revision, json.dumps(blocks, separators=(',', ':')), theme))
+    return revision
+
+
+def load_design(path, tenant, template, revision):
+    if not template:
+        return {'id': '', 'name': '', 'subject': '', 'personalize': False, 'base_revision': 0, 'theme': 'indigo',
+                'blocks': []}
+    with closing(admin.connect(path)) as db:
+        row = db.execute('''SELECT t.*,o.personalize,o.action_url,l.blocks,l.theme,
+                              (SELECT MAX(revision) FROM customer_templates x WHERE x.tenant=t.tenant AND x.id=t.id) AS latest
+                            FROM customer_templates t
+                            LEFT JOIN suite_template_options o ON o.tenant=t.tenant AND o.template=t.id AND o.revision=t.revision
+                            LEFT JOIN suite_template_layouts l ON l.tenant=t.tenant AND l.template=t.id AND l.revision=t.revision
+                            WHERE t.tenant=? AND t.id=? AND (? IS NULL OR t.revision=?)
+                            ORDER BY t.revision DESC LIMIT 1''', (tenant, template, revision, revision)).fetchone()
+        if row is None:
+            raise ValueError('Template unavailable.')
+    if row['blocks']:
+        blocks = json.loads(row['blocks'])
+    else:
+        blocks = []
+        for kind, key in (('heading', 'heading'), ('text', 'body'), ('button', 'button')):
+            if row[key]:
+                block = {'type': kind, 'text': row[key]}
+                if kind == 'button':
+                    block['url'] = row['action_url'] or ''
+                blocks.append(block)
+    return {'id': row['id'], 'name': row['name'], 'subject': row['subject'], 'revision': row['revision'],
+            'base_revision': row['latest'],
+            'personalize': bool(row['personalize']), 'theme': row['theme'] or 'indigo', 'blocks': blocks}
+
+
+def library(path, tenant):
+    with closing(admin.connect(path)) as db:
+        rows = db.execute('SELECT id,name,block FROM suite_block_library WHERE tenant=? ORDER BY name', (tenant,))
+        return [{'id': row['id'], 'name': row['name'], 'block': json.loads(row['block'])} for row in rows]
+
+
+def change_library(path, tenant, form, *, commercial=False):
+    operation = form.get('operation')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if operation == 'save':
+            name = customer.nonempty(form.get('name', ''), 80)
+            blocks = design_blocks(form.get('blocks', ''), allow_empty_content=True, commercial=commercial)
+            if len(blocks) != 1:
+                raise ValueError('Save one block at a time.')
+            require_images(db, tenant, blocks)
+            if db.execute('SELECT COUNT(*) FROM suite_block_library WHERE tenant=?', (tenant,)).fetchone()[0] >= 100:
+                raise ValueError('The workspace block library holds up to 100 blocks.')
+            id_value = secrets.token_hex(16)
+            db.execute('INSERT INTO suite_block_library VALUES (?,?,?,?)',
+                       (tenant, id_value, name, json.dumps(blocks[0], separators=(',', ':'))))
+        elif operation == 'remove':
+            result = db.execute('DELETE FROM suite_block_library WHERE tenant=? AND id=?', (tenant, form.get('id', '')))
+            if not result.rowcount:
+                raise ValueError('Saved block unavailable.')
+        else:
+            raise ValueError('Unknown block library action.')
+        admin.audit(db, tenant, 'suite_block_library', operation)
+
+
+def paragraphs(value):
+    return ''.join(f'<p>{escape(line)}</p>' for line in value.splitlines() if line)
+
+
+def columns(first, second):
+    style = 'display:inline-block;width:100%;max-width:260px;vertical-align:top;text-align:left'
+    return (f'<div style="text-align:center"><div style="{style}">{first}</div> '
+            f'<div style="{style}">{second}</div></div>')
+
+
+def image_content_id(ident):
+    return b32encode(bytes.fromhex(ident)).decode('ascii').rstrip('=').lower() + '@esp.test'
+
+
+def picture(ident, alt, width, example):
+    source = f'/templates/images/{ident}' if example else f'cid:{image_content_id(ident)}'
+    return (f'<img src="{source}" alt="{escape(alt, quote=True)}" width="{width}" '
+            'style="display:block;width:100%;max-width:100%;height:auto">')
+
+
+def render_layout(blocks, merge, theme, *, example=False):
+    plain, markup = [], []
+    accent = THEMES[theme]
+    for block in blocks:
+        kind = block['type']
+        if kind == 'divider':
+            plain.append('---')
+            markup.append('<hr>')
+            continue
+        if kind == 'spacer':
+            markup.append('<div aria-hidden="true" style="height:24px;line-height:24px">&nbsp;</div>')
+            continue
+        if kind == 'social':
+            links = [(name, block[name]) for name in SOCIAL_HOSTS if block[name]]
+            plain.extend(f'{name}: {url}' for name, url in links)
+            anchors = ' · '.join(f'<a href="{escape(url, quote=True)}">{name}</a>' for name, url in links)
+            markup.append(f'<p>{anchors}</p>')
+            continue
+        if kind in IMAGE_FIELDS:
+            alt = merge(block['alt'])
+            plain.append(alt)
+            first = picture(block['image'], alt, 600 if kind in {'image', 'linked-image'} else 260, example)
+            if kind == 'linked-image':
+                plain[-1] += ': ' + block['url']
+                markup.append(f'<p><a href="{escape(block["url"], quote=True)}">{first}</a></p>')
+            elif kind == 'image':
+                markup.append(f'<p>{first}</p>')
+            elif kind == 'image-pair':
+                second_alt = merge(block['alt2'])
+                plain.append(second_alt)
+                markup.append(columns(first, picture(block['image2'], second_alt, 260, example)))
+            else:
+                description = merge(block['text'])
+                plain.append(description)
+                markup.append(columns(first, paragraphs(description)))
+            continue
+        text = merge(block['text'])
+        safe = escape(text)
+        url = block.get('url')
+        plain.append(f'{text}: {url}' if url else text)
+        if kind in {'header', 'footer', 'callout', 'article'}:
+            title = merge(block['title'])
+            plain.insert(len(plain) - 1, title)
+            tag = 'h1' if kind == 'header' else 'h2'
+            title_markup = f'<{tag} style="font-size:20px">{escape(title)}</{tag}>'
+            style = {'header': f'border-bottom:2px solid {accent}', 'footer': 'border-top:1px solid #ccd2dc;color:#45536e',
+                     'callout': 'background:#eef2f8;padding:12px 16px', 'article': 'border-bottom:1px solid #ccd2dc'}[kind]
+            link = f'<p><a href="{escape(url, quote=True)}">Read more</a></p>' if url else ''
+            markup.append(f'<div style="{style}">{title_markup}{paragraphs(text)}{link}</div>')
+        elif kind == 'heading':
+            markup.append(f'<h1 style="font-size:24px">{safe}</h1>')
+        elif kind == 'text':
+            markup.append(paragraphs(text))
+        elif kind == 'columns':
+            other = merge(block['text2'])
+            plain.append(other)
+            markup.append(columns(paragraphs(text), paragraphs(other)))
+        elif kind in {'list', 'numbered'}:
+            items = [line for line in text.splitlines() if line.strip()]
+            tag = 'ol' if kind == 'numbered' else 'ul'
+            plain[-1] = '\n'.join(f'{index}.' + ' ' + line if kind == 'numbered' else f'• {line}'
+                                  for index, line in enumerate(items, 1))
+            entries = ''.join(f'<li>{escape(line)}</li>' for line in items)
+            markup.append(f'<{tag}>{entries}</{tag}>')
+        elif kind == 'quote':
+            markup.append(f'<blockquote style="border-left:3px solid {accent};padding-left:16px">'
+                          f'{paragraphs(text)}</blockquote>')
+        elif kind == 'link':
+            markup.append(f'<p><a href="{escape(url, quote=True)}">{safe}</a></p>')
+        elif url:
+            markup.append(f'<p><a href="{escape(url, quote=True)}" style="background:{accent};color:#fff;'
+                          f'display:inline-block;padding:10px 16px;border-radius:6px;text-decoration:none">{safe}</a></p>')
+        else:
+            markup.append(f'<p><strong>{safe}</strong></p>')
+    return '\n\n'.join(plain), email_wrapper(''.join(markup))
+
+
+def email_wrapper(markup):
+    return f'<div style="max-width:600px;padding:24px;margin:auto;font-family:Arial,sans-serif">{markup}</div>'
+
+
+def render(db, tenant, row, recipient, *, example=False, inline_images=None):
+    option = db.execute('''SELECT format,personalize,action_url FROM suite_template_options
+                           WHERE tenant=? AND template=? AND revision=?''',
+                        (tenant, row['id'], row['revision'])).fetchone()
+    profile = None if example else db.execute(
+        'SELECT first_name FROM suite_contact_profiles WHERE tenant=? AND recipient=?', (tenant, recipient)
+    ).fetchone()
+    values = {'email': recipient, 'first_name': 'Alex' if example else (profile['first_name'] if profile and profile['first_name'] else 'there')}
+
+    def merge(value):
+        if option and option['personalize']:
+            return MARKER.sub(lambda match: values[match[1]], value)
+        return value
+
+    subject = merge(row['subject'])
+    layout = db.execute('SELECT blocks,theme FROM suite_template_layouts WHERE tenant=? AND template=? AND revision=?',
+                        (tenant, row['id'], row['revision'])).fetchone()
+    if layout:
+        blocks = json.loads(layout['blocks'])
+        if inline_images is not None:
+            for ident in image_ids(blocks):
+                image = read_image(db, tenant, ident)
+                if image is None:
+                    raise ValueError('An image in the pinned template is unavailable.')
+                inline_images[ident] = image
+        plain, markup = render_layout(blocks, merge, layout['theme'], example=example)
+        return subject, plain, markup
+    heading, body, label = (merge(row[name]) for name in ('heading', 'body', 'button'))
+    link = option['action_url'] if option else None
+    action = f'{label}: {link}' if link else label
+    plain = '\n\n'.join(part for part in (heading, body, action) if part)
+    markup = None
+    if option and option['format'] == 'html':
+        title = f'<h1 style="font-size:24px">{escape(heading)}</h1>' if heading else ''
+        paragraphs = ''.join(f'<p>{escape(line)}</p>' for line in body.splitlines() if line)
+        button = f'<p><a href="{escape(link, quote=True)}">{escape(label)}</a></p>' if link else ''
+        if label and not link:
+            button = f'<p><strong>{escape(label)}</strong></p>'
+        markup = email_wrapper(title + paragraphs + button)
+    return subject, plain, markup
+
+
+def previews(path, tenant):
+    with closing(admin.connect(path)) as db:
+        rows = db.execute('SELECT * FROM customer_templates WHERE tenant=? ORDER BY id,revision DESC', (tenant,)).fetchall()
+        return [dict(row) | {'sample': render(db, tenant, row, SAMPLE, example=True)} for row in rows]

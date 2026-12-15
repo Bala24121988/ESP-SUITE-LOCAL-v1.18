@@ -1,0 +1,200 @@
+"""Verify commercial configuration and organization enrollment without network access."""
+
+from contextlib import closing
+from email.message import Message
+from html import unescape
+from http import HTTPStatus
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
+
+import customer_views
+import identity
+import model
+import suite
+import suite_pilot
+from verify_suite_tls import make_certificate
+
+
+def verify_authenticator_enrollment(path, account, surface, handler_type, origin):
+    handler = handler_type.__new__(handler_type)
+    handler.server = SimpleNamespace(database=path, browser_origin=origin, server_port=443, password_auth=True)
+    handler.reply = Mock()
+    session = SimpleNamespace(account=account, csrf='fixture-csrf', enrollment_only=True, can_manage=True, role='admin')
+    staff = identity.lookup(path, account, surface=surface)
+    secret = identity.start_mfa(path, account)
+    handler.account_setup_reply(HTTPStatus.OK, staff, session)
+    (_, page), options = handler.reply.call_args
+    assert options == {'script': True} and '<script src="/static/authenticator-qr.js" defer>' in page
+    assert f'<code id="mfa-setup-key">{secret}</code>' in page
+    uri = urlsplit(unescape(re.search(r'data-uri="([^"]+)"', page)[1]))
+    assert (uri.scheme, uri.netloc) == ('otpauth', 'totp')
+    assert parse_qs(uri.query) == {'secret': [secret], 'issuer': ['MS Sketch ESP'], 'digits': ['6'], 'period': ['30']}
+    factor = identity.otp(parse_qs(uri.query)['secret'][0], int(time.time()) // 30)
+    assert len(identity.confirm_mfa(path, account, factor)) == 8
+    assert identity.pending_mfa(path, account) is None
+    staff = identity.lookup(path, account, surface=surface)
+    handler.account_setup_reply(HTTPStatus.OK, staff, session)
+    (_, page), options = handler.reply.call_args
+    assert options == {'script': False} and secret not in page and 'mfa-qr-image' not in page
+
+
+def cli(*args, error=None):
+    result = subprocess.run([sys.executable, '-B', str(Path(suite.__file__)), *map(str, args)],
+                            capture_output=True, text=True, check=False)
+    if error is None:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0 and error in result.stderr, result.stderr
+
+
+def verify_held_workflow(path, tenant, owner, rival):
+    assertions = TestCase()
+    management = suite.SuiteAdminHandler.__new__(suite.SuiteAdminHandler)
+    management.server = SimpleNamespace(database=path, commercial=True)
+    portal = suite.SuiteCustomerHandler.__new__(suite.SuiteCustomerHandler)
+    portal.server = SimpleNamespace(database=path, commercial=True, password_auth=True,
+                                    unsubscribe_origin='https://workspace.example.com')
+    session = SimpleNamespace(account=owner)
+    domain = 'mail.example.com'
+    domain_fields = {'operation': 'domain-challenge', 'domain': domain}
+    competing = management.change_configuration(rival, 'domain-challenge', domain_fields)
+    challenge = portal.apply_operation('/sending', tenant, session, domain_fields)
+    assert competing['value'] != challenge['value']
+    assert model.tenant_details(path, tenant, commercial=True)[1][0]['domain'] == domain
+    with closing(model.admin.connect(path)) as db:
+        assert not db.execute('SELECT 1 FROM v18_domains').fetchone()
+    proof = domain_fields | {'operation': 'domain-verify', 'proof': challenge['value']}
+    with patch.object(model.commercial_admin, 'dns_txt', return_value=[]) as dns:
+        with assertions.assertRaisesRegex(ValueError, 'DNS TXT proof not found'):
+            portal.apply_operation('/sending', tenant, session, proof)
+        dns.assert_called_once_with('_esp-verification.mail.example.com')
+        dns.return_value = [challenge['value'], competing['value']]
+        portal.apply_operation('/sending', tenant, session, proof)
+        with assertions.assertRaisesRegex(ValueError, 'expired or used'):
+            portal.apply_operation('/sending', tenant, session, proof)
+        with assertions.assertRaisesRegex(ValueError, 'another workspace'):
+            management.change_configuration(rival, 'domain-verify', proof | {'proof': competing['value']})
+    expired_fields = domain_fields | {'domain': 'expired.example.com'}
+    expired = management.change_configuration(rival, 'domain-challenge', expired_fields)
+    with closing(model.admin.connect(path)) as db, db:
+        db.execute('UPDATE suite_commercial_domain_challenges SET expires_at=0 WHERE tenant=? AND domain=?',
+                   (rival, expired_fields['domain']))
+    with patch.object(model.commercial_admin, 'dns_txt') as dns:
+        with assertions.assertRaisesRegex(ValueError, 'expired or used'):
+            management.change_configuration(rival, 'domain-verify', expired_fields | {'proof': expired['value']})
+        dns.assert_not_called()
+    with assertions.assertRaisesRegex(ValueError, 'synthetic domain'):
+        model.manage_domain(path, rival, 'domain-challenge', domain)
+
+    key = portal.apply_operation('/sending', tenant, session, {'operation': 'credential-issue', 'channel': 'api'})
+    portal.apply_operation('/sending', tenant, session, {'operation': 'credential-activate', 'credential': key['credential_id']})
+    sender, recipient = 'news@' + domain, 'reader@example.net'
+    payload = {'request_id': 'held-smoke', 'sender': sender, 'recipient': recipient, 'subject': 'Fixture', 'body': 'Example.'}
+
+    def submit():
+        raw = json.dumps(payload).encode()
+        portal.headers = Message()
+        portal.headers['Content-Type'] = 'application/json'
+        portal.headers['Content-Length'] = str(len(raw))
+        portal.headers['Authorization'] = 'Bearer ' + key['secret']
+        portal.rfile = BytesIO(raw)
+        portal.allowed_host = Mock(return_value=True)
+        portal.json_reply = Mock()
+        portal.message_submission()
+        return portal.json_reply.call_args.args
+
+    assert submit()[0] == HTTPStatus.BAD_REQUEST
+    portal.apply_operation('/contacts', tenant, session, {'operation': 'save', 'recipient': recipient,
+                                                          'status': 'granted', 'source': 'Fixture consent'})
+    status, result = submit()
+    assert status == HTTPStatus.ACCEPTED and result['state'] == 'held'
+    assert submit() == (HTTPStatus.OK, result)
+    portal.apply_operation('/templates', tenant, session, {'operation': 'save', 'id': 'fixture', 'name': 'Fixture',
+        'subject': 'Fixture', 'body': 'Example.', 'button': 'Read', 'action_url': 'https://www.example.com/'})
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': 'campaign', 'name': 'Campaign',
+                                                          'sender': sender, 'recipient': recipient, 'template': 'fixture'})
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': 'campaign', 'key': key['secret']})
+    portal.apply_operation('/automation', tenant, session, {'operation': 'hold', 'event': 'event', 'sender': sender,
+                                                          'recipient': recipient, 'template': 'fixture', 'key': key['secret']})
+    with closing(model.admin.connect(path)) as db:
+        assert [tuple(row) for row in db.execute('SELECT state,attempts,count(*) FROM v18_dispatch GROUP BY state,attempts')] == [('held', 0, 3)]
+        message = db.execute('SELECT message FROM suite_message_data WHERE submission=?', (result['id'],)).fetchone()[0]
+        assert b'List-Unsubscribe-Post: List-Unsubscribe=One-Click' in message
+    assert sum(row[2] for row in suite.suite_reports.summarize(path, tenant, 7)) == 3
+    assert not any(row[1] for row in suite.suite_reports.summarize(path, rival, 7))
+
+
+def main():
+    with TemporaryDirectory(prefix='esp-commercial-check-') as directory:
+        root = Path(directory)
+        cert, key = make_certificate(root)
+        data = root / 'commercial'
+        args = ('--commercial', '--data-dir', data, '--customer-origin', 'https://workspace.example.test',
+                '--tls-cert', cert, '--tls-key', key)
+        cli(*args, '--check-commercial')
+        assert not data.exists()
+        cli(*args, '--razorpay-test', error='uses its own startup profile')
+        cli(*args, error='Initialize the commercial workspace')
+        cli('--init-workspace', '--data-dir', data)
+        cli('--init-workspace', '--data-dir', data, error='Select a new workspace directory')
+        cli(*args, error='Set the Super Admin email and password')
+        path = data / suite.DATABASE
+        password = 'Synthetic commercial password 241'
+        with closing(model.admin.connect(path)) as db, db:
+            identity.set_password(db, 'workspace-admin', identity.password_config('operator@example.test', password))
+        email = 'owner@example.test'
+        invite = suite_pilot.issue(path, 'workspace-admin', email)
+        fields = {'email': email, 'name': 'Example Organization', 'owner': 'Example Owner',
+                  'invite': invite, 'password': password, 'confirm': password}
+        assert suite_pilot.register(path, fields, password_auth=True, commercial=True) is None
+        request = suite_pilot.requests(path)[0]
+        tenant = request['tenant']
+        assert request['state'] == 'pending' and tenant.startswith('org-')
+        try:
+            suite_pilot.register(path, fields, password_auth=True, commercial=True)
+        except ValueError as error:
+            assert 'invitation' in str(error)
+        else:
+            raise AssertionError('Reused invitation')
+        assert identity.authenticate_password(path, email, password, '', surface='customer')
+        verify_authenticator_enrollment(path, 'workspace-admin', 'platform', suite.SuiteAdminHandler,
+                                        'https://127.0.0.1:8890')
+        verify_authenticator_enrollment(path, 'owner-' + request['id'], 'customer', suite.SuiteCustomerHandler,
+                                        'https://workspace.example.test')
+        suite_pilot.review(path, 'workspace-admin', request['id'], 'approve', commercial=True)
+        suite_pilot.review(path, 'workspace-admin', request['id'], 'approve', commercial=True)
+        with closing(model.admin.connect(path)) as db:
+            assert db.execute('SELECT active FROM v18_tenants WHERE id=?', (tenant,)).fetchone()[0] == 1
+            assert db.execute('SELECT count(*) FROM tenant_approvals WHERE tenant=?', (tenant,)).fetchone()[0] == 1
+            for table in ('v18_domains', 'v18_consent'):
+                assert db.execute(f'SELECT count(*) FROM {table} WHERE tenant=?', (tenant,)).fetchone()[0] == 0
+        assert 'pilot_held' not in customer_views.pilot_registration(password_auth=True, commercial=True)
+        assert 'pilot_held' in customer_views.pilot_registration()
+        handler = Mock(server=SimpleNamespace(commercial=True, pilot=True, database=path, payment_provider=None))
+        handler.allowed_host.return_value = True
+        handler.session.return_value = SimpleNamespace(enrollment_only=False)
+        suite.SuiteCustomerHandler.client_billing(handler, post=True)
+        handler.reply.assert_called_once_with(HTTPStatus.FORBIDDEN)
+        handler.reset_mock()
+        suite.SuiteCustomerHandler.client_billing(handler, receipt_id='test-receipt')
+        handler.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
+        handler.reset_mock()
+        suite.SuiteCustomerHandler.pilot_sample(handler)
+        handler.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
+        model.create_tenant(path, 'rival', 'Rival Workspace', (1, 1, 1, 1))
+        verify_held_workflow(path, tenant, 'owner-' + request['id'], 'rival')
+    print('PASS: commercial startup, MFA, organization approval, DNS ownership, held API/campaign/automation, and scoped reporting')
+
+
+if __name__ == '__main__':
+    main()

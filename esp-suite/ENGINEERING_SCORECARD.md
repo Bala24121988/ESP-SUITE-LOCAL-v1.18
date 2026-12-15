@@ -1,0 +1,29 @@
+# Engineering scorecard
+
+| Record | Value |
+| --- | --- |
+| Document ID and revision | ESP-ENG-044 · rev. 1 |
+| Application | v1.18 export label · SQLite schema 13 |
+| Created / updated | 2026-12-15 / 2026-12-15T14:22+05:30 |
+| Responsible role | ESP engineering |
+
+The weights are retained from the engineering brief. Each scored category has five evidence criteria worth 20 points each. The table lists criteria supported by this batch or the checked-in implementation. Scores measure evidence for that defined local criterion set. A category marked UNVERIFIED still requires evidence for the overall assessment, so an aggregate score is withheld.
+
+| Category | Weight | Score | Evidence and unresolved criteria |
+| --- | ---: | ---: | --- |
+| Software architecture | 8% | 60 | Separate portal composition, module boundaries and durable workers observed. Deployed topology and tested fault boundaries pending. [Architecture](docs/ARCHITECTURE.md) |
+| Multi-tenant isolation | 12% | 60 | Packaged customer scope, message API scope and two-tenant export checks passed. Full resource/role coverage and deployed isolation pending. [Threat model](docs/06-security/THREAT_MODEL.md) |
+| UI/UX architecture | 10% | 60 | Shared design tokens, responsive component styles and initial rendered desktop smoke. Broader browser and accessibility verification pending. [UI audit](docs/02-ui-ux/UI_UX_AUDIT.md) |
+| Functional completeness | 10% | UNVERIFIED | Inventory recorded. Workflow acceptance and approved requirements pending. [Inventory](docs/00-project-management/APPLICATION_INVENTORY.md) |
+| Code quality | 8% | 40 | Python syntax and JavaScript parsing passed. Maintainability, tooling and dependency assurance pending. [Code audit](docs/05-code-assurance/CODE_QUALITY_AUDIT.md) |
+| Cybersecurity | 12% | UNVERIFIED | Threat model and control inventory recorded. Full control verification and residual review pending. [Threat model](docs/06-security/THREAT_MODEL.md) |
+| Email infrastructure | 12% | 60 | Held admission, one-click opt-out and signed provider-fixture results passed locally. Deployed sender authentication and real feedback remain open. [Email acceptance](docs/04-email-engine/EMAIL_ENGINE_ACCEPTANCE.md) |
+| Database engineering | 5% | 60 | Schema inventory, schema 12-to-13 fixture, integrity and referential checks. Comprehensive migrations and deployed query plans pending. [Database](docs/07-database/DATABASE_SCHEMA.md) |
+| API engineering | 4% | 60 | Source-backed route inventory, published admission/replay contract and loopback contract tests. Hosted provider and deployed service contract checks pending. [API specification](docs/08-api/API_SPECIFICATION.md) |
+| Testing and QA | 8% | 60 | Packaged suite, portable checks and dated evidence passed. Complete browser coverage and measured code coverage pending. [Test register](docs/09-testing/TEST_EVIDENCE_INDEX.md) |
+| Performance | 4% | 40 | Audience query measured to 1M contacts and mixed concurrent HTTPS measured locally. Approved targets, sustained queue performance and stress evidence pending. [Performance baseline](docs/10-performance/PERFORMANCE_BASELINE.md) |
+| DevOps and recovery | 4% | 40 | Local CLI snapshot/restore and restored sign-in verified. Deployed monitoring, rollback and A11 pending. [Readiness](PRODUCTION_READINESS.md) |
+| Documentation | 3% | 60 | Maintained architecture, central index and local handoff evidence. Full product/testing documents and canonical release attribution pending. [Index](DOCUMENTATION_INDEX.md) |
+| **Total** | **100%** | **UNVERIFIED** | [Production-readiness gates](PRODUCTION_READINESS.md) determine acceptance. |
+
+[Scope, findings, dependencies, verification and revision record](docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](docs/00-project-management/TASK_TRACKER.md)
