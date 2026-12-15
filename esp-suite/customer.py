@@ -514,7 +514,8 @@ class CustomerHandler(app.Handler):
         if not self.allowed_host():
             return self.reply(HTTPStatus.FORBIDDEN)
         page = urlsplit(self.path).path
-        if page in app.LOGIN_PATHS + ('/static/admin.css', '/static/inter.woff2', '/account', AUTHENTICATOR_SCRIPT):
+        if page in app.LOGIN_PATHS + ('/static/admin.css', '/static/inter.woff2', '/favicon.ico', '/account',
+                                      AUTHENTICATOR_SCRIPT):
             return super().do_GET()
         session = self.session()
         if session is None:

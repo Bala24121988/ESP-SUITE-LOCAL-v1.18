@@ -24,7 +24,7 @@ Existing guides remain the main source for their subject. This table maps the re
 | --- | --- | --- |
 | 00 Project management | [Inventory](docs/00-project-management/APPLICATION_INVENTORY.md), [task tracker](docs/00-project-management/TASK_TRACKER.md) | Approved product and nonfunctional release targets. |
 | 01 Architecture | [Architecture and implementation plan](docs/ARCHITECTURE.md) | Confirm production service topology from approved records. |
-| 02 UI and UX | [UI audit](docs/02-ui-ux/UI_UX_AUDIT.md) | Rendered states, screenshots, interaction, accessibility and browser matrix. |
+| 02 UI and UX | [UI audit](docs/02-ui-ux/UI_UX_AUDIT.md), [design system](docs/02-ui-ux/DESIGN_SYSTEM.md) | Firefox and WebKit runs, screen-reader pass, and pilot and commercial page sweep. |
 | 03 Functional modules | [Feature and route inventory](docs/00-project-management/APPLICATION_INVENTORY.md), [README](README.md) | Per-feature acceptance and regression outcomes. |
 | 04 Email engine | [Architecture and lifecycle](docs/ARCHITECTURE.md), [assurance report](docs/04-email-engine/EMAIL_ENGINE_ACCEPTANCE.md) | Provider feedback, DSNs, real DNS, and durable queue capacity. |
 | 05 Code assurance | [Code quality audit](docs/05-code-assurance/CODE_QUALITY_AUDIT.md) | Dependency/runtime security scans and cross-module review. |

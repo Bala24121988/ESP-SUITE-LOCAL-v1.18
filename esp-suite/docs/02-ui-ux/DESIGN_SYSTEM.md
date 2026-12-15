@@ -1,0 +1,100 @@
+# Portal design system
+
+ENG-015 consolidated both portals onto one token-based stylesheet, one icon set and shared server-rendered components. This page is the reference for changing portal UI. The rendered audit, before and after evidence and test results are in the [UI audit](UI_UX_AUDIT.md).
+
+| Record | Value |
+| --- | --- |
+| Document ID and revision | ESP-ENG-023 · rev. 1 |
+| Application | Commercial RC3 · SQLite schema 15 |
+| Created / updated | 2026-12-15 / 2026-12-15 |
+| Responsible role | ESP UI engineering |
+
+## Architecture and constraints
+
+The UI is server-rendered Python with one stylesheet. There is no frontend framework, and adding one requires owner approval.
+
+| Concern | Location |
+| --- | --- |
+| Tokens, components, layouts, responsive rules | [static/admin.css](../../static/admin.css), sections 1–15 in file order |
+| Shell, navigation, icons, status badges, notices, dates, confirmations | [views.py](../../views.py): `shell`, `ICONS`, `icon`, `badge`, `notice`, `date`, `operation_button`, `metric_cards`, `empty_row` |
+| Customer table helper with phone stacking | [customer_views.py](../../customer_views.py): `table(columns, rows, empty, stack=True)` |
+| Email editor behavior | [static/template-editor.js](../../static/template-editor.js). Unchanged by ENG-015. |
+
+**Script policy.** Most pages send a Content Security Policy without `script-src`, and `verify_visual_editor.py` asserts that `/campaigns` stays script-free. Interactive patterns therefore use native HTML (`<details>`, `<dialog>` in the editor only, `<meter>`, `<progress>`). Inline `style` attributes are blocked by `style-src 'self'`, so all visual state comes from classes and form-control pseudo-elements. Do not relax the policy for UI convenience.
+
+**Static assets.** The shell links `/static/admin.css?v=<hash>`, where `views.asset_version` returns the first 16 hex digits of the file's SHA-256. A request carrying the current hash is served `immutable` for one year. Other static requests use `no-cache` with an ETag. Do not hard-code the stylesheet URL; editing the file changes the hash. Pages stay `no-store`. Visually hidden labels must use the `.sr-only` technique, never `display: none`, which removes the accessible name.
+
+**Line endings.** Source is pinned by raw bytes in `SOURCE_SHA256SUMS` with LF endings, per `.gitattributes`. Refresh the pin when a pinned file changes.
+
+## Tokens
+
+All values live in `:root` in section 1 of the stylesheet. Components reference tokens, not raw values. Status and brand colors were checked with the WCAG relative-luminance formula.
+
+| Group | Tokens | Values and rules |
+| --- | --- | --- |
+| Brand | `--brand`, `--brand-strong`, `--brand-soft`, `--brand-border` | Violet `#5138d2` kept from ENG-011. White on brand 7.38:1. |
+| Surfaces | `--bg`, `--surface`, `--surface-sunken`, `--surface-raised`, `--sidebar`, `--hover`, `--selected` | Neutral, light. One shadow level for cards and one for popovers. |
+| Text | `--text`, `--text-secondary`, `--text-muted`, `--text-on-brand` | Muted text is 5.0–5.6:1 on every surface. |
+| Lines | `--border`, `--border-strong`, `--divider`, `--input-border`, `--focus` | Input boundary 3.28:1 on white (WCAG 1.4.11). Focus ring 6.29:1. |
+| Status | `--success*`, `--warning*`, `--danger*`, `--info*`, `--neutral*`, each with text, background and border | Badge text 6.4–7.0:1 on its background. Every status is also written as text, never color alone. |
+| Type | `--text-xs` 12 · `--text-sm` 13 · `--text-md` 14 (base) · `--text-lg` 16 · `--text-xl` 18 · `--text-2xl` 24 (page title) | Inter, bundled. Weights 400/550/620/700. |
+| Spacing | `--space-1` … `--space-12` = 4, 8, 12, 16, 20, 24, 32, 40, 48 px | 4 px scale. |
+| Shape | `--radius-sm` 4 · `--radius` 6 (buttons, inputs) · `--radius-card` 8 · `--radius-pill` | |
+| Layout | Sidebar 240 px, collapsed rail 64 px, header 56 px, page padding 24/20/16/12 px by width, content max 1440 px | Controls 36 px, inputs 38 px, table rows 44 px. |
+| Motion | `--transition` 150 ms | Disabled under `prefers-reduced-motion`. |
+
+Layout breakpoints are 600 px (phone layout, stacked tables, two-column metrics), 900 px (sidebar becomes the Menu disclosure) and 1200 px (editor three panes, two-column dashboards). A 760 px query only hides the sign-in illustration. The editor uses the 64 px rail at all desktop widths until expanded.
+
+## Components
+
+| Component | Markup source | Rules |
+| --- | --- | --- |
+| App shell | `views.shell` | Sidebar with grouped navigation, active state from `aria-current`, `title` tooltips for the collapsed rail, role and sign-out at the foot. A sticky header carries the breadcrumb (`nav[aria-label=Breadcrumb]`) and the delivery state on every signed-in page, including the editor. |
+| Page header | `.page-title` | 24 px title, optional 14 px description, one primary action at the right. Dashboards use the same header. |
+| Panel | `.panel`, `.panel-head`, `.form-panel`, `.form-panel.inset`, `.panel-toolbar` | 8 px radius, 1 px border, small shadow. Headings sit in `.panel-head` or at the top of `.form-panel`. Tables inside a form panel bleed to the edges. |
+| Metric | `views.metric_cards(items)` | Each item is `(label, value[, icon])`. The icon follows meaning from `METRIC_ICONS`. Integers are formatted with separators. |
+| Table | `.table-scroll > table` | Uppercase 12 px headers with `scope="col"`, 44 px rows, `.numeric` right-aligned tabular figures, `.table-empty` centered empty state, `code.identifier` truncates long IDs while keeping the full value in the DOM and `title`. Customer tables stack as label/value rows under 600 px. Billing tables pass `stack=False` to keep their exact cell markup. |
+| Badge | `views.badge(text, tone)` | Tones: `good`, `warning`, `danger`, `info`, `neutral`. Queue outcomes, tenant, domain, credential, staff, invoice and setup states use badges. Simulated outcomes always keep the literal `Simulation ·` prefix with the `info` tone, never the success tone. |
+| Button | `.primary`, `.quiet`, `.danger`, `.danger-text` | One primary per section. Destructive actions use the confirmation pattern below. Disabled is 50% opacity with a not-allowed cursor. |
+| Confirmation | `views.operation_button` + `CONFIRMATIONS` | Operations that remove access, stop work or cannot be undone render as `<details class="confirm">`. The first control only reveals a consequence sentence and a red `Confirm: …` submit button. This works without script. |
+| Row management | `.row-manage` | Per-row actions with several fields collapse behind a **Manage** or **Edit** disclosure so tables stay narrow. Each action is its own form. Add the row name in `.sr-only` text when the summary is generic. |
+| Action row | `.action-row` | Independent actions, links and single-button forms, in one wrapping row. Use this rather than `.quick-actions`, which styles the overview shortcut cards and overrides button colors. |
+| Notice | `views.notice(text, tone='error')` | Handlers return messages for rejected requests, so the default is `error` with `role="alert"`. `warning`, `success` and `info` use `role="status"`. One-time secrets use `notice warning`. |
+| Forms | `label > input`, `.form-grid`, `.form-grid.compact`, `.operation`, `.toolbar-form`, `.check-field` | Visible labels on every control, 38 px inputs, focus ring plus border change, `:user-invalid` red border after interaction. |
+| Dates | `views.date(ts)` | `<time datetime=ISO>15 Dec 2026, 13:31 UTC</time>`. The year is always shown. |
+| Icons | `views.icon(name)` | Inline 24 px stroke SVGs, `aria-hidden`, `currentColor`. One distinct icon per route in `NAV_ICONS`. Add new glyphs to `ICONS`; do not use Unicode symbols, which render inconsistently across platform fonts. |
+| Setup checklist | Customer overview | Done/To do badges, check icons, `N of 3 complete` and a progress bar. |
+| Usage meter | Tenant detail | `<meter>` styled through pseudo-elements with a warning color above 80%. |
+
+## Page inventory
+
+The [matrix verifier](../../verify_ui_matrix.mjs) builds the route list from the rendered navigation, so it covers every menu item available to the signed-in role.
+
+| Portal | Routes rendered at 1366 px | Also rendered at 1920, 768 and 390 px |
+| --- | --- | --- |
+| Super Admin | `/login`, `/`, `/tenants`, `/tenants/{id}`, `/queue`, `/abuse`, `/billing`, `/audit`, `/account`, `/access` | `/`, `/tenants`, `/queue`, `/billing`, `/access`, plus `/login` at 390 px |
+| Customer Workspace | `/login`, `/`, `/contacts`, `/forms`, `/team`, `/templates`, `/templates/edit`, `/campaigns`, `/sending`, `/messages`, `/channels`, `/automation`, `/billing`, `/developers`, `/analytics`, `/account` | `/`, `/contacts`, `/campaigns`, `/automation`, `/billing`, `/templates/edit`, plus `/login` at 390 px |
+
+Pilot, commercial and Razorpay Test Mode pages (`/pilot`, `/client-plans`, `/plans`, `/request-workspace`, `/reports`) share the same components but were not part of the demo-profile sweep.
+
+## Design decisions
+
+| ID | Decision | Reason |
+| --- | --- | --- |
+| DD-001 | Keep server rendering and one stylesheet. No framework or utility library. | AGENTS.md architecture rule and the lightweight, pinned package. |
+| DD-002 | Destructive confirmation via `<details>` instead of a script dialog | Most pages forbid script by CSP. The pattern works with keyboard, screen readers and no JavaScript. |
+| DD-003 | Inline SVG icons generated in Python | No new requests, no CSP change, consistent rendering. |
+| DD-004 | Remove the dark gradient hero from dashboards | Saved vertical space, avoided competing with data. The sign-in illustration remains the single brand moment. |
+| DD-005 | No general collapsible sidebar outside the editor | Persisting a collapsed state needs script on every page. The 900 px menu and the editor rail cover the space-constrained cases. |
+| DD-006 | Keep exact verifier-visible strings | `Simulation · Delivered`, `Delivered`, `<td>Starter</td>` and similar strings are functional evidence of hold and tenant-scope behavior. They were preserved rather than editing pinned verifiers. |
+
+## Not implemented
+
+These items from the redesign brief need new backend capability or owner approval. They are not represented by placeholder controls.
+
+- Charts, open, click, bounce and complaint rates, and revenue on dashboards. The suite records held submissions and simulated outcomes only, so these figures would be invented.
+- Sortable columns, column filters, row selection and bulk actions. These need query and endpoint support. Contacts already has server-side search, consent filter and pagination.
+- A multi-step campaign builder, notifications, global search, account menu and workspace switching. These are new functionality.
+- A visual automation canvas. Automation is rule-based in the current engine. A canvas is a design recommendation only.
+- An editor properties panel with font, color and padding controls. The editor engine and email rendering contract would change.
+- Firefox and WebKit runs. Only Chrome 159 is installed in this environment.

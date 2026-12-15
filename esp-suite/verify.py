@@ -24,8 +24,8 @@ def exercise(server):
     origin = 'http://' + host
     cookie = ''
 
-    def request(path, *, fields=None, signed_in=True, from_origin=origin):
-        headers = {'Host': host}
+    def request(path, *, fields=None, signed_in=True, from_origin=origin, extra=None):
+        headers = {'Host': host} | (extra or {})
         if signed_in and cookie:
             headers['Cookie'] = cookie
         body = None
@@ -48,7 +48,18 @@ def exercise(server):
     code, headers, content = request('/')
     assert code == 200 and all(label in content for label in ('Overview', 'Held', 'Delivered', 'Northstar Labs'))
     assert "frame-ancestors 'none'" in headers['Content-Security-Policy']
-    assert request('/static/admin.css')[0] == 200
+    assert headers['Cache-Control'] == 'no-store'
+    # Static assets are public and cacheable; pages stay no-store.
+    stylesheet = re.search(r'href="(/static/admin\.css\?v=([0-9a-f]{16}))"', content)
+    code, headers, _ = request(stylesheet[1])
+    assert code == 200 and headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+    assert headers['ETag'] == f'"{stylesheet[2]}"'
+    code, headers, _ = request('/static/admin.css')
+    assert code == 200 and headers['Cache-Control'] == 'no-cache' and headers['ETag'] == f'"{stylesheet[2]}"'
+    code, _, body = request('/static/admin.css', extra={'If-None-Match': f'"{stylesheet[2]}"'})
+    assert code == 304 and body == ''
+    assert request('/static/admin.css', extra={'If-None-Match': '"stale"'})[0] == 200
+    assert request('/favicon.ico', signed_in=False)[0] == 204
     csrf = re.search(r'name="csrf" value="([a-zA-Z0-9_-]+)"', content)[1]
 
     fields = {'tenant': 'smoke-tenant', 'name': '<b>Smoke Tenant</b>', 'rpm': 15,

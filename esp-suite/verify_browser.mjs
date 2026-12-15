@@ -10,7 +10,7 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const [source, evidence, label] = process.argv.slice(2);
-assert(source && evidence && /^(baseline|remediation|ui-refresh|staged-sign-in|automatic-ids|commercial-copy)$/.test(label));
+assert(source && evidence && /^(baseline|remediation|ui-refresh|staged-sign-in|automatic-ids|commercial-copy|design-system)$/.test(label));
 const python = process.env.ESP_BROWSER_PYTHON || 'python3';
 const chrome = process.env.ESP_BROWSER_CHROME || 'google-chrome';
 const temporaryRoot = await realpath(os.tmpdir());
@@ -105,11 +105,13 @@ try {
     } catch (error) {
       throw new Error(`Could not open ${route}. Current URL: ${await evaluate('location.href')}`, {cause: error});
     }
-    if (label === 'commercial-copy') {
+    if (label === 'commercial-copy' || label === 'design-system') {
       assert.doesNotMatch(await evaluate('document.body.innerText'), /\bdemo\b/i, route);
     }
   }
   async function screenshot(name) {
+    // Capture only after the bundled webfont has loaded, so evidence never shows the fallback font.
+    assert(await evaluate("document.fonts.ready.then(() => [...document.fonts].some(font => font.family.replace(/\"/g, '') === 'Inter' && font.status === 'loaded'))"), 'Inter webfont not loaded');
     const {data} = await send('Page.captureScreenshot', {format: 'png'});
     await writeFile(path.join(evidence, `${label}-${name}.png`), Buffer.from(data, 'base64'));
   }
@@ -160,7 +162,7 @@ try {
   for (const route of ['/tenants', '/abuse', '/billing', '/audit', '/access', '/account']) {
     await open(adminPort, route);
     assert(await evaluate('Boolean(document.querySelector("h1")?.textContent.trim())'), route);
-    if (label === 'commercial-copy' && route === '/billing') {
+    if (['commercial-copy', 'design-system'].includes(label) && route === '/billing') {
       assert.match(await evaluate('document.querySelector("main").innerText'), /Create plan/);
       await screenshot('admin-billing');
     }
@@ -185,7 +187,7 @@ try {
     '/account', '/team', '/developers', '/templates', '/messages', '/forms']) {
     await open(customerPort, route);
     assert(await evaluate('Boolean(document.querySelector("h1")?.textContent.trim())'), route);
-    if (label === 'commercial-copy' && route === '/billing') await screenshot('customer-billing');
+    if (['commercial-copy', 'design-system'].includes(label) && route === '/billing') await screenshot('customer-billing');
   }
   await open(customerPort, '/templates/edit');
   await evaluate("document.querySelector('#tools-tab').click(); document.querySelector('#ai-panel summary').click(); true");
@@ -221,7 +223,7 @@ try {
   const version = await send('Browser.getVersion');
   console.log(JSON.stringify({label, browser: version.product, namedLoginButton: true,
     aiErrorFocus: true, committedAiBalance: 9, mobileAutomation: layout, mobileEditor,
-    screenshots: ['staged-sign-in', 'commercial-copy'].includes(label) ? 10 : label === 'automatic-ids' ? 9 : 8}));
+    screenshots: ['staged-sign-in', 'commercial-copy', 'design-system'].includes(label) ? 10 : label === 'automatic-ids' ? 9 : 8}));
 } finally {
   socket?.close();
   const exits = [portals, browser].map(child => {

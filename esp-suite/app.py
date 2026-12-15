@@ -24,6 +24,8 @@ TENANT = re.compile(r'/tenants/([a-z0-9][a-z0-9_-]{2,63})')
 STYLE = Path(__file__).resolve().parent / 'static' / 'admin.css'
 FONT = STYLE.with_name('inter.woff2')
 SESSION_LIFETIME = 1800
+DAY = 86400
+YEAR = 365 * DAY
 DOMAIN_OPERATIONS = frozenset(('domain-challenge', 'domain-verify', 'domain-disable'))
 CREDENTIAL_OPERATIONS = frozenset(('credential-issue', 'credential-activate', 'credential-revoke', 'credential-rotate'))
 
@@ -133,12 +135,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
-              login_cookie=None, download=None, script=False):
+              login_cookie=None, download=None, script=False, cache='no-store', etag=None):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', cache)
+        if etag:
+            self.send_header('ETag', etag)
         self.send_header('X-Content-Type-Options', 'nosniff')
         # Keep the origin on local browser form posts without sending a referrer to other sites.
         self.send_header('Referrer-Policy', 'same-origin')
@@ -161,6 +165,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_signin={login_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_LIFETIME if login_cookie else 0}{secure}')
         self.end_headers()
         self.wfile.write(body)
+
+    def static_reply(self, url, file, media):
+        """Serve a public static asset. Versioned URLs are immutable; others revalidate by ETag."""
+        body = file.read_bytes()
+        version = views.content_version(body)
+        tag = f'"{version}"'
+        pinned = parse_qs(url.query).get('v') == [version]
+        cache = f'public, max-age={YEAR}, immutable' if pinned else 'no-cache'
+        if tag in (value.strip() for value in self.headers.get('If-None-Match', '').split(',')):
+            return self.reply(HTTPStatus.NOT_MODIFIED, media=media, cache=cache, etag=tag)
+        return self.reply(HTTPStatus.OK, body, media=media, cache=cache, etag=tag)
 
     def allowed_host(self):
         hosts = self.headers.get_all('Host') or []
@@ -196,9 +211,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(HTTPStatus.FORBIDDEN)
         url = urlsplit(self.path)
         if url.path == '/static/admin.css':
-            return self.reply(HTTPStatus.OK, STYLE.read_text(encoding='utf-8'), media='text/css; charset=utf-8')
+            return self.static_reply(url, STYLE, 'text/css; charset=utf-8')
         if url.path == '/static/inter.woff2':
-            return self.reply(HTTPStatus.OK, FONT.read_bytes(), media='font/woff2')
+            return self.static_reply(url, FONT, 'font/woff2')
+        if url.path == '/favicon.ico':
+            # No icon is published; answer the browser's automatic request without a console 404.
+            return self.reply(HTTPStatus.NO_CONTENT, cache=f'public, max-age={DAY}')
         if url.path == views.AUTHENTICATOR_SCRIPT:
             script = STYLE.with_name('authenticator-qr.js')
             return self.reply(HTTPStatus.OK, script.read_bytes(), media='text/javascript; charset=utf-8')

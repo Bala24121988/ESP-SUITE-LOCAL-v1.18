@@ -33,8 +33,8 @@ def cards(plans, *, session=None, checkout=None, provider=None, paused=False):
 def public_plans(plans, *, commercial=False):
     description = ('Online billing is currently unavailable.' if commercial
                    else 'Pilot prices are for testing. Email delivery stays held and this catalog takes no live payments.')
-    return (f'''<div class="page-title"><h1>Plans</h1></div><p class="notice">{description}</p>'''
-            + cards(plans) + '''<div class="quick-actions"><a class="button primary" href="/request-workspace">Register with an invitation</a>
+    return (f'''<div class="page-title"><h1>Plans</h1></div><p class="notice info">{description}</p>'''
+            + cards(plans) + '''<div class="action-row"><a class="button primary" href="/request-workspace">Register with an invitation</a>
 <a class="button quiet" href="/login">Sign in</a></div>''')
 
 
@@ -50,7 +50,7 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
     if provider:
         content += '<p class="muted">Razorpay test checkout runs for up to 12 monthly cycles or one annual cycle.</p>'
     if paused:
-        content += notice('New checkouts are paused. Existing subscriptions remain available.')
+        content += notice('New checkouts are paused. Existing subscriptions remain available.', 'warning')
     if checkout:
         state = checkout['state']
         amount = f'{rupees(checkout["amount"])} · {checkout["cadence"]}'
@@ -67,25 +67,28 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
             current += f'<p>Give this reference to the pilot coordinator <code>{esc(checkout["id"])}</code></p>'
         if session.can_manage:
             fields = hidden('subscription', checkout['id'])
+            actions = ''
             if checkout['mode'] == 'simulation' and state == 'pending':
-                current += form('/billing', session, fields, operation_button('confirm-subscription', 'Confirm test subscription', 'primary'))
+                actions += form('/billing', session, fields, operation_button('confirm-subscription', 'Confirm test subscription', 'primary'))
             elif checkout['mode'] == 'razorpay-test':
                 if provider and checkout['checkout_url'] and state == 'pending':
-                    current += f'<p><a class="button primary" href="{esc(checkout["checkout_url"])}" rel="noreferrer noopener">Open Razorpay test checkout</a></p>'
+                    actions += f'<a class="button primary" href="{esc(checkout["checkout_url"])}" rel="noreferrer noopener">Open Razorpay test checkout</a>'
                 if provider and checkout['provider_id']:
-                    current += form('/billing', session, fields, operation_button('refresh-subscription', 'Refresh test status'))
+                    actions += form('/billing', session, fields, operation_button('refresh-subscription', 'Refresh test status'))
             if state != 'starting' and not checkout['cancel_at_end'] and (checkout['mode'] == 'simulation' or provider):
                 cancel = 'Cancel at period end' if state == 'active' else 'Cancel test subscription'
-                current += form('/billing', session, fields, operation_button('cancel-subscription', cancel))
+                actions += form('/billing', session, fields, operation_button('cancel-subscription', cancel))
             if checkout['mode'] == 'simulation' and state == 'active':
-                current += form('/billing', session, fields, operation_button('end-simulation', 'End simulation now'))
+                actions += form('/billing', session, fields, operation_button('end-simulation', 'End simulation now'))
+            if actions:
+                current += f'<div class="action-row">{actions}</div>'
         content += controls('Subscription', current)
     content += '<div class="page-title"><h2>Compare plans</h2></div>' + cards(plans, session=session, checkout=checkout, provider=provider, paused=paused)
     ledger = [(esc(row['name']), esc(row['cadence']), rupees(row['amount']),
                'Razorpay test' if row['mode'] == 'razorpay-test' else 'Simulation',
                date(row['recorded_at']), esc(row['id']), rupees(row['amount_refunded']),
                f'<a href="/billing/receipt?{esc(urlencode({"id":row["id"]}))}">View receipt</a>') for row in payments]
-    return content + controls('Test payment history', table(('Plan', 'Interval', 'Amount', 'Source', 'Recorded', 'Reference', 'Refunded', ''),
+    return content + controls('Test payment history', table(('Plan', 'Interval', 'Amount', 'Source', 'Recorded', 'Reference', 'Refunded', 'Receipt'),
                                                             ledger, 'No test payments recorded.'))
 
 
@@ -109,8 +112,8 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
     for plan in plans:
         action = ''
         if session.can_manage:
-            action = (f'''<details><summary>Edit {esc(plan["name"])}</summary>'''
-                      + edit_plan(session, plan, show_reference=provider) + '</details>')
+            action = (f'''<details class="row-manage"><summary class="button quiet">Edit<span class="sr-only"> {esc(plan["name"])}</span></summary>'''
+                      + '<div class="row-manage-body">' + edit_plan(session, plan, show_reference=provider) + '</div></details>')
         rows.append((esc(plan['name']), rupees(plan['monthly']), rupees(plan['annual']), f"{plan['recipients']:,}",
                     'Listed' if plan['listed'] else 'Hidden', action))
     content += controls('Available plans', table(('Plan', 'Monthly', 'Annual', 'Recipients per 30 days', 'Visibility', 'Actions'),

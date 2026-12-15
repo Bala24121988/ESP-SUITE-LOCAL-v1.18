@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-15 ENG-015 open items (ENG-016)
+
+- `/favicon.ico` returns 204. The stylesheet URL carries a content hash and is cached as immutable. Unversioned static requests revalidate by ETag. Pages stay `no-store`.
+- Fixed the Plans page button contrast and the queue filter's accessible name on phones, both ENG-015 regressions. Grouped billing subscription actions and used the row **Edit** disclosure in the plan catalog.
+- Added `verify_ui_pilot.py`, held pilot portals with the offline Razorpay fixture. `verify_ui_matrix.mjs` now sweeps pilot and billing pages and checks the accessibility tree. [Evidence](docs/02-ui-ux/UI_UX_AUDIT.md)
+
+## 2026-12-15 Portal design system (ENG-015)
+
+- Replaced the layered stylesheet with one tokenized design system and three layout breakpoints, and added inline SVG navigation and metric icons.
+- Added script-free two-step confirmation for destructive operations, toned notices with `role="alert"` for errors, years on all displayed dates, and five-tone status badges.
+- Fixed Audit and Staff access panel layout, the raw audit event label, queue identifiers and filters, editor pane widths, phone table overflow, control contrast and target sizes.
+- Added `verify_ui_matrix.mjs` and made `verify_browser.mjs` wait for the bundled font before screenshots. [Evidence](docs/02-ui-ux/UI_UX_AUDIT.md)
+
 ## 2026-12-15 Commercial RC3 remediation
 
 - Added shared one-click handling for Welcome automation and verified its held MIME.

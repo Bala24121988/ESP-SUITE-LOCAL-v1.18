@@ -1,5 +1,9 @@
 # Current checkpoint
 
+ENG-016 closed ENG-015's open items. `/favicon.ico` now returns 204. The stylesheet is served at a content-hashed URL with long-lived caching, and the font revalidates by ETag. Pages remain `no-store`. The route matrix adds held pilot portals with an offline Razorpay fixture, checks Chrome's accessibility tree, and runs in Chrome and Edge, with 95 captures each and no findings. The sweep found and fixed two ENG-015 regressions: the Plans button contrast and the hidden queue filter label. Isolated WSL release verification passed 67 pins and every verifier invocation. Nothing was listening on ports 8772 and 8773 when checked. The persistent instance was not restarted, because its data directory is not readable by the engineering account. [Audit and evidence](docs/02-ui-ux/UI_UX_AUDIT.md)
+
+ENG-015 moved both portals onto one token-based stylesheet, SVG icon set and shared components. It adds script-free confirmation for destructive actions, toned and announced notices, dated `<time>` values, and phone-stacked tables. Isolated WSL release verification passed 66 pins and 20 invocations. The new Chrome route matrix reports no automated findings. The persistent instance on ports 8772 and 8773 was not restarted. [Audit and evidence](docs/02-ui-ux/UI_UX_AUDIT.md) · [Design system](docs/02-ui-ux/DESIGN_SYSTEM.md)
+
 ENG-014 updated Commercial RC3's user-facing billing, sending and workspace terminology. The persistent local instance was restarted at ports 8772 and 8773. [Copy and browser verification](docs/02-ui-ux/UI_UX_AUDIT.md)
 
 ENG-013 made identifiers automatic in the two portals' creation forms and changed report and billing lookup controls to use named selections. Existing references and the API's caller-supplied request key remain valid. [Verification](docs/02-ui-ux/UI_UX_AUDIT.md)

@@ -23,6 +23,10 @@
 
 [Execution evidence](../16-engineering-history/2026-12-15-baseline.md)
 
+## ENG-015 portal UI defects
+
+UI-0002 through UI-0012, UI-0019, A11Y-0001 through A11Y-0003, CSS-0001, RESP-0001 and TEST-0002 are recorded with before and after evidence in the [UI audit](../02-ui-ux/UI_UX_AUDIT.md#eng-015-design-system-consolidation--2026-12-15). All are fixed. UI-0019 was fixed in ENG-016, which also recorded PERF-UI-0001, UI-0020, UI-0021 and A11Y-0004 as fixed in the [same audit](../02-ui-ux/UI_UX_AUDIT.md#eng-016-eng-015-open-items--2026-12-15).
+
 ## RC3 integration regressions
 
 | ID | Priority | Confirmed issue | Record |

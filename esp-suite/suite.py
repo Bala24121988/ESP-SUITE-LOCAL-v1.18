@@ -408,7 +408,7 @@ class SuiteAdminHandler(app.Handler):
                 fields += views.password_inputs(email=True)
             content += views.operation_form(tenant['id'], session, fields + action)
         if owner_code:
-            content += f'<div class="notice"><strong>Owner access code shown once</strong><code id="workspace-owner-code">{views.esc(owner_code)}</code></div>'
+            content += f'<div class="notice warning"><strong>Owner access code shown once</strong><code id="workspace-owner-code">{views.esc(owner_code)}</code></div>'
         workspace = customer_views.controls('Customer workspace', content)
         if self.server.pilot:
             label = 'Organization registrations' if self.server.commercial else 'Pilot registrations'
@@ -640,7 +640,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         elif issued:
             content = f'''<section class="login panel"><h1>Workspace requested</h1>
 <p>Keep this one-time display of your customer owner code. You can sign in while your workspace awaits platform approval.</p>
-<div class="notice"><strong>Customer owner access code</strong><code id="requested-owner-code">{views.esc(issued)}</code></div>
+<div class="notice warning"><strong>Customer owner access code</strong><code id="requested-owner-code">{views.esc(issued)}</code></div>
 <a class="button primary" href="/login">Sign in</a></section>'''
         else:
             fields = customer_views.input_field('Workspace name', 'name', 120)

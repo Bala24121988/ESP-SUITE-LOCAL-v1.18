@@ -33,12 +33,15 @@ def form(path, session, fields, buttons):
     return f'<form class="operation" method="post" action="{path}">{token(session.csrf)}{fields}{buttons}</form>'
 
 
-def table(columns, rows, empty):
+def table(columns, rows, empty, *, stack=True):
     header = ''.join(f'<th scope="col">{esc(value)}</th>' for value in columns)
-    body = ''.join(f'<tr>{"".join(f"<td>{value}</td>" for value in values)}</tr>' for values in rows)
+    # data-label lets narrow screens stack each row as label/value pairs instead of scrolling sideways.
+    cell = (lambda label, value: f'<td data-label="{esc(label)}">{value}</td>') if stack else (lambda label, value: f'<td>{value}</td>')
+    body = ''.join(f'<tr>{"".join(cell(label, value) for label, value in zip(columns, values))}</tr>' for values in rows)
     if not body:
         body = f'<tr><td class="table-empty" colspan="{len(columns)}">{esc(empty)}</td></tr>'
-    return f'<div class="table-scroll"><table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
+    css = 'table-scroll stack-on-phone' if stack else 'table-scroll'
+    return f'<div class="{css}"><table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def controls(title, content):
@@ -53,7 +56,7 @@ def pilot_registration(message='', *, fields=None, code=None, registered=False, 
     if code is not None:
         return '''<section class="login panel pilot-registration"><h1>Organization registered</h1>
 <p>Your request is awaiting review. Sign in to check its status.</p>''' + f'''
-<div class="notice"><strong>Save your access code</strong><p>This code is shown once. Store it in your password manager.</p>
+<div class="notice warning"><strong>Save your access code</strong><p>This code is shown once. Store it in your password manager.</p>
 <code id="pilot-owner-code">{esc(code)}</code></div><a class="button primary" href="/login">Go to sign in</a></section>'''
     fields = fields or {}
     instruction = ('Use the invitation sent to your work email.' if commercial
@@ -76,7 +79,7 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
     title = 'Organization registrations' if commercial else 'Pilot registrations'
     content = f'<div class="page-title"><h1>{title}</h1></div>' + notice(message)
     if invite:
-        content += f'''<div class="notice"><strong>Share this invitation privately</strong>
+        content += f'''<div class="notice info"><strong>Share this invitation privately</strong>
 <p>Send the link and code to the invited work email. The code expires in seven days and can be used once.</p>
 <p><a href="{esc(origin)}/request-workspace">{esc(origin)}/request-workspace</a></p><code id="pilot-invite">{esc(invite)}</code></div>'''
     if session.can_manage:
@@ -148,7 +151,7 @@ def team(rows, session, result, *, password_auth=False):
             fields += views.password_inputs(email=True)
         content += controls('Add a viewer', form('/team', session, fields, operation_button('create', 'Create viewer', 'primary')))
     if result:
-        content = f'<div class="notice"><strong>Access code shown once</strong><code id="member-code">{esc(result)}</code></div>' + content
+        content = f'<div class="notice warning"><strong>Access code shown once</strong><code id="member-code">{esc(result)}</code></div>' + content
     return content
 
 
@@ -172,15 +175,16 @@ def contacts(data, session, *, commercial=False):
         filters = contact_filters(segment_data[1])
     listing = table(columns, details, 'No contacts.')
     content = f'<section class="panel">{filters}{listing}</section>'
+    intake = ''
     if session.can_manage:
         fields = input_field('Email address', 'recipient', 254, field_type='email')
         fields += '<label>Consent<select name="status"><option value="granted">Granted</option><option value="withdrawn">Withdrawn</option></select></label>'
         fields += input_field('Consent source', 'source', 100)
-        content += controls('Record consent', form('/contacts', session, fields, operation_button('save', 'Save consent', 'primary')))
+        intake += controls('Record consent', form('/contacts', session, fields, operation_button('save', 'Save consent', 'primary')))
     list_names = {row['id']: row['name'] for row in lists}
     list_table = table(('List', 'Contacts'), [(esc(row['name']), row['total']) for row in lists],
                        'No contact lists.')
-    content += f'<section class="panel stacked"><div class="panel-head"><h2>Contact lists</h2></div>{list_table}</section>'
+    lists_panel = f'<section class="panel stacked"><div class="panel-head"><h2>Contact lists</h2></div>{list_table}</section>'
     if session.can_manage:
         if lists:
             options = ''.join(f'<option value="{esc(ident)}">{esc(name)}</option>' for ident, name in list_names.items())
@@ -190,7 +194,8 @@ def contacts(data, session, *, commercial=False):
         else:
             fields = input_field('New list name', 'name', 80)
         fields += '<label class="wide-field">CSV contacts<textarea name="csv" rows="5" maxlength="4000" required>email,status,source</textarea></label>'
-        content += controls('Import consent records', form('/contacts', session, fields, operation_button('import', 'Import CSV into list', 'primary')))
+        intake += controls('Import consent records', form('/contacts', session, fields, operation_button('import', 'Import CSV into list', 'primary')))
+    content += (f'<div class="tool-grid">{intake}</div>' if intake else '') + lists_panel
     if segment_data:
         segments = segment_data[0]
         rules = table(('Segment', 'Contact list', 'Recipient domain', 'Tag', 'Eligible'),
@@ -204,15 +209,16 @@ def contacts(data, session, *, commercial=False):
             placeholder = 'example.com' if commercial else 'Any .test domain'
             fields += f'<label>Recipient domain<input name="domain" maxlength="253" placeholder="{placeholder}"></label>'
             fields += '<label>Required tag<input name="tag" maxlength="48" placeholder="Any tag"></label>'
-            content += controls('Save audience segment', form('/contacts', session, fields,
-                                                               operation_button('segment-save', 'Save segment', 'primary')))
+            tools = controls('Save audience segment', form('/contacts', session, fields,
+                                                            operation_button('segment-save', 'Save segment', 'primary')))
             fields = input_field('Contact email for tagging', 'recipient', 254, field_type='email')
             fields += input_field('Contact tag', 'tag', 48)
             buttons = operation_button('tag-add', 'Add contact tag') + operation_button('tag-remove', 'Remove contact tag')
-            content += controls('Contact tags', form('/contacts', session, fields, buttons))
+            tools += controls('Contact tags', form('/contacts', session, fields, buttons))
             fields = input_field('Contact email for profile', 'recipient', 254, field_type='email')
             fields += '<label>Contact first name<input name="first_name" maxlength="80"></label>'
-            content += controls('Contact profile', form('/contacts', session, fields, operation_button('profile-save', 'Save contact profile')))
+            tools += controls('Contact profile', form('/contacts', session, fields, operation_button('profile-save', 'Save contact profile')))
+            content += f'<div class="tool-grid">{tools}</div>'
     return content
 
 
@@ -226,10 +232,10 @@ def contact_filters(pagination):
         if 1 <= target <= pages:
             query = urlencode({'page': target, 'q': pagination['q'], 'consent': pagination['consent']})
             links.append(f'<a class="button quiet" href="/contacts?{esc(query)}">{label}</a>')
-    return f'''<div class="form-panel"><form class="operation" method="get" action="/contacts">
+    return f'''<div class="panel-toolbar"><form class="operation" method="get" action="/contacts" role="search">
 <label>Search address<input name="q" type="search" maxlength="100" value="{esc(pagination['q'])}"></label>
 <label>Filter by consent<select name="consent">{choices}</select></label><button class="quiet">Filter contacts</button></form>
-<p>{pagination['count']} contacts · Page {current} of {pages} {''.join(links)}</p></div>'''
+<div class="pagination"><span class="muted">{pagination['count']:,} contacts · Page {current} of {pages}</span>{''.join(links)}</div></div>'''
 
 
 def template_preview(row):
@@ -601,19 +607,21 @@ def overview(data, integrated=False, can_manage=False):
         ('/sending', 'Activate an API key', data['sending']['active']),
         ('/contacts', 'Record recipient consent', data['contacts']['eligible']),
     )
-    steps = ''.join(f'<li><a href="{path}">{label}</a><span class="badge {"good" if count else "neutral"}">'
-                    f'{"Ready" if count else "Pending"}</span></li>'
+    done = sum(1 for *_, count in checks if count)
+    steps = ''.join(f'<li class="setup-step{" is-done" if count else ""}">{views.icon("check-circle" if count else "circle")}'
+                    f'<a href="{path}">{label}</a>{views.badge("Done", "good") if count else views.badge("To do")}</li>'
                     for path, label, count in checks)
     shortcuts = ''
     if integrated and can_manage:
-        shortcuts = '''<section class="panel form-panel"><h2>Quick actions</h2><div class="quick-actions">
-<a href="/templates/edit"><span aria-hidden="true">▧</span>Design an email</a>
-<a href="/campaigns"><span aria-hidden="true">◈</span>Start a campaign</a>
-<a href="/contacts"><span aria-hidden="true">◎</span>Manage your audience</a>
+        shortcuts = f'''<section class="panel form-panel"><h2>Quick actions</h2><div class="quick-actions">
+<a href="/templates/edit"><span>{views.icon('layout')}</span>Design an email</a>
+<a href="/campaigns"><span>{views.icon('megaphone')}</span>Start a campaign</a>
+<a href="/contacts"><span>{views.icon('users')}</span>Manage your audience</a>
 </div></section>'''
+    progress = f'<p class="muted">{done} of {len(checks)} complete</p><progress max="{len(checks)}" value="{done}" aria-label="Setup progress">{done} of {len(checks)}</progress>'
     return f'''<section class="metrics" aria-label="Campaign totals">{cards}</section>
 <div class="dashboard-details">{shortcuts}
-<section class="panel form-panel"><h2>Workspace setup</h2><ul class="configuration-list">{steps}</ul></section></div>'''
+<section class="panel form-panel"><h2>Workspace setup</h2>{progress}<ul class="configuration-list setup-list">{steps}</ul></section></div>'''
 
 
 def delivery_report(path, rows, days, *, tenant=None, tenants=()):
@@ -669,8 +677,9 @@ def billing_page(data, session, integrated):
                 action = form('/billing', session, fields, button)
             display += (action,)
         items.append(display)
-    prefix = '<p class="stacked">Checkout records a test payment in this workspace.</p>' if integrated else ''
-    return prefix + '<section class="panel stacked">' + table(columns, items, 'No invoices.') + '</section>'
+    note = '<span class="muted">Checkout records a test payment in this workspace.</span>' if integrated else ''
+    return (f'<section class="panel"><div class="panel-head"><h2>Invoices</h2>{note}</div>'
+            + table(columns, items, 'No invoices yet. Invoices issued for this workspace appear here.', stack=False) + '</section>')
 
 
 def signup_forms(data, session):
@@ -753,7 +762,6 @@ Use the campaign draft to try the workflow.</p></section>'''
     if integrated and not tenant['active']:
         workspace_status = 'Workspace inactive' if tenant['approved'] else 'Awaiting platform approval'
     heading, description = ('Workspace overview', tenant['name']) if path == '/' else (title, tenant['name'])
-    heading_class = 'page-title dashboard-hero' if path == '/' else 'page-title'
-    return layout_view(title, f'''<div class="{heading_class}"><div><h1>{esc(heading)}</h1>
-<p class="muted">{esc(description)}</p></div></div>{notice(message or workspace_status)}{content}''',
+    return layout_view(title, f'''<div class="page-title"><div><h1>{esc(heading)}</h1>
+<p class="muted">{esc(description)}</p></div></div>{notice(workspace_status, 'warning')}{notice(message)}{content}''',
                        active=path, session=session)

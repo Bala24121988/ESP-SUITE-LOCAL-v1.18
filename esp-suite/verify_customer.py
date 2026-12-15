@@ -50,6 +50,8 @@ class Browser:
 def exercise(server, codes):
     north, viewer, paper = [Browser(server.server_port) for _ in range(3)]
     assert north.request('/contacts')[0] == 303
+    assert north.request('/favicon.ico')[0] == 204
+    assert north.request('/static/admin.css')[0] == 200
     for browser, code in zip((north, viewer, paper), codes):
         browser.login(code)
     assert 'reader@news.example.test' in north.request('/contacts')[1]
