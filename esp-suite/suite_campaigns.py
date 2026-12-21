@@ -1,6 +1,8 @@
 """Saved audience rules and campaign review for the integrated suite."""
 
 from contextlib import closing
+from html.parser import HTMLParser
+import re
 import time
 
 import customer
@@ -143,20 +145,30 @@ def segments(path, tenant):
                 for row in definitions]
 
 
-def draft_for_segment(path, tenant, form, *, commercial=False):
+def draft_for_segment(db, tenant, form, *, commercial=False):
     segment_id = customer.slug(form.get('segment', ''))
+    segment = db.execute('SELECT * FROM suite_segments WHERE tenant=? AND id=?', (tenant, segment_id)).fetchone()
+    if segment is None:
+        raise ValueError('Segment unavailable.')
+    rows = db.execute('SELECT c.recipient ' + ELIGIBLE + ' ORDER BY c.recipient LIMIT 76', segment_query(segment)).fetchall()
+    addresses = [row['recipient'] for row in rows]
+    if not 1 <= len(addresses) <= 75:
+        raise ValueError('The segment needs 1–75 eligible recipients for this rehearsal.')
+    campaign = customer.draft_campaign(db, tenant, form, segment_addresses=addresses, commercial=commercial)
+    db.execute('INSERT INTO suite_campaign_segments VALUES (?,?,?,?)',
+               (tenant, campaign, segment_id, segment['name']))
+    return campaign
+
+
+def save_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origin=None):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        segment = db.execute('SELECT * FROM suite_segments WHERE tenant=? AND id=?', (tenant, segment_id)).fetchone()
-        if segment is None:
-            raise ValueError('Segment unavailable.')
-        rows = db.execute('SELECT c.recipient ' + ELIGIBLE + ' ORDER BY c.recipient LIMIT 76', segment_query(segment)).fetchall()
-        addresses = [row['recipient'] for row in rows]
-        if not 1 <= len(addresses) <= 75:
-            raise ValueError('The segment needs 1–75 eligible recipients for this rehearsal.')
-        campaign = customer.draft_campaign(db, tenant, form, segment_addresses=addresses, commercial=commercial)
-        db.execute('INSERT INTO suite_campaign_segments VALUES (?,?,?,?)',
-                   (tenant, campaign, segment_id, segment['name']))
+        create = draft_for_segment if form.get('segment') else customer.draft_campaign
+        campaign = create(db, tenant, form, commercial=commercial)
+        if requires_review(db, tenant):
+            rule = reusable_rule(db, tenant, campaign, unsubscribe_origin=unsubscribe_origin)
+            if rule:
+                record_submission(db, tenant, campaign, actor, rule)
 
 
 def requires_review(db, tenant):
@@ -164,9 +176,91 @@ def requires_review(db, tenant):
     return bool(row and row['required'])
 
 
-def require_approval(db, tenant, campaign):
-    review = db.execute('SELECT state FROM suite_campaign_reviews WHERE tenant=? AND campaign=?',
+REUSE_GRANT = 'Approved for template reuse'
+AUTO_REASON = 'Approved using reviewed template rule '
+WAIT_REASON = 'Automatic review after 15 minutes. Template rule '
+REVIEW_DELAY = 15 * 60
+REUSE_DAYS = 30
+MANUAL_REASON = ('Individual review required. No current reusable approval covers this sender, '
+                 'template revision, audience and consent on this portal.')
+
+
+class OptOutLinks(HTMLParser):
+    """Collect visible text of HTTPS links in the suite's generated HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.label = None
+        self.labels = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            self.label = [] if (dict(attrs).get('href') or '').startswith('https://') else None
+
+    def handle_data(self, data):
+        if self.label is not None:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'a' and self.label is not None:
+            self.labels.append(''.join(self.label))
+            self.label = None
+
+
+def check_reusable_template(db, tenant, campaign):
+    row = db.execute("""SELECT t.* FROM customer_campaigns c JOIN customer_templates t
+        ON t.tenant=c.tenant AND t.id=c.template AND t.revision=c.revision WHERE c.tenant=? AND c.id=?""",
+        (tenant, campaign)).fetchone()
+    subject, plain, html = suite_templates.render(db, tenant, row, suite_templates.SAMPLE, example=True)
+    if re.match(r'^\s*(re|fw|fwd)\s*:', subject, re.I):
+        raise ValueError('Reply and forward subjects require individual review.')
+    label = r'\b(?:unsubscribe|opt[ -]out)\b'
+    if not re.search(label + r'[^\n]{0,80}\s*https://[^\s<>]+', plain, re.I):
+        raise ValueError('Reusable templates need a labeled HTTPS unsubscribe link in the text version.')
+    if html:
+        links = OptOutLinks()
+        links.feed(html)
+        if not any(re.search(label, text, re.I) for text in links.labels):
+            raise ValueError('Reusable HTML templates need a visible HTTPS unsubscribe link labeled Unsubscribe or Opt out.')
+
+
+def reusable_rule(db, tenant, campaign, event=None, *, unsubscribe_origin=None):
+    """Match the latest explicit human grant against the immutable revision and audience."""
+    return db.execute("""
+        SELECT h.event FROM customer_campaigns c
+        JOIN customer_campaigns origin ON origin.tenant=c.tenant AND origin.template=c.template
+            AND origin.revision=c.revision AND origin.sender=c.sender AND origin.id<>c.id
+        JOIN suite_campaign_history h ON h.tenant=c.tenant AND h.campaign=origin.id
+        JOIN staff reviewer ON reviewer.id=h.actor AND reviewer.active=1 AND reviewer.role='admin' AND reviewer.surface='platform'
+        JOIN v18_tenants t ON t.id=c.tenant AND t.active=1
+        JOIN v18_domains d ON d.tenant=t.id AND d.domain=substr(c.sender,instr(c.sender,'@')+1)
+            AND d.active=1 AND d.verified_at IS NOT NULL
+        WHERE c.tenant=? AND c.id=? AND h.action=? AND (? IS NULL OR h.event=?)
+          AND h.recorded_at>=?
+          AND (? OR (c.sender LIKE '%.test' AND NOT EXISTS (
+              SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id AND recipient NOT LIKE '%.test')))
+          AND h.event=(SELECT MAX(event) FROM suite_campaign_history WHERE tenant=h.tenant AND campaign=h.campaign)
+          AND EXISTS(SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM customer_campaign_recipients r
+            LEFT JOIN customer_campaign_recipients old ON old.tenant=r.tenant AND old.campaign=origin.id
+                AND old.recipient=r.recipient
+            LEFT JOIN v18_consent opt ON opt.tenant=r.tenant AND opt.recipient=r.recipient
+            LEFT JOIN suppressions s ON s.tenant=r.tenant AND s.recipient=r.recipient
+            WHERE r.tenant=c.tenant AND r.campaign=c.id AND
+                (old.recipient IS NULL OR opt.status IS NOT 'granted' OR trim(coalesce(opt.source,''))=''
+                 OR opt.updated_at>h.recorded_at OR s.recipient IS NOT NULL))
+        ORDER BY h.event DESC LIMIT 1""", (tenant, campaign, REUSE_GRANT, event, event,
+            int(time.time()) - REUSE_DAYS * 86400, bool(unsubscribe_origin))).fetchone()
+
+
+def require_approval(db, tenant, campaign, *, unsubscribe_origin=None):
+    review = db.execute('SELECT state,reason,reviewed_by FROM suite_campaign_reviews WHERE tenant=? AND campaign=?',
                         (tenant, campaign)).fetchone()
+    if review and review['state'] == 'approved' and review['reviewed_by'] is None:
+        event = (review['reason'] or '').removeprefix(AUTO_REASON)
+        if not reusable_rule(db, tenant, campaign, event, unsubscribe_origin=unsubscribe_origin):
+            raise ValueError('Template approval needs rechecking. Request approval again.')
     if (review and review['state'] != 'approved') or (review is None and requires_review(db, tenant)):
         raise ValueError('This campaign needs platform approval before queueing.')
 
@@ -200,28 +294,65 @@ def revise_draft(path, tenant, actor, form, *, commercial=False):
         admin.audit(db, tenant, 'suite_campaign_revised', 'draft')
 
 
-def submit_review(path, tenant, campaign, actor):
+def submit_review(path, tenant, campaign, actor, *, unsubscribe_origin=None):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('SELECT state FROM customer_campaigns WHERE tenant=? AND id=?', (tenant, campaign)).fetchone()
         if not row or row['state'] not in ('draft', 'paused'):
             raise ValueError('Only drafts and paused campaigns can be submitted for review.')
-        prior = db.execute('SELECT state,reason FROM suite_campaign_reviews WHERE tenant=? AND campaign=?',
+        prior = db.execute('SELECT state,reason,reviewed_by FROM suite_campaign_reviews WHERE tenant=? AND campaign=?',
                            (tenant, campaign)).fetchone()
         if prior and prior['state'] == 'changes' and prior['reason']:
             raise ValueError('Save a revised draft or create a new campaign before requesting another review.')
-        if prior and prior['state'] in ('pending', 'approved'):
+        if prior and prior['state'] == 'approved' and prior['reviewed_by'] is not None:
             return
-        now = int(time.time())
-        db.execute('''INSERT INTO suite_campaign_reviews VALUES (?,?,'pending',?,?,NULL,NULL,NULL)
-                      ON CONFLICT(tenant,campaign) DO UPDATE SET state='pending',submitted_by=excluded.submitted_by,
-                         submitted_at=excluded.submitted_at,reviewed_by=NULL,reviewed_at=NULL,reason=NULL''',
-                   (tenant, campaign, actor, now))
-        review_event(db, tenant, campaign, actor, 'Requested', now)
-        admin.audit(db, tenant, 'suite_campaign_review_requested', 'pending')
+        rule = reusable_rule(db, tenant, campaign, unsubscribe_origin=unsubscribe_origin)
+        if db.execute("SELECT 1 FROM suite_campaign_history WHERE tenant=? AND campaign=? AND action='Changes requested'",
+                      (tenant, campaign)).fetchone():
+            rule = None
+        if rule and prior and prior['state'] == 'approved' and prior['reason'] == AUTO_REASON + str(rule['event']):
+            return
+        reason = WAIT_REASON + str(rule['event']) if rule else MANUAL_REASON
+        if prior and prior['state'] == 'pending' and prior['reason'] == reason:
+            return
+        record_submission(db, tenant, campaign, actor, rule)
 
 
-def decide_review(path, tenant, campaign, actor, decision, reason):
+def record_submission(db, tenant, campaign, actor, rule):
+    now = int(time.time())
+    reason = WAIT_REASON + str(rule['event']) if rule else MANUAL_REASON
+    db.execute('''INSERT INTO suite_campaign_reviews VALUES (?,?,?,?,?,NULL,?,?)
+                      ON CONFLICT(tenant,campaign) DO UPDATE SET state=excluded.state,submitted_by=excluded.submitted_by,
+                         submitted_at=excluded.submitted_at,reviewed_by=NULL,reviewed_at=excluded.reviewed_at,reason=excluded.reason''',
+                   (tenant, campaign, 'pending', actor, now, None, reason))
+    review_event(db, tenant, campaign, actor, 'Automatic review scheduled' if rule else 'Requested', now, reason)
+    admin.audit(db, tenant, 'suite_campaign_review_requested', 'pending')
+
+
+def process_template_reviews(path, now, *, unsubscribe_origin=None):
+    due = """SELECT r.* FROM suite_campaign_reviews r JOIN customer_campaigns c
+             ON c.tenant=r.tenant AND c.id=r.campaign
+             WHERE r.state='pending' AND r.submitted_at<=? AND r.reason LIKE ?
+             AND c.state IN ('draft','paused') ORDER BY r.submitted_at,r.tenant,r.campaign LIMIT 32"""
+    args = (now - REVIEW_DELAY, WAIT_REASON + '%')
+    with closing(admin.connect(path)) as db, db:
+        if not db.execute(due, args).fetchone():
+            return
+        db.execute('BEGIN IMMEDIATE')
+        for row in db.execute(due, args).fetchall():
+            tenant, campaign = row['tenant'], row['campaign']
+            event = row['reason'].removeprefix(WAIT_REASON)
+            rule = reusable_rule(db, tenant, campaign, event, unsubscribe_origin=unsubscribe_origin)
+            state = 'approved' if rule else 'pending'
+            reason = AUTO_REASON + event if rule else MANUAL_REASON
+            db.execute("""UPDATE suite_campaign_reviews SET state=?,reason=?,reviewed_at=?
+                          WHERE tenant=? AND campaign=?""", (state, reason, now if rule else None, tenant, campaign))
+            review_event(db, tenant, campaign, row['submitted_by'],
+                         'Matched template rule' if rule else 'Automatic review referred', now, reason)
+            admin.audit(db, tenant, 'suite_campaign_timed_review', state)
+
+
+def decide_review(path, tenant, campaign, actor, decision, reason, *, reuse=False):
     if decision not in ('approved', 'changes'):
         raise ValueError('Choose a campaign review decision.')
     comment = reason.strip()
@@ -229,15 +360,21 @@ def decide_review(path, tenant, campaign, actor, decision, reason):
         raise ValueError('Enter a reason of 1–280 characters for a change request.')
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute('''SELECT c.state,r.state AS review_state FROM customer_campaigns c
+        row = db.execute('''SELECT c.state,r.state AS review_state,r.reason FROM customer_campaigns c
                             JOIN suite_campaign_reviews r ON r.tenant=c.tenant AND r.campaign=c.id
                             WHERE c.tenant=? AND c.id=?''', (tenant, campaign)).fetchone()
         if not row or row['state'] not in ('draft', 'paused', 'scheduled'):
             raise ValueError('This campaign is unavailable for review.')
         if row['review_state'] == decision:
             return
+        if decision == 'approved' and (row['reason'] or '').startswith(WAIT_REASON):
+            raise ValueError('Automatic review is scheduled. The campaign must finish its 15-minute check.')
         if row['review_state'] != 'pending' and not (row['review_state'] == 'approved' and decision == 'changes'):
             raise ValueError('The owner must submit the campaign for review first.')
+        if reuse and decision == 'approved':
+            check_reusable_template(db, tenant, campaign)
+            if len(comment) < 10:
+                raise ValueError('Record the reviewed markets, sending purpose and consent evidence reference before allowing reuse.')
         now = int(time.time())
         db.execute('''UPDATE suite_campaign_reviews SET state=?,reviewed_by=?,reviewed_at=?,reason=?
                       WHERE tenant=? AND campaign=?''', (decision, actor, now, comment or None, tenant, campaign))
@@ -245,8 +382,20 @@ def decide_review(path, tenant, campaign, actor, decision, reason):
             db.execute("UPDATE customer_campaigns SET state='paused',recorded_at=? WHERE tenant=? AND id=?", (now, tenant, campaign))
             db.execute('UPDATE suite_schedules SET reason=? WHERE tenant=? AND campaign=?',
                        ('Platform approval was withdrawn.', tenant, campaign))
-        review_event(db, tenant, campaign, actor, 'Approved' if decision == 'approved' else 'Changes requested', now, comment or None)
+        action = 'Approved' if decision == 'approved' else 'Changes requested'
+        if decision == 'approved' and reuse:
+            action = REUSE_GRANT
+        review_event(db, tenant, campaign, actor, action, now, comment or None)
         admin.audit(db, tenant, 'suite_campaign_review_decided', decision)
+
+
+def revoke_reuse(path, tenant, campaign, actor):
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT action FROM suite_campaign_history WHERE tenant=? AND campaign=? ORDER BY event DESC LIMIT 1',
+                         (tenant, campaign)).fetchone()
+        if row and row['action'] == REUSE_GRANT:
+            review_event(db, tenant, campaign, actor, 'Template reuse withdrawn', int(time.time()))
 
 
 def set_policy(path, tenant, required):
@@ -267,6 +416,7 @@ def review_queue(path, tenant):
                              WHERE r.tenant=? ORDER BY r.submitted_at DESC,r.campaign LIMIT 100''', (tenant,)).fetchall()
         return required, [
             dict(row) | {'sample': suite_templates.render(db, tenant, row, suite_templates.SAMPLE, example=True),
+                         'timed': row['state'] == 'pending' and (row['reason'] or '').startswith(WAIT_REASON),
                          'audience': [item[0] for item in db.execute('''
                 SELECT recipient FROM customer_campaign_recipients WHERE tenant=? AND campaign=? ORDER BY recipient
             ''', (tenant, row['campaign']))], 'history': db.execute('''

@@ -50,11 +50,11 @@ def controls(title, content):
 def pilot_registration(message='', *, fields=None, code=None, registered=False, password_auth=False, commercial=False):
     if registered and code is None:
         return '''<section class="login panel pilot-registration"><h1>Organization registered</h1>
-<p>Your request is awaiting review. Sign in with your email address and password.</p>
+<p>Sign in with your email address and password to see your workspace status.</p>
 <a class="button primary" href="/login">Go to sign in</a></section>'''
     if code is not None:
         return '''<section class="login panel pilot-registration"><h1>Organization registered</h1>
-<p>Your request is awaiting review. Sign in to check its status.</p>''' + f'''
+<p>Sign in to check your workspace status.</p>''' + f'''
 <div class="notice warning"><strong>Save your access code</strong><p>This code is shown once. Store it in your password manager.</p>
 <code id="pilot-owner-code">{esc(code)}</code></div><a class="button primary" href="/login">Go to sign in</a></section>'''
     fields = fields or {}
@@ -135,7 +135,12 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
 <p><a href="{esc(origin)}/request-workspace">{esc(origin)}/request-workspace</a></p><code id="pilot-invite">{esc(invite)}</code></div>'''
     if session.can_manage:
         content += controls('Invite an organization', form('/pilot', session,
-            input_field('Invited work email', 'email', 254, field_type='email'), operation_button('invite', 'Create invitation', 'primary')))
+            input_field('Invited work email', 'email', 254, field_type='email') +
+            '<label><input type="checkbox" name="preapprove" value="yes">I reviewed this organization and its '
+            'sending purpose. Preapprove this email for verified paid signup under 10,000 messages/month, '
+            'or for a held pilot invitation.</label><label>Reviewed sending purpose (required for preapproval; '
+            'the public request must match)<input name="purpose" maxlength="1000"></label>',
+            operation_button('invite', 'Create invitation', 'primary')))
     submitted = [row for row in records if row['state'] == 'pending' and row['source'] == 'signup']
     if submitted:
         content += (f'<section class="stacked" aria-labelledby="review-heading"><h2 id="review-heading">Awaiting review '
@@ -166,6 +171,8 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
         when = ''
         if state == 'invited':
             when = 'Expires ' + date(row['expires_at'])
+            if row['reviewed_by']:
+                when += '<br>Preauthorized for ' + esc(row['purpose'])
         elif signup and row['requested_at']:
             when = 'Submitted ' + date(row['requested_at'])
         elif signup:
@@ -549,7 +556,7 @@ def campaigns(data, session, integrated=False):
             if approved:
                 action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if integrated and row['state'] in ('draft', 'paused'):
-                if not review or (review['state'] == 'changes' and not review['reason']):
+                if not review or (review['state'] == 'changes' and not review['reason']) or (approved and review['reviewed_by'] is None):
                     action += form('/campaigns', session, fields, operation_button('request-review', 'Request approval'))
                 revision = fields + f'''<label>Revised campaign name<input name="name" maxlength="80"
 value="{esc(row['name'])}" required></label><label>Revised sender<input name="sender" type="email" maxlength="254"
@@ -617,10 +624,19 @@ def review_panel(tenant, session, data):
         actions = ''
         if session.can_manage and row['state'] in ('pending', 'approved') and row['campaign_state'] in ('draft', 'paused', 'scheduled'):
             fields = hidden('id', row['campaign'])
-            if row['state'] == 'pending':
-                actions = form(path, session, fields, operation_button('campaign-review-approve', 'Approve campaign', 'primary'))
+            if row['state'] == 'pending' and not row['timed']:
+                reuse = ('<label><input type="checkbox" name="reuse" value="yes">Allow repeat use for this sender, '
+                         'revision and reviewed audience. I verified sender identity and postal address, accurate subject '
+                         'and claims, required ad disclosures, working visible unsubscribe, permission for this purpose, '
+                         'and rules for the recipients’ locations. Reuse expires after 30 days.</label>'
+                         '<label>Reviewed markets, purpose and consent evidence reference (required for reuse)'
+                         '<input name="reason" maxlength="280"></label>')
+                actions = form(path, session, fields + reuse, operation_button('campaign-review-approve', 'Approve campaign', 'primary'))
             reason = input_field('Review reason', 'reason', 280)
             actions += form(path, session, fields + reason, operation_button('campaign-review-changes', 'Request changes'))
+        if session.can_manage and row['history'] and row['history'][0]['action'] == 'Approved for template reuse':
+            actions += form(path, session, hidden('id', row['campaign']),
+                            operation_button('campaign-review-revoke-reuse', 'Withdraw template reuse'))
         rows.append((esc(row['name']), esc(row['sender']), esc(row['subject']) + preview, audience, decision, actions))
     return controls('Campaign review', intro + table(('Campaign', 'From', 'Subject and preview', 'Audience', 'Review', 'Actions'),
                                                     rows, 'No campaigns submitted.'))

@@ -328,7 +328,8 @@ class SuiteAdminHandler(app.Handler):
                     return self.reply(HTTPStatus.FORBIDDEN)
                 operation = form.get('operation')
                 if operation == 'invite':
-                    invite = suite_pilot.issue(path, session.account, form.get('email', ''))
+                    invite = suite_pilot.issue(path, session.account, form.get('email', ''),
+                                              preapprove=form.get('preapprove') == 'yes', purpose=form.get('purpose', ''))
                     status = HTTPStatus.CREATED
                 else:
                     suite_pilot.review(path, session.account, form.get('request', ''), operation,
@@ -451,7 +452,7 @@ class SuiteAdminHandler(app.Handler):
             except ValueError as error:
                 return self.reply(HTTPStatus.BAD_REQUEST, self.tenant_view(data, session, str(error)))
             return self.reply(HTTPStatus.SEE_OTHER, location=self.path)
-        if operation in ('campaign-review-policy', 'campaign-review-approve', 'campaign-review-changes'):
+        if operation in ('campaign-review-policy', 'campaign-review-approve', 'campaign-review-changes', 'campaign-review-revoke-reuse'):
             return self.campaign_review_operation(tenant, operation, form, session)
         if operation not in ('customer-owner-provision', 'customer-owner-reset'):
             return super().tenant_operation(tenant, form, session)
@@ -480,9 +481,12 @@ class SuiteAdminHandler(app.Handler):
                 if upshot not in ('yes', 'no'):
                     raise ValueError('Select the approval policy.')
                 suite_campaigns.set_policy(path, tenant, upshot == 'yes')
+            elif operation == 'campaign-review-revoke-reuse':
+                suite_campaigns.revoke_reuse(path, tenant, form.get('id', ''), session.account)
             else:
                 decision = 'approved' if operation == 'campaign-review-approve' else 'changes'
-                suite_campaigns.decide_review(path, tenant, form.get('id', ''), session.account, decision, form.get('reason', ''))
+                suite_campaigns.decide_review(path, tenant, form.get('id', ''), session.account, decision,
+                                              form.get('reason', ''), reuse=form.get('reuse') == 'yes')
         except ValueError as error:
             return self.reply(HTTPStatus.BAD_REQUEST, self.tenant_view(data, session, str(error)))
         return self.reply(HTTPStatus.SEE_OTHER, location=self.path)
@@ -593,7 +597,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             fields = self.read_form()
             if self.server.mailbox:
                 self.server.mailbox.check(fields.get('email', ''), fields.get('verification_code', ''))
-            suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial)
+            suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial,
+                              mailbox_verified=bool(self.server.mailbox))
             if self.server.mailbox:
                 self.server.mailbox.consume(fields['email'])
         except (ValueError, sqlite3.IntegrityError) as error:
@@ -848,18 +853,21 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return suite_campaigns.update_tag(self.server.database, tenant, form, remove=operation == 'tag-remove',
                                                   commercial=commercial)
         if page == '/campaigns':
-            if operation == 'draft' and form.get('segment'):
-                return suite_campaigns.draft_for_segment(self.server.database, tenant, form, commercial=commercial)
+            if operation == 'draft':
+                return suite_campaigns.save_draft(self.server.database, tenant, session.account, form, commercial=commercial,
+                                                  unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'revise':
                 return suite_campaigns.revise_draft(self.server.database, tenant, session.account, form, commercial=commercial)
             if operation == 'request-review':
-                return suite_campaigns.submit_review(self.server.database, tenant, form.get('id', ''), session.account)
+                return suite_campaigns.submit_review(self.server.database, tenant, form.get('id', ''), session.account,
+                                                     unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'schedule':
-                return suite_scheduler.arm(self.server.database, tenant, session, form)
+                return suite_scheduler.arm(self.server.database, tenant, session, form, unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'hold':
                 suite_scheduler.check_manual_hold(self.server.database, tenant, form.get('id', ''))
                 return customer.apply(self.server.database, page, tenant, session.account, form,
-                                      enqueue=self.enqueue, approve_campaign=suite_campaigns.require_approval)
+                                      enqueue=self.enqueue, approve_campaign=partial(suite_campaigns.require_approval,
+                                                                                   unsubscribe_origin=self.server.unsubscribe_origin))
         return super().apply_operation(page, tenant, session, form)
 
     def do_POST(self):

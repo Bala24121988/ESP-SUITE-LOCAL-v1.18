@@ -134,6 +134,77 @@ def exercise(path, management, portal, codes):
         ]
         assert db.execute("SELECT state FROM customer_campaigns WHERE tenant=? AND id='legacy-policy'", (TENANT,)).fetchone()[0] == 'paused'
 
+    assert draft('reuse-source')[0] == 303
+    assert owner.post('/campaigns', 'request-review', id='reuse-source')[0] == 303
+    assert operator.post(target, 'campaign-review-approve', id='reuse-source', reuse='yes')[0] == 400
+    content = template | {'body': 'Northstar newsletter. Unsubscribe: https://northstar.example.test/leave'}
+    assert owner.post('/templates', 'save', **content)[0] == 303
+    assert revise('reuse-source')[0] == 303
+    assert owner.post('/campaigns', 'request-review', id='reuse-source')[0] == 303
+    assert operator.post(target, 'campaign-review-approve', id='reuse-source', reuse='yes')[0] == 400
+    assert operator.post(target, 'campaign-review-approve', id='reuse-source', reuse='yes',
+                         reason='US newsletter fixture, opt-in register QA-1.')[0] == 303
+    assert draft('repeat')[0] == 303
+    with closing(model.admin.connect(path)) as db:
+        submitted, state = db.execute("SELECT submitted_at,state FROM suite_campaign_reviews WHERE tenant=? AND campaign='repeat'",
+                                      (TENANT,)).fetchone()
+        assert state == 'pending'
+    assert schedule('repeat')[0] == 400
+    assert operator.post(target, 'campaign-review-approve', id='repeat')[0] == 400
+    assert owner.post('/campaigns', 'request-review', id='repeat')[0] == 303
+    suite.suite_campaigns.process_template_reviews(path, submitted + 899)
+    assert owner.post('/campaigns', 'hold', id='repeat', key=key)[0] == 400
+    suite.suite_campaigns.process_template_reviews(path, submitted + 900)
+    suite.suite_campaigns.process_template_reviews(path, submitted + 901)
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT state FROM suite_campaign_reviews WHERE tenant=? AND campaign='repeat'",
+                          (TENANT,)).fetchone()[0] == 'approved'
+        for sql, params in (
+            ("UPDATE v18_domains SET active=0 WHERE tenant=?", (TENANT,)),
+            ("UPDATE v18_consent SET status='withdrawn' WHERE tenant=? AND recipient=?", (TENANT, LATER)),
+            ("UPDATE suite_campaign_history SET recorded_at=0 WHERE tenant=? AND campaign='reuse-source'", (TENANT,)),
+        ):
+            db.execute('BEGIN')
+            db.execute(sql, params)
+            try:
+                suite.suite_campaigns.require_approval(db, TENANT, 'repeat')
+            except ValueError as error:
+                assert 'rechecking' in str(error)
+            else:
+                raise AssertionError('A repeat campaign retained approval after its evidence changed.')
+            finally:
+                db.rollback()
+    assert draft('withdraw-before-due')[0] == 303
+    assert owner.post('/campaigns', 'draft', id='wider', name='Wider', sender=SENDER,
+                      template='newsletter', recipient=BASE)[0] == 303
+    assert owner.post('/campaigns', 'request-review', id='wider')[0] == 303
+    assert owner.post('/templates', 'save', **(content | {'subject': 'New claims'}))[0] == 303
+    assert draft('new-revision')[0] == 303
+    assert owner.post('/campaigns', 'request-review', id='new-revision')[0] == 303
+    with closing(model.admin.connect(path)) as db:
+        assert [r[0] for r in db.execute("""SELECT state FROM suite_campaign_reviews WHERE tenant=?
+            AND campaign IN ('wider','new-revision')""", (TENANT,))] == ['pending', 'pending']
+    for _ in range(2):
+        assert owner.post('/campaigns', 'request-review', id='repeat')[0] == 303
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT state,reviewed_by FROM suite_campaign_reviews WHERE tenant=? AND campaign='repeat'",
+                          (TENANT,)).fetchone()[:] == ('approved', None)
+        assert db.execute("SELECT COUNT(*) FROM suite_campaign_history WHERE tenant=? AND campaign='repeat'",
+                          (TENANT,)).fetchone()[0] == 2
+    assert schedule('repeat')[0] == 303
+    assert auditor.post(target, 'campaign-review-revoke-reuse', id='reuse-source')[0] == 403
+    assert operator.post(target, 'campaign-review-revoke-reuse', id='reuse-source')[0] == 303
+    suite.suite_campaigns.process_template_reviews(path, submitted + 3600)
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT state,reason FROM suite_campaign_reviews WHERE tenant=? AND campaign='withdraw-before-due'",
+                          (TENANT,)).fetchone()[:] == ('pending', suite.suite_campaigns.MANUAL_REASON)
+    assert suite_scheduler.process_due(path, int((datetime.now(timezone.utc) + timedelta(hours=2)).timestamp())) == 1
+    assert owner.post('/campaigns', 'request-review', id='repeat')[0] == 303
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT state FROM suite_campaign_reviews WHERE tenant=? AND campaign='repeat'",
+                          (TENANT,)).fetchone()[0] == 'pending'
+        assert db.execute('SELECT COUNT(*) FROM suite_message_data').fetchone()[0] == 1
+
 
 def main():
     assert __debug__ and [name for _, name in socket.if_nameindex()] == ['lo']

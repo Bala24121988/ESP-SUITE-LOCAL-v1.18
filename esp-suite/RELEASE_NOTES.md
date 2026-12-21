@@ -1,5 +1,9 @@
 # Release notes
 
+ENG-028, 2026-12-21 08:23 UTC / 13:53 IST. From ENG-027, the owner retained human review for first-time content and set a 15-minute minimum for eligible repeat campaign approvals. The existing scheduler evaluates persisted deadlines before queue processing; changing evidence refers the campaign back to individual review. Targeted campaign verifier and Bandit assessment passed. [Operator instructions](README.md#reduce-repeat-approvals).
+
+ENG-027 adds single-use onboarding preauthorization and 30-day reuse of a reviewed campaign template revision. Revocation, sender-domain status and audience consent are checked before a repeat campaign enters the held queue. Operators can use the existing [tenant review controls](README.md#reduce-repeat-approvals).
+
 ENG-023 adds reproducible rendered commercial-profile acceptance across three engines, with local TLS/proxy and required MFA; no runtime behavior/schema change. ENG-024 extends local capacity measurements. Release remains a held local candidate, subject to actual assistive-technology and deployed/external gates. [Evidence](docs/16-engineering-history/2026-12-18-commercial-browser.md)
 
 ENG-022 retains Commercial RC3/schema 16 and fixes shared brand naming, keyboard table access, public link sizing, skip-link focus, editor grouping and hidden email labels. Adds isolated Firefox/WebKit axe/keyboard checks and a source-pinned Bandit review gate. No runtime dependency, provider or production change. [Evidence](docs/16-engineering-history/2026-12-18-security-accessibility.md)

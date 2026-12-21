@@ -76,15 +76,21 @@ def display_name(value, label, limit):
     return value
 
 
-def issue(path, actor, email):
+def issue(path, actor, email, *, preapprove=False, purpose=''):
     email = work_email(email)
+    purpose = purpose.strip()
+    if preapprove and (not 10 <= len(purpose) <= 1000 or not purpose.isprintable()):
+        raise ValueError('Describe the reviewed sending purpose in 10 to 1,000 characters.')
     ident, invite = secrets.token_hex(10), secrets.token_urlsafe(24)
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute("""INSERT INTO suite_pilot_requests
             (id,email,invite_hash,created_at,expires_at,issued_by,state) VALUES (?,?,?,?,?,?,'invited')""",
             (ident, email, identity.digest(invite), now, now + INVITE_LIFETIME, actor))
-        identity.audit(db, actor, ident, 'pilot-invite-issued')
+        if preapprove:
+            db.execute('UPDATE suite_pilot_requests SET reviewed_by=?,reviewed_at=?,purpose=? WHERE id=?',
+                       (actor, now, purpose, ident))
+        identity.audit(db, actor, ident, 'onboarding-preauthorized' if preapprove else 'pilot-invite-issued')
     return invite
 
 
@@ -106,7 +112,7 @@ def register(path, fields, *, password_auth=False, commercial=False):
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute("""SELECT id FROM suite_pilot_requests
+        row = db.execute("""SELECT id,reviewed_by FROM suite_pilot_requests
             WHERE invite_hash=? AND email=? AND state='invited' AND expires_at>?""",
             (identity.digest(invite), email, now)).fetchone()
         if row is None:
@@ -119,6 +125,10 @@ def register(path, fields, *, password_auth=False, commercial=False):
         db.execute("UPDATE suite_pilot_requests SET state='pending',tenant=?,owner=? WHERE id=?",
                    (tenant, owner, ident))
         admin.audit(db, tenant, 'workspace_requested', 'pilot_pending')
+        if not commercial and db.execute("SELECT 1 FROM staff WHERE id=? AND active=1 AND surface='platform' AND role='admin'",
+                                        (row['reviewed_by'],)).fetchone():
+            initialize_sample_workspace(db, tenant, now)
+            activate_registration(db, tenant, ident, row['reviewed_by'], now)
     return code
 
 
@@ -133,7 +143,7 @@ def exploring(row):
     return bool(row) and row['source'] == 'signup' and row['state'] in ('registered', 'pending')
 
 
-def signup(path, fields, *, commercial=False):
+def signup(path, fields, *, commercial=False, mailbox_verified=False):
     """Create a personal or organization workspace and its owner login without an invitation."""
     email = work_email(fields.get('email', ''))
     owner_name = display_name(fields.get('owner', ''), 'display name', 80)
@@ -157,6 +167,18 @@ def signup(path, fields, *, commercial=False):
         if not commercial:
             initialize_sample_workspace(db, tenant, now)
         admin.audit(db, tenant, 'workspace_signed_up', 'registered')
+        if mailbox_verified:
+            identity.audit(db, owner, ident, 'signup-mailbox-verified')
+
+
+def activate_registration(db, tenant, ident, actor, now):
+    db.execute('INSERT INTO tenant_approvals VALUES (?,?)', (tenant, now))
+    db.execute('INSERT INTO suite_campaign_policy VALUES (?,1) ON CONFLICT(tenant) DO UPDATE SET required=1', (tenant,))
+    db.execute('UPDATE v18_tenants SET active=1 WHERE id=?', (tenant,))
+    db.execute("UPDATE suite_pilot_requests SET state='approved',reviewed_at=?,reviewed_by=? WHERE id=?",
+               (now, actor, ident))
+    admin.audit(db, tenant, 'workspace_rule_approval', 'preauthorized')
+    identity.audit(db, actor, ident, 'onboarding-rule-applied')
 
 
 def request_approval(path, tenant, fields, *, commercial=False):
@@ -183,6 +205,16 @@ def request_approval(path, tenant, fields, *, commercial=False):
         if not updated:
             raise ValueError('This workspace has already been submitted for approval.')
         admin.audit(db, tenant, 'workspace_requested', 'pending')
+        if volume == 'under-10k':
+            grant = db.execute("""SELECT p.id, i.id AS invite, i.reviewed_by FROM suite_pilot_requests p
+                JOIN suite_pilot_requests i ON i.email=p.email AND i.state='invited' AND i.expires_at>?
+                JOIN staff s ON s.id=i.reviewed_by AND s.active=1 AND s.role='admin' AND s.surface='platform'
+                WHERE p.tenant=? AND i.purpose=p.purpose AND EXISTS(SELECT 1 FROM staff_audit a WHERE a.target=p.id AND a.actor=p.owner
+                     AND a.action='signup-mailbox-verified') ORDER BY i.created_at DESC,i.id LIMIT 1""",
+                (now, tenant)).fetchone()
+            if grant:
+                db.execute("UPDATE suite_pilot_requests SET state='revoked' WHERE id=?", (grant['invite'],))
+                activate_registration(db, tenant, grant['id'], grant['reviewed_by'], now)
 
 
 def review(path, actor, ident, decision, *, commercial=False):
@@ -270,7 +302,7 @@ def queue_sample(path, tenant):
 def requests(path):
     with closing(admin.connect(path)) as db:
         return db.execute("""SELECT p.id,p.email,p.expires_at,p.state,p.tenant,t.name,s.name AS owner,p.source,
-            p.created_at,p.requested_at,p.website,p.purpose,p.volume,p.preferred_plan,c.name AS plan_name
+            p.created_at,p.requested_at,p.website,p.purpose,p.volume,p.preferred_plan,p.reviewed_by,c.name AS plan_name
             FROM suite_pilot_requests p LEFT JOIN v18_tenants t ON t.id=p.tenant
             LEFT JOIN staff s ON s.id=p.owner LEFT JOIN client_plans c ON c.id=p.preferred_plan
             ORDER BY CASE p.state WHEN 'pending' THEN 0 WHEN 'registered' THEN 1 ELSE 2 END,
