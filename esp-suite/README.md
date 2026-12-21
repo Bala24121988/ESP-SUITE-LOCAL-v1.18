@@ -2,7 +2,7 @@
 
 See the [schema 15 remediation and local release evidence](docs/09-testing/REMEDIATION_VERIFICATION.md). The commercial app remains Commercial RC3.
 
-This working copy integrates Commercial RC3 and uses SQLite schema 15. Run `py -3 -B verify_local_baseline.py` on Windows or `python3 -B verify_local_baseline.py` on Linux for the portable checks. Run `python3 -B verify_commercial.py` with OpenSSL on `PATH` for the commercial configuration and workflow fixture. The [commercial guide](docs/COMMERCIAL_RELEASE.md) covers dedicated workspace setup, HTTPS and MFA. See the [engineering index](DOCUMENTATION_INDEX.md) and [checkpoint](CURRENT_CHECKPOINT.md) for the integration record.
+This working copy integrates Commercial RC3 and uses SQLite schema 16. Schema 16 (ENG-017) adds open sign-up to the registration table. Run `py -3 -B verify_local_baseline.py` on Windows or `python3 -B verify_local_baseline.py` on Linux for the portable checks. Run `python3 -B verify_commercial.py` with OpenSSL on `PATH` for the commercial configuration and workflow fixture. The [commercial guide](docs/COMMERCIAL_RELEASE.md) covers dedicated workspace setup, HTTPS and MFA. See the [engineering index](DOCUMENTATION_INDEX.md) and [checkpoint](CURRENT_CHECKPOINT.md) for the integration record.
 
 Run the isolated Phase 3 preview from the folder containing `customer.py`.
 
@@ -59,6 +59,10 @@ Extract the suite ZIP. In Visual Studio Code, use **File → Open Folder** to op
 ### Run an invited organization pilot
 
 Run `py -3 suite.py --pilot --data-dir .\esp-pilot-data` in PowerShell, or `python3 suite.py --pilot --data-dir ./esp-pilot-data` on Linux. Open **Pilot registrations** in Super Admin to issue invitations and review organization requests. Approved workspaces can queue a held sample email from their overview. See the [pilot runbook](docs/PILOT.md) for the participant flow and HTTPS hosting setup.
+
+### Let organizations sign up and request approval
+
+Add `--open-signup` to a `--pilot` or `--commercial` start command. Visitors can choose **Create a workspace** or **Existing customer sign-in**. New owners choose a paid plan under **Billing** before submitting **Request approval** from the workspace overview. Super Admin reviews the request under **Registrations**. Verified payment and approval are required for a self-registered workspace to queue email. Local checkout can be simulated, and the commercial profile supports Razorpay Test Mode with a configured test merchant. [Let organizations sign up](docs/PILOT.md#let-organizations-sign-up-without-an-invitation)
 
 ### Pilot plans and subscription billing
 

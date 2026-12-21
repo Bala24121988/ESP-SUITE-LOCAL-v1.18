@@ -234,12 +234,23 @@ class Remediation(unittest.TestCase):
         with running_portal(suite.SuiteAdminHandler, self.path) as port:
             operator = Browser(port)
             operator.login(self.codes[0])
-            self.assertNotIn('Tenant ID<input', operator.request('/tenants')[1])
+            self.assertIn('href="/tenants?create=1"', operator.request('/tenants')[1])
+            status, page = operator.request('/tenants?create=1')
+            self.assertEqual(status, 200)
+            self.assertIn('<h1>Create tenant</h1>', page)
+            self.assertNotIn('Tenant ID<input', page)
+            status, page = operator.post('/tenants', 'create', name='Keep my tenant', **(quotas | {'hourly': '1'}))
+            self.assertEqual(status, 400)
+            self.assertIn('Invalid quota hierarchy', page)
+            self.assertIn('value="Keep my tenant"', page)
             for _ in range(2):
                 self.assertEqual(operator.post('/tenants', 'create', name='Same name', **quotas)[0], 303)
             tenants = records("SELECT id FROM v18_tenants WHERE name='Same name'")
             self.assertEqual(len(set(tenants)), 2)
             self.assertTrue(all(ident.startswith('tenant-') for (ident,) in tenants))
+            status, page = operator.request('/tenants/' + tenants[0][0])
+            self.assertEqual(status, 200)
+            self.assertIn('<h1>Same name</h1>', page)
             report = operator.request('/reports?tenant=' + tenants[0][0])[1]
             self.assertRegex(report, r'<option value="tenant-[a-f0-9]+" selected>Same name</option>')
             self.assertEqual(operator.post('/tenants/papertrail', 'customer-owner-provision', name='New owner')[0], 200)
@@ -345,7 +356,7 @@ class Remediation(unittest.TestCase):
         path, _ = suite.open_workspace(restored)
         suite.open_workspace(restored)
         with closing(admin.connect(path)) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 15)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], suite.SCHEMA_VERSION)
             self.assertEqual([tuple(row) for row in db.execute('SELECT * FROM v18_usage ORDER BY rowid')], expected)
             self.assertEqual(db.execute('SELECT id FROM client_webhook_inbox').fetchone()[0], 'charge-v14')
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')

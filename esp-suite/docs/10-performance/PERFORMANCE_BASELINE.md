@@ -22,7 +22,23 @@ To reproduce, create a disposable suite with `open_workspace(..., demo=True)`. I
 
 The contact query measurements exclude HTTP, rendering, overlapping tenants, campaign segmentation and transport. Current file sizes are 30,962 bytes CSS, 41,252 bytes editor JavaScript and 352,240 bytes Inter font before HTTP compression.
 
+## Contacts pagination optimization
+
+On 2026-12-17 by 12:23 UTC / 18:23 IST, ENG-005 compared the previous `contact_page` from Git HEAD with the modified query in the same disposable Ubuntu WSL SQLite 3.45.1 database. The synthetic tenant had one million contacts with 100,000 withdrawn and 100 suppressed. Each row is the median of five calls per implementation on the same fixture. All rows, counts, filter values and page metadata matched.
+
+| Query | Before | After | Matching rows |
+| --- | ---: | ---: | ---: |
+| First page | 268.71 ms | 41.05 ms | 1,000,000 |
+| Last page | 523.79 ms | 98.98 ms | 1,000,000 |
+| Substring search | 138.30 ms | 100.96 ms | 100 |
+| Withdrawn | 325.67 ms | 136.73 ms | 99,900 |
+| Suppressed | 479.91 ms | 382.83 ms | 100 |
+
+The count uses the existing tenant index without joining suppressions when no consent filter is active. The page attaches suppression, profile and tag data after pagination. The count and page share a read snapshot. SQLite schema 16 and page size are unchanged. The direct-query measurement leaves representative concurrent HTTP and queue backpressure acceptance open. The first benchmark attempt exited 1 because its synthetic seed named the timestamp column `ts`. The corrected seed used `updated_at` and exited 0. [Contact query](../../suite_campaigns.py) · [Regression evidence](../09-testing/TEST_EVIDENCE_INDEX.md)
+
 ## Integrated loopback HTTPS workload
+
+On 2026-12-17 by 12:25 UTC / 18:25 IST, the changed Contacts route passed the existing mixed HTTPS workload with larger fixture and request counts. In a disposable WSL loopback namespace, run `python3 -B -c "import measure_suite as m; m.CONTACTS=10000; m.PORTAL_READS=480; m.ADMIN_READS=240; m.NEW_SUBMISSIONS=120; m.main()"`. Exit 0. Twelve tenants and 120,000 contacts served 960 requests across four clients at 126.2 requests/s with zero failures. The run produced 120 distinct held reservations, 120 idempotent replays, and zero dispatch attempts. The p95 measurements were 58.50 ms for customer reads, 16.36 ms for admin reads, and 45.50 ms for API submissions and replays. Peak RSS was 37,060 KiB. This bounded workload leaves sustained capacity and backpressure acceptance open.
 
 PERF-TC-002 ran at 14:19:40 IST on 2026-12-15 in a WSL Ubuntu 24.04 loopback-only namespace with Python 3.12.3 and OpenSSL 3.0.13. The checked-in benchmark used 12 tenants, 3,600 contacts, four concurrent clients and 480 requests. It measured 203.3 requests/s with no failed requests and 33,680 KiB peak RSS. The workload counted 60 distinct held reservations and 60 idempotent replays. Each reservation remained held with zero attempts.
 

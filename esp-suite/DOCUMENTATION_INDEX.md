@@ -7,7 +7,7 @@
 - [Security, tenant, state and transaction review](docs/06-security/REMEDIATION_SECURITY_AUDIT.md)
 - [SQLite schema and rollback](docs/07-database/DATABASE_SCHEMA.md) · [Usage ledger benchmark](docs/10-performance/USAGE_LEDGER_OPTIMIZATION.md)
 - [Test traceability, browser and Postal scope, and raw evidence](docs/09-testing/REMEDIATION_VERIFICATION.md)
-- [Production gates and approvals](PRODUCTION_READINESS.md) · [Engineering scorecard](ENGINEERING_SCORECARD.md)
+- [Production gates and approvals](PRODUCTION_READINESS.md) · [Production server handoff](docs/00-project-management/PRODUCTION_SERVER_HANDOFF.md) · [Engineering scorecard](ENGINEERING_SCORECARD.md)
 
 | Record | Value |
 | --- | --- |

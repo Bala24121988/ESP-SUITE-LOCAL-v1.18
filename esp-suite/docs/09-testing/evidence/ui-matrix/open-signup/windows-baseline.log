@@ -1,0 +1,8 @@
+PASS DB-TC-001 schema 12 to 16 fixture retained existing tenants
+PASS DB-TC-001 schema 13 to 16 fixture retained existing tenants
+PASS UI-TC-002 empty delivery report and seven zero-count CSV dates
+PASS UI-TC-001 signed-in HTTP smoke for 13 portal pages
+PASS RECOVERY-TC-001 snapshot and restore commands took 1.788s; restored sign-in passed
+PASS EMAIL-TC-001 admission held without transport, replay stayed idempotent, suppression enforced
+PASS TENANT-TC-001 two synthetic owners received their own contact and report scope
+PASS BILLING-TC-001 simulated payment replay and two requests competing for the last plan recipient

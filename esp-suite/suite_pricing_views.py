@@ -30,26 +30,41 @@ def cards(plans, *, session=None, checkout=None, provider=None, paused=False):
     return '<div class="pricing-grid">' + ''.join(items) + '</div>'
 
 
-def public_plans(plans, *, commercial=False):
-    description = ('Online billing is currently unavailable.' if commercial
-                   else 'Pilot prices are for testing. Email delivery stays held and this catalog takes no live payments.')
+def public_plans(plans, *, commercial=False, open_signup=False, test_checkout=False):
+    if test_checkout:
+        description = 'Checkout uses Razorpay Test Mode. No live payments are collected.'
+    elif commercial:
+        description = 'Online billing is currently unavailable.'
+    else:
+        description = 'Pilot prices are for testing. Email delivery stays held and this catalog takes no live payments.'
+    invitation = 'quiet' if open_signup else 'primary'
+    signup = '<a class="button primary" href="/signup">Create a workspace</a>\n' if open_signup else ''
     return (f'''<div class="page-title"><h1>Plans</h1></div><p class="notice info">{description}</p>'''
-            + cards(plans) + '''<div class="action-row"><a class="button primary" href="/request-workspace">Register with an invitation</a>
+            + cards(plans) + f'''<div class="action-row">{signup}<a class="button {invitation}" href="/request-workspace">Register with an invitation</a>
 <a class="button quiet" href="/login">Sign in</a></div>''')
 
 
-def workspace_billing(plans, data, session, provider, message='', *, paused=False):
+def workspace_billing(plans, data, session, provider, message='', *, paused=False, awaiting_approval=False, declined=False):
     plan, checkout, payments, used = data
     percent = min(100, round(used * 100 / plan['recipients']))
     period = f'<p>Current test period ends {date(plan["period_end"])}.</p>' if plan['period_end'] else ''
     basis = 'Razorpay Test Mode is enabled.' if provider else 'Checkout is simulated. No payment details are collected.'
+    title = 'Payment required' if awaiting_approval and plan['mode'] == 'free' else f'{plan["name"]} plan'
     content = f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">{basis}</p></div></div>{notice(message)}
-<section class="panel form-panel subscription-summary"><h2>{esc(plan['name'])} plan</h2>
+<section class="panel form-panel subscription-summary"><h2>{esc(title)}</h2>
 <p>{used:,} of {plan['recipients']:,} held recipients in the last 30 days</p>
 <progress value="{percent}" max="100" aria-label="Plan allowance used">{percent}%</progress>{period}</section>'''
+    if awaiting_approval:
+        if plan['mode'] == 'free':
+            content += '<p>Purchase a paid plan before requesting approval.</p>'
+        else:
+            content += '<p>Payment confirmed. <a href="/#approval">Review your approval request</a>.</p>'
+        plans = [item for item in plans if item['id'] != 'free']
     if provider:
         content += '<p class="muted">Razorpay test checkout runs for up to 12 monthly cycles or one annual cycle.</p>'
-    if paused:
+    if declined:
+        content += notice('Your workspace request was declined. You can view receipts and manage your existing subscription here.', 'warning')
+    elif paused:
         content += notice('New checkouts are paused. Existing subscriptions remain available.', 'warning')
     if checkout:
         state = checkout['state']
@@ -68,10 +83,10 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
         if session.can_manage:
             fields = hidden('subscription', checkout['id'])
             actions = ''
-            if checkout['mode'] == 'simulation' and state == 'pending':
+            if checkout['mode'] == 'simulation' and state == 'pending' and not declined:
                 actions += form('/billing', session, fields, operation_button('confirm-subscription', 'Confirm test subscription', 'primary'))
             elif checkout['mode'] == 'razorpay-test':
-                if provider and checkout['checkout_url'] and state == 'pending':
+                if provider and checkout['checkout_url'] and state == 'pending' and not declined:
                     actions += f'<a class="button primary" href="{esc(checkout["checkout_url"])}" rel="noreferrer noopener">Open Razorpay test checkout</a>'
                 if provider and checkout['provider_id']:
                     actions += form('/billing', session, fields, operation_button('refresh-subscription', 'Refresh test status'))
@@ -83,7 +98,8 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
             if actions:
                 current += f'<div class="action-row">{actions}</div>'
         content += controls('Subscription', current)
-    content += '<div class="page-title"><h2>Compare plans</h2></div>' + cards(plans, session=session, checkout=checkout, provider=provider, paused=paused)
+    if not declined:
+        content += '<div class="page-title"><h2>Compare plans</h2></div>' + cards(plans, session=session, checkout=checkout, provider=provider, paused=paused)
     ledger = [(esc(row['name']), esc(row['cadence']), rupees(row['amount']),
                'Razorpay test' if row['mode'] == 'razorpay-test' else 'Simulation',
                date(row['recorded_at']), esc(row['id']), rupees(row['amount_refunded']),

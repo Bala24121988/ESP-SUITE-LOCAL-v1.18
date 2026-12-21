@@ -104,22 +104,35 @@ def contact_page(path, tenant, query):
     raw_page = query.get('page', ['1'])[0]
     page = max(int(raw_page), 1) if raw_page.isascii() and raw_page.isdigit() and len(raw_page) < 6 else 1
     size = 50
-    subset = """
-        FROM v18_consent c LEFT JOIN suppressions s ON s.tenant=c.tenant AND s.recipient=c.recipient
-        WHERE c.tenant=? AND (?='' OR instr(c.recipient,?)>0)
-          AND (?='' OR ?=CASE WHEN s.recipient IS NOT NULL THEN 'suppressed' ELSE c.status END)
-    """
-    params = (tenant, search, search, consent, consent)
+    subset = 'FROM v18_consent c WHERE c.tenant=?'
+    params = [tenant]
+    if search:
+        subset += ' AND instr(c.recipient,?)>0'
+        params.append(search)
+    if consent:
+        suppressed = '''EXISTS(SELECT 1 FROM suppressions s
+                               WHERE s.tenant=c.tenant AND s.recipient=c.recipient)'''
+        if consent == 'suppressed':
+            subset += ' AND ' + suppressed
+        else:
+            subset += ' AND c.status=? AND NOT ' + suppressed
+            params.append(consent)
     with closing(admin.connect(path)) as db:
+        db.execute('BEGIN')
         count = db.execute('SELECT COUNT(*) ' + subset, params).fetchone()[0]
         pages = max(1, (count + size - 1) // size)
         page = min(page, pages)
-        rows = db.execute('''SELECT c.*,s.recipient IS NOT NULL AS suppressed,
+        rows = db.execute('''WITH page_contacts AS (
+                                 SELECT c.* ''' + subset + ''' ORDER BY c.recipient LIMIT ? OFFSET ?
+                             )
+                             SELECT c.*,s.recipient IS NOT NULL AS suppressed,
                               (SELECT first_name FROM suite_contact_profiles p
                                WHERE p.tenant=c.tenant AND p.recipient=c.recipient) AS first_name,
                               (SELECT GROUP_CONCAT(tag,', ') FROM suite_contact_tags t
                                WHERE t.tenant=c.tenant AND t.recipient=c.recipient) AS tags
-                              ''' + subset + ' ORDER BY c.recipient LIMIT ? OFFSET ?', (*params, size, (page - 1) * size)).fetchall()
+                             FROM page_contacts c
+                             LEFT JOIN suppressions s ON s.tenant=c.tenant AND s.recipient=c.recipient
+                             ORDER BY c.recipient''', (*params, size, (page - 1) * size)).fetchall()
     return rows, {'q': search, 'consent': consent, 'page': page, 'pages': pages, 'count': count}
 
 

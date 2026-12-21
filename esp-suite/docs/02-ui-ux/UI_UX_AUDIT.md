@@ -1,5 +1,14 @@
 # Portal UI and design-system audit
 
+## ENG-017 open sign-up screens · 2026-12-16
+
+New screens: **Create your workspace** (`/signup`), the exploring overview with **Request approval**, **In review** after submission, the exploring **Billing** page with plans locked, and the Super Admin **Awaiting review** cards. [Chrome report](../09-testing/evidence/ui-matrix/open-signup/report.json): 104 captures, no automated findings and no console errors. The interactions confirm the review card shows details and approve actions, and the explorer submits the request in the browser.
+
+| ID | Defect found during the sweep | Fix | Status |
+| --- | --- | --- | --- |
+| UI-0022 | Request details opened inside a narrow table cell and were clipped at the right edge | Submitted requests became full-width review cards above **All registrations**. The table links to each card with **Review**. | FIXED · [after](../09-testing/evidence/ui-matrix/open-signup/pilot-admin-pilot-desktop.png) |
+| UI-0023 | The approval form filled half the panel because `.operation` did not stretch `.form-grid`. The heading row used table-panel padding, and the panel touched the metrics row. | `.operation > .form-grid` spans the row, `.section-head` replaces table-panel padding, and `.panel + .metrics` adds spacing | FIXED · [desktop](../09-testing/evidence/ui-matrix/open-signup/pilot-customer-overview-exploring-desktop.png) · [mobile](../09-testing/evidence/ui-matrix/open-signup/pilot-customer-overview-exploring-mobile.png) |
+
 ## ENG-016 ENG-015 open items · 2026-12-15
 
 ENG-016 closes the items ENG-015 left open: the favicon 404, uncached static assets, and the routes and checks missing from the sweep. Routes, operations, tenant scope, the CSP and the delivery hold are unchanged. Pages still send `Cache-Control: no-store`.

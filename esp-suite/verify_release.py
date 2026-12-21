@@ -24,6 +24,7 @@ CHECKS = (
     ('verify_onboarding_reports.py',),
     ('verify_pilot.py',),
     ('verify_pilot_password.py',),
+    ('verify_open_signup.py',),
     ('verify_commercial.py',),
     ('verify_client_billing.py',),
     ('verify_remediation.py',),

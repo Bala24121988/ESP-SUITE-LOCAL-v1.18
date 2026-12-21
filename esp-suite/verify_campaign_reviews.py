@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
+from urllib.parse import urlencode
 
 import model
 import suite
@@ -59,6 +60,17 @@ def exercise(path, management, portal, codes):
     status, page = owner.request('/contacts?q=reader%40segment.example.test&consent=granted')
     assert status == 200 and BASE in page and LATER not in page
     assert other.request('/contacts?q=reader%40segment.example.test')[1].count(BASE) == 1  # Search field only.
+    withdrawn = 'withdrawn@segment.example.test'
+    suppressed = 'suppressed@segment.example.test'
+    assert owner.post('/contacts', 'save', recipient=withdrawn, status='withdrawn', source='Fixture')[0] == 303
+    for consent, visible, hidden in (('granted', BASE, (withdrawn, suppressed)),
+                                     ('withdrawn', withdrawn, (BASE, suppressed)),
+                                     ('suppressed', suppressed, (BASE, withdrawn))):
+        query = urlencode({'q': '@segment.example.test', 'consent': consent, 'page': '9999'})
+        status, page = owner.request('/contacts?' + query)
+        assert status == 200 and visible in page and all(address not in page for address in hidden)
+    status, page = owner.request('/contacts?' + urlencode({'q': 'missing@example.test', 'page': '9999'}))
+    assert status == 200 and BASE not in page and suppressed not in page
     template = {'id': 'newsletter', 'name': 'Newsletter', 'subject': 'Original subject', 'body': 'Original body.'}
     assert owner.post('/templates', 'save', **template)[0] == 303
     assert draft('segment-campaign')[0] == 303

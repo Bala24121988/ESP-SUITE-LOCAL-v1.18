@@ -22,7 +22,7 @@ const profile = await mkdtemp(path.join(temporaryRoot, 'esp-chrome-'));
 const VIEWPORTS = {desktop: [1366, 900], wide: [1920, 1080], tablet: [768, 1024], mobile: [390, 844]};
 // Routes captured at every viewport; all other routes are captured at desktop only.
 const RESPONSIVE = new Set(['/', '/tenants', '/queue', '/billing', '/contacts', '/campaigns', '/automation', '/templates/edit', '/access',
-  '/pilot', '/client-plans', '/plans', '/request-workspace']);
+  '/pilot', '/client-plans', '/plans', '/request-workspace', '/signup']);
 
 async function localPort() {
   const server = net.createServer().listen(0, '127.0.0.1');
@@ -260,7 +260,7 @@ try {
     }
     await viewport('desktop');
   }
-  await sweep('pilot-customer', pilotCustomerPort, ['/plans', '/request-workspace']);
+  await sweep('pilot-customer', pilotCustomerPort, ['/plans', '/request-workspace', '/signup']);
   await open(pilotAdminPort, '/login');
   await login(pilotAdminPort, 'Super Admin', pilotStartup);
   const pilotAdminNav = (await evaluate(AUDIT)).nav;
@@ -268,6 +268,8 @@ try {
   await sweep('pilot-admin', pilotAdminPort, ['/', '/pilot', '/client-plans', '/billing']);
   await open(pilotAdminPort, '/pilot');
   interactions.pilotReviewNeedsConfirm = await evaluate("[...document.querySelectorAll('.confirm summary')].some(s => /decline/i.test(s.textContent))");
+  // Open sign-up review: each submitted request is a card with its details and review actions.
+  interactions.signupDetailsShown = await evaluate("[...document.querySelectorAll('.review-list article')].some(card => card.textContent.includes('Plan at submission') && card.textContent.includes('Growth') && card.querySelector('button[value=approve]'))");
   await open(pilotCustomerPort, '/login');
   await login(pilotCustomerPort, 'Pilot owner', pilotStartup);
   await sweep('pilot-customer', pilotCustomerPort, ['/', '/billing']);
@@ -282,7 +284,34 @@ try {
     await capture('pilot-customer', '/billing', kind, true, 'checkout-pending');
   }
   await viewport('desktop');
-  assert(interactions.pilotReviewNeedsConfirm && interactions.pilotCheckoutPending, JSON.stringify(interactions));
+  // A signed-up organization confirms payment before submitting its request from the overview.
+  await send('Network.clearBrowserCookies');
+  await open(pilotCustomerPort, '/login');
+  await login(pilotCustomerPort, 'Explorer owner', pilotStartup);
+  interactions.explorerNeedsPayment = await evaluate("!!document.querySelector('#approval a[href=\"/billing\"]') && !document.querySelector('#approval form')");
+  for (const kind of ['desktop', 'mobile']) {
+    await viewport(kind);
+    await open(pilotCustomerPort, '/');
+    await capture('pilot-customer', '/', kind, true, 'exploring');
+  }
+  await viewport('desktop');
+  await open(pilotCustomerPort, '/billing');
+  await capture('pilot-customer', '/billing', 'desktop', true, 'exploring');
+  await evaluate(`document.querySelector('button[value="confirm-subscription"]').click(); true;`);
+  await until(async () => await evaluate("document.readyState === 'complete' && document.body.innerText.includes('Payment confirmed')"));
+  await open(pilotCustomerPort, '/contacts');
+  await capture('pilot-customer', '/contacts', 'desktop', true, 'exploring');
+  await open(pilotCustomerPort, '/');
+  interactions.explorerSeesApprovalForm = await evaluate("!!document.querySelector('#approval form[action=\"/approval\"]')");
+  await evaluate(`{ const f = document.querySelector('#approval form');
+    f.volume.value = '10k-50k'; f.purpose.value = 'A monthly newsletter for readers who subscribed in our shop.';
+    f.requestSubmit(); true; }`);
+  await until(async () => (await evaluate("document.readyState === 'complete' && location.pathname === '/'"))
+    && (await evaluate("!document.querySelector('#approval form')")));
+  interactions.explorerRequestSubmitted = await evaluate("document.querySelector('#approval')?.textContent.includes('In review') ?? false");
+  await capture('pilot-customer', '/', 'desktop', true, 'approval-requested');
+  assert(interactions.pilotReviewNeedsConfirm && interactions.pilotCheckoutPending && interactions.signupDetailsShown
+    && interactions.explorerNeedsPayment && interactions.explorerSeesApprovalForm && interactions.explorerRequestSubmitted, JSON.stringify(interactions));
   const version = await send('Browser.getVersion');
   report.browser = version.product;
   report.finishedAt = new Date().toISOString();

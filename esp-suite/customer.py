@@ -534,7 +534,18 @@ class CustomerHandler(app.Handler):
         return self.reply(status, ui.page(page, workspace, session, payload, message=message, result=result,
                                           layout_view=self.page_layout, integrated=self.restrict_inactive,
                                           password_auth=self.server.password_auth,
-                                          commercial=getattr(self.server, 'commercial', False)))
+                                          commercial=getattr(self.server, 'commercial', False),
+                                          **self.page_options(workspace)))
+
+    def page_options(self, workspace):
+        """Extra presentation options for a workspace. Subclasses describe trial workspaces here."""
+        return {}
+
+    def edit_blocked(self, workspace, page, form):
+        """Return the reason a change is refused for this workspace, or an empty string."""
+        if self.restrict_inactive and not workspace['active']:
+            return 'This workspace is inactive.' if workspace['approved'] else 'This workspace is awaiting approval.'
+        return ''
 
     page_layout = staticmethod(ui.layout)
 
@@ -571,8 +582,7 @@ class CustomerHandler(app.Handler):
         workspace = scope(self.server.database, session.account)
         if workspace is None:
             return self.reply(HTTPStatus.FORBIDDEN)
-        if self.restrict_inactive and not workspace['active']:
-            message = 'This workspace is inactive.' if workspace['approved'] else 'This workspace is awaiting approval.'
+        if message := self.edit_blocked(workspace, page, form):
             return self.render(page, session, status=HTTPStatus.FORBIDDEN, message=message)
         try:
             answer = self.apply_operation(page, workspace['id'], session, form)

@@ -110,7 +110,7 @@ EVENTS = {'suite_segment_save': 'Audience segment saved', 'suite_campaign_policy
           'tenant_create': 'Tenant created', 'tenant_suspend': 'Tenant suspended',
           'tenant-activate': 'Tenant activated', 'tenant_approve': 'Tenant approved', 'tenant_limits': 'Limits updated',
           'queue_cancel': 'Held job cancelled', 'workspace_provision': 'Customer owner provisioned',
-          'workspace_access_reset': 'Customer owner access reset', 'workspace_requested': 'Workspace requested', 'suite_message_held': 'Message held',
+          'workspace_access_reset': 'Customer owner access reset', 'workspace_requested': 'Workspace requested', 'workspace_signed_up': 'Workspace signed up', 'suite_message_held': 'Message held',
           'suite_schedule_blocked': 'Scheduled campaign blocked',
           'suite_lab_attempt': 'Local delivery rehearsal', 'postal_delivery': 'Delivery confirmed',
           'preview-campaign-scheduled': 'Campaign scheduled', 'preview-campaign-paused': 'Campaign paused',
@@ -247,11 +247,13 @@ autocomplete="username" tabindex="-1" readonly>
 <button class="primary">{button}</button></form><p><a href="/login">Use a different email</a></p>'''))
 
 
-def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False):
+def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False, open_signup=False):
     if pilot:
         invitation = 'Have an invitation?' if commercial else 'Have a pilot invitation?'
         link = (f'<p class="pilot-signup-link">{invitation} <a href="/request-workspace">Register your organization</a></p>'
                 '<p><a href="/plans">Compare plans</a></p>')
+        if open_signup:
+            link = '<p class="pilot-signup-link">New to MS Sketch? <a href="/signup">Create a workspace</a></p>' + link
         help_text = 'Enter the access code you saved when registering.'
     else:
         link = '<p><a href="/request-workspace">Request a workspace</a></p>' if signup else ''
@@ -259,7 +261,8 @@ def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=Fa
     fields = ('''<label for="code">Access code</label>
 <input id="code" name="code" type="password" required autocomplete="off" maxlength="128">''')
     if password_auth:
-        return layout('Sign in', sign_in_panel(f'''<h1>Sign in</h1>
+        heading = 'Existing customer sign-in' if open_signup else 'Sign in'
+        return layout('Sign in', sign_in_panel(f'''<h1>{heading}</h1>
 <p class="muted">Enter the email address associated with your workspace account.</p>{notice(error)}
 <form method="post" action="/login"><label for="email">Email address</label>
 <input id="email" name="email" type="email" required autocomplete="username" maxlength="254" autofocus>
@@ -311,12 +314,17 @@ def audit_table(activity):
 <th scope="col">Recorded</th></tr></thead><tbody>{activity_rows(activity)}</tbody></table></div>'''
 
 
-def overview(data, session, *, menu=None, pilot=False, commercial=False):
+def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0):
     stats, tenants, activity, queue = data
+    review = ''
+    if awaiting:
+        noun = 'organization is' if awaiting == 1 else 'organizations are'
+        review = (f'<div class="notice info" role="status">{icon("inbox")}<span>{awaiting:,} {noun} awaiting approval. '
+                  f'<a href="/pilot">Review registrations</a></span></div>')
     numbers = (('Tenants', stats['tenants']), ('Active tenants', stats['active']),
                ('Delivered', stats['delivered']), ('Held', stats['held']))
     cards = metric_cards(numbers)
-    add = '<a class="button primary" href="/tenants#new">Create tenant</a>' if session.can_manage else ''
+    add = '<a class="button primary" href="/tenants?create=1">Create tenant</a>' if session.can_manage else ''
     if pilot:
         label = 'Organization registrations' if commercial else 'Pilot registrations'
         add = f'<a class="button primary" href="/pilot">{label}</a>'
@@ -325,7 +333,7 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False):
         flag = badge('Needs review', 'warning') if value and attention else ''
         return f'<div><dt>{label}</dt><dd>{flag}<span>{value:,}</span></dd></div>'
     return shell('Overview', f'''<div class="page-title"><div><h1>Platform overview</h1>
-<p class="muted">Monitor tenants, review activity, and manage the held delivery queue.</p></div>{add}</div>
+<p class="muted">Monitor tenants, review activity, and manage the held delivery queue.</p></div>{add}</div>{review}
 <section class="metrics" aria-label="Platform totals">{cards}</section>
 <section class="panel"><div class="panel-head"><h2>Tenants</h2><a href="/tenants">View all tenants</a></div>{tenant_table(tenants[:5])}</section>
 <div class="lower"><section class="panel"><div class="panel-head"><h2>Recent audit activity</h2><a href="/audit">View audit log</a></div>{audit_table(activity[:5])}</section>
@@ -336,23 +344,30 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False):
 </dl></section></div>''', active='/', session=session, menu=menu)
 
 
-def tenants(rows, search, session, message=''):
-    add = '<a class="button primary" href="#new">Create tenant</a>' if session.can_manage else ''
-    form = f'''
-<section class="panel form-panel" id="new"><h2>Create tenant</h2><p class="muted">New tenants begin inactive. Activation requires a verified sending domain.</p>
-<form method="post" action="/tenants">{token(session.csrf)}<div class="form-grid">
-<label>Tenant name<input name="name" required maxlength="120"></label>
-<label>Per minute<input name="rpm" required type="number" min="1" max="10000000" value="60"></label>
-<label>Per hour<input name="hourly" required type="number" min="1" max="10000000" value="1000"></label>
-<label>Per day<input name="daily" required type="number" min="1" max="10000000" value="5000"></label>
-<label>Per 30 days<input name="monthly" required type="number" min="1" max="10000000" value="100000"></label></div>
-<button class="primary">Create inactive tenant</button></form></section>''' if session.can_manage else ''
+def tenants(rows, search, session):
+    add = '<a class="button primary" href="/tenants?create=1">Create tenant</a>' if session.can_manage else ''
     count = f'Showing {len(rows):,} tenant{"" if len(rows) == 1 else "s"}' + (f' matching “{esc(search)}”' if search else '')
     return shell('Tenants', f'''<div class="page-title"><div><h1>Tenants</h1><p class="muted">Customer workspaces, their sending domains and daily limits.</p></div>{add}</div>
-{notice(message)}<section class="panel"><div class="panel-head"><form class="search" method="get" action="/tenants" role="search">
+<section class="panel"><div class="panel-head"><form class="search" method="get" action="/tenants" role="search">
 <label class="sr-only" for="q">Search tenants</label><input id="q" name="q" type="search" placeholder="Search tenant or domain" value="{esc(search)}" maxlength="100">
-<button class="quiet">Search</button></form><span class="muted">{count}</span></div>{tenant_table(rows)}</section>
-{form}''', active='/tenants', session=session)
+<button class="quiet">Search</button></form><span class="muted">{count}</span></div>{tenant_table(rows)}</section>''',
+                 active='/tenants', session=session)
+
+
+def tenant_create(session, message='', fields=None):
+    fields = fields or {}
+    limits = ''.join(f'<label>{label}<input name="{key}" type="number" min="1" max="10000000" '
+                     f'value="{esc(fields.get(key, default))}" required></label>'
+                     for key, label, default in (('rpm', 'Per minute', '60'), ('hourly', 'Per hour', '1000'),
+                                                 ('daily', 'Per day', '5000'), ('monthly', 'Per 30 days', '100000')))
+    return shell('Create tenant', f'''<a class="breadcrumb" href="/tenants">All tenants</a>
+<div class="page-title"><div><h1>Create tenant</h1>
+<p class="muted">New tenants begin inactive. Activation requires a verified sending domain.</p></div></div>
+<section class="panel form-panel">{notice(message)}
+<form method="post" action="/tenants">{token(session.csrf)}
+<label>Tenant name<input name="name" required maxlength="120" value="{esc(fields.get('name', ''))}"></label>
+<div class="form-grid">{limits}</div>
+<button type="submit" class="primary">Create inactive tenant</button></form></section>''', active='/tenants', session=session)
 
 
 def operation_form(tenant, session, body, action_url=None):

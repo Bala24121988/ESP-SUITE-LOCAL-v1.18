@@ -75,7 +75,52 @@ def pilot_registration(message='', *, fields=None, code=None, registered=False, 
 <button class="primary">Register organization</button></form><p><a href="/login">Back to sign in</a></p></section>'''
 
 
-def pilot_admin(records, session, *, message='', invite=None, origin='', commercial=False):
+REGISTRATION_STATES = {'invited': ('Invited', 'neutral'), 'registered': ('Exploring · not submitted', 'warning'),
+                       'pending': ('Awaiting review', 'info'), 'approved': ('Approved', 'good'),
+                       'declined': ('Declined', 'danger'), 'revoked': ('Revoked', 'neutral')}
+
+
+def signup_form(message='', fields=None, *, commercial=False, done=False):
+    """Public sign-up for an organization workspace that is reviewed before it can send."""
+    if done:
+        return '''<section class="login panel pilot-registration"><h1>Your workspace is ready to explore</h1>
+<p>Sign in with your work email and password. Choose and pay for a plan, then request approval from your workspace overview. Sending and API keys unlock after approval.</p>
+<a class="button primary" href="/login">Sign in</a></section>'''
+    fields = fields or {}
+    sample_confirmation = '' if commercial else ('<label class="check-field"><input type="checkbox" '
+                            'name="pilot_held" value="yes" required> I’ll use sample data in the pilot.</label>')
+    return f'''<section class="login panel pilot-registration"><h1>Create your workspace</h1>
+<p>Start exploring right away. We review every organization before it can send email.</p>{notice(message)}
+<form method="post" action="/signup" class="pilot-registration-form">
+<label>Organization name<input name="name" maxlength="120" required autocomplete="organization" value="{esc(fields.get('name', ''))}"></label>
+<label>Your name<input name="owner" maxlength="80" required autocomplete="name" value="{esc(fields.get('owner', ''))}"></label>
+<label>Work email<input type="email" name="email" maxlength="254" required autocomplete="email" value="{esc(fields.get('email', ''))}"></label>
+{views.password_inputs(confirm=True)}
+{sample_confirmation}
+<button class="primary">Create workspace</button></form>
+<p>Already have an account? <a href="/login">Sign in</a> · <a href="/plans">Compare plans</a></p></section>'''
+
+
+def review_card(row, session, volumes):
+    """A submitted sign-up with everything the reviewer needs and the review actions."""
+    website = (f'<a href="{esc(row["website"])}" rel="noreferrer noopener">{esc(row["website"])}</a>'
+               if row['website'] else 'Not provided')
+    items = (('Contact', f'{esc(row["owner"] or "")}<br>{esc(row["email"])}'), ('Submitted', date(row['requested_at'])),
+             ('Plan at submission', esc(row['plan_name'] or row['preferred_plan'])),
+             ('Expected volume', esc(volumes.get(row['volume'], row['volume']))), ('Website', website))
+    details = ''.join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for label, value in items)
+    details += f'<div class="wide-field"><dt>What they will send</dt><dd class="prose">{esc(row["purpose"])}</dd></div>'
+    actions = ''
+    if session.can_manage:
+        buttons = operation_button('approve', 'Approve workspace', 'primary') + operation_button('decline', 'Decline')
+        actions = f'<div class="action-row">{form("/pilot", session, hidden("request", row["id"]), buttons)}</div>'
+    organization = f'<a href="/tenants/{esc(row["tenant"])}">{esc(row["name"])}</a>'
+    return (f'<article class="panel form-panel" id="request-{esc(row["id"])}"><div class="section-head">'
+            f'<h3>{organization}</h3>{views.badge("Awaiting review", "info")}</div>'
+            f'<dl class="detail-list">{details}</dl>{actions}</article>')
+
+
+def pilot_admin(records, session, *, message='', invite=None, origin='', commercial=False, volumes=None):
     title = 'Organization registrations' if commercial else 'Pilot registrations'
     content = f'<div class="page-title"><h1>{title}</h1></div>' + notice(message)
     if invite:
@@ -85,24 +130,46 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
     if session.can_manage:
         content += controls('Invite an organization', form('/pilot', session,
             input_field('Invited work email', 'email', 254, field_type='email'), operation_button('invite', 'Create invitation', 'primary')))
+    submitted = [row for row in records if row['state'] == 'pending' and row['source'] == 'signup']
+    if submitted:
+        content += (f'<section class="stacked" aria-labelledby="review-heading"><h2 id="review-heading">Awaiting review '
+                    f'<span class="muted">({len(submitted)})</span></h2><div class="review-list">'
+                    + ''.join(review_card(row, session, volumes or {}) for row in submitted) + '</div></section>')
     rows = []
     for row in records:
-        state = row['state']
-        actions = ''
-        if session.can_manage and state in ('invited', 'pending'):
-            buttons = operation_button('revoke', 'Revoke') if state == 'invited' else (
-                operation_button('approve', 'Approve workspace', 'primary') + operation_button('decline', 'Decline'))
-            actions = form('/pilot', session, hidden('request', row['id']), buttons)
+        state, signup = row['state'], row['source'] == 'signup'
+        buttons = ''
+        if state == 'invited':
+            buttons = operation_button('revoke', 'Revoke')
+        elif state == 'pending' and signup:
+            buttons = f'<a class="button quiet" href="#request-{esc(row["id"])}">Review</a>'
+        elif state == 'pending':
+            buttons = operation_button('approve', 'Approve workspace', 'primary') + operation_button('decline', 'Decline')
+        elif state == 'registered':
+            buttons = operation_button('decline', 'Decline')
+        if buttons.startswith('<a '):
+            actions = buttons
+        else:
+            actions = form('/pilot', session, hidden('request', row['id']), buttons) if session.can_manage and buttons else ''
         organization = esc(row['name'] or 'Awaiting registration')
         if row['tenant']:
             organization = f'<a href="/tenants/{esc(row["tenant"])}">{organization}</a>'
-        rows.append((organization, esc(row['email']), esc(row['owner'] or ''), state.capitalize(),
-                     date(row['expires_at']) if state == 'invited' else '', actions))
-    return content + controls('Invitations and requests', table(('Organization', 'Work email', 'Owner', 'Status', 'Invite expiry', 'Actions'),
+        organization += f'<br><span class="muted">{"Self sign-up" if signup else "Invitation"}</span>'
+        contact = esc(row['email']) + (f'<br><span class="muted">{esc(row["owner"])}</span>' if row['owner'] else '')
+        label, tone = REGISTRATION_STATES[state]
+        when = ''
+        if state == 'invited':
+            when = 'Expires ' + date(row['expires_at'])
+        elif signup and row['requested_at']:
+            when = 'Submitted ' + date(row['requested_at'])
+        elif signup:
+            when = 'Signed up ' + date(row['created_at'])
+        rows.append((organization, contact, views.badge(label, tone), when, actions))
+    return content + controls('All registrations', table(('Organization', 'Contact', 'Status', 'Date', 'Actions'),
                                                                  rows, 'No registrations yet.'))
 
 
-def pilot_waiting(organization, state, *, commercial=False):
+def pilot_waiting(organization, state, *, commercial=False, billing=False):
     coordinator = 'workspace administrator' if commercial else 'pilot coordinator'
     if state == 'declined':
         title = 'Registration declined' if commercial else 'Pilot request declined'
@@ -111,8 +178,9 @@ def pilot_waiting(organization, state, *, commercial=False):
         title, detail = 'Workspace paused', f'Contact your {coordinator} about restoring access.'
     else:
         title, detail = 'Awaiting platform approval', f'Your organization is registered. Check back after your {coordinator} reviews your request.'
+    action = '<a href="/billing">View billing</a>' if billing else '<a href="/">Check status</a>'
     return f'''<section class="login panel"><h1>{title}</h1><p><strong>{esc(organization)}</strong></p>
-<p>{detail}</p><a href="/">Check status</a></section>'''
+<p>{detail}</p>{action}</section>'''
 
 
 def pilot_welcome(session, held, domain):
@@ -708,12 +776,14 @@ def signup_forms(data, session):
 
 
 def page(path, tenant, session, payload, *, message='', result=None, layout_view=layout, integrated=False,
-         password_auth=False, commercial=False):
+         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None):
     title = dict(MENU + (('/messages', 'Messages'), ('/forms', 'Signup forms')))[path]
     if path == '/':
-        content = overview(payload, integrated, session.can_manage and tenant['active'])
+        content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None))
         if payload.get('pilot'):
             content = pilot_welcome(session, *payload['pilot']) + content
+        if approval is not None:
+            content = approval_panel(session, approval, paid_plan, volumes or {}) + content
     elif path == '/team':
         content = team(payload, session, result, password_auth=password_auth)
     elif path == '/contacts':
@@ -759,9 +829,50 @@ on a verified .test domain and a synthetic contact with recorded consent.</p>
 <p>The simulation checks the credential, consent, suppression and quota, then records one synthetic usage unit.
 Use the campaign draft to try the workflow.</p></section>'''
     workspace_status = ''
-    if integrated and not tenant['active']:
-        workspace_status = 'Workspace inactive' if tenant['approved'] else 'Awaiting platform approval'
+    if approval is not None:
+        workspace_status = trial_status(approval, path)
+    elif integrated and not tenant['active']:
+        workspace_status = notice('Workspace inactive' if tenant['approved'] else 'Awaiting platform approval', 'warning')
     heading, description = ('Workspace overview', tenant['name']) if path == '/' else (title, tenant['name'])
     return layout_view(title, f'''<div class="page-title"><div><h1>{esc(heading)}</h1>
-<p class="muted">{esc(description)}</p></div></div>{notice(workspace_status, 'warning')}{notice(message)}{content}''',
+<p class="muted">{esc(description)}</p></div></div>{workspace_status}{notice(message)}{content}''',
                        active=path, session=session)
+
+
+def trial_status(approval, path):
+    """Banner for a signed-up workspace that is not yet approved."""
+    if approval['state'] == 'pending':
+        text = 'Approval requested. You can keep building while the platform reviews your workspace.'
+        return f'<div class="notice info" role="status">{views.icon("clock")}<span>{esc(text)}</span></div>'
+    link = '' if path == '/' else ' <a href="/#approval">Request approval</a>'
+    return (f'<div class="notice warning" role="status">{views.icon("alert")}<span>You are exploring a new workspace. '
+            f'Sending and API keys unlock after approval.{link}</span></div>')
+
+
+def approval_panel(session, approval, paid_plan, volumes):
+    """Overview panel where a signed-up owner submits the workspace for platform review."""
+    if approval['state'] == 'pending':
+        plan = paid_plan['name'] if paid_plan else 'Payment required'
+        details = (f'<div><dt>Submitted</dt><dd>{date(approval["requested_at"])}</dd></div>'
+                   f'<div><dt>Plan</dt><dd>{esc(plan)}</dd></div>'
+                   f'<div><dt>Expected volume</dt><dd>{esc(volumes.get(approval["volume"], ""))}</dd></div>')
+        return (f'<section class="panel form-panel" id="approval"><div class="section-head"><h2>Approval request</h2>'
+                f'{views.badge("In review", "info")}</div><p>The platform team is reviewing your workspace. '
+                f'Sign in again later to check the result.</p><dl class="detail-list">{details}</dl></section>')
+    if not session.can_manage:
+        return ('<section class="panel form-panel" id="approval"><h2>Approval request</h2>'
+                '<p>The workspace owner can submit this workspace for approval.</p></section>')
+    if not paid_plan:
+        return ('''<section class="panel form-panel" id="approval"><h2>Purchase a plan</h2>
+<p>Complete checkout for a paid plan to request approval.</p>
+<a class="button primary" href="/billing">Choose a plan</a></section>''')
+    volumes = ''.join(f'<option value="{key}">{esc(label)}</option>' for key, label in volumes.items())
+    fields = f'''<div class="form-grid">
+<label>Website <span class="muted">(optional)</span><input type="url" name="website" maxlength="200" placeholder="https://example.com" autocomplete="url"></label>
+<label>Expected monthly volume<select name="volume" required><option value="">Select volume</option>{volumes}</select></label>
+<label class="wide-field">What will you send?<textarea name="purpose" rows="3" minlength="10" maxlength="1000" required
+placeholder="For example: a monthly newsletter to customers who subscribed on our website."></textarea></label></div>'''
+    return (f'<section class="panel form-panel" id="approval"><div class="section-head"><h2>Request approval</h2>'
+            f'{views.badge("Not submitted", "warning")}</div><p>Payment confirmed for <strong>{esc(paid_plan["name"])}</strong>. '
+            f'Tell us about your organization so the platform team can review your workspace.</p>'
+            + form('/approval', session, fields, '<button class="primary">Submit for approval</button>') + '</section>')

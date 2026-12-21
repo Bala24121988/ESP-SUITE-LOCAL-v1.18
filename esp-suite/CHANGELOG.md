@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-16 Paid plan required for self-service approval (ENG-018)
+
+- New owners choose and pay for a plan before they can submit a workspace for approval. Super Admin rechecks payment when approving the workspace. Existing customers have a dedicated sign-in entry point.
+- The commercial profile supports optional Razorpay Test Mode. Declined applicants can view test receipts and cancel their existing subscription.
+
+## 2026-12-16 Open sign-up with approval requests (ENG-017)
+
+- `--open-signup` (with `--pilot` or `--commercial`) adds **Create a workspace**. New organizations explore an inactive workspace, then submit **Request approval** with website, intended use, monthly volume and preferred plan.
+- Super Admin shows the number awaiting approval. **Registrations** lists submitted requests as review cards with **Approve workspace** and **Decline**. Unsubmitted sign-ups can be declined.
+- Schema 16 migrates `suite_pilot_requests` and keeps existing invitations. Sign-up attempts are limited to 20 per portal every 10 minutes.
+- Added `verify_open_signup.py` to the release checks. The UI matrix covers sign-up, the exploring workspace, the approval request and the review queue.
+
 ## 2026-12-15 ENG-015 open items (ENG-016)
 
 - `/favicon.ico` returns 204. The stylesheet URL carries a content hash and is cached as immutable. Unversioned static requests revalidate by ETag. Pages stay `no-store`.

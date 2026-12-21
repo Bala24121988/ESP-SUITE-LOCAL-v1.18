@@ -2,6 +2,8 @@
 
 Final verification ran on 2026-12-15 around 16:10 IST, against the schema 15 candidate over baseline `34481a43da3da0d846a0300c6162ba660d801342`. These results apply to synthetic workspaces, with email held and provider responses mocked. [Engineering record](../16-engineering-history/2026-12-15-remediation.md)
 
+The Postal row below describes the December 15 environment. A later run verified both one-click DKIM headers in the exact observed container image on December 17. [Production handoff](../00-project-management/PRODUCTION_SERVER_HANDOFF.md#local-compatibility-and-isolated-signing)
+
 The same commercial check and targeted defect assertions were also run against the isolated schema 14 source. The expected failures are preserved as [baseline reproductions](evidence/baseline-reproductions.log).
 
 | Batch | Environment and command | Result |

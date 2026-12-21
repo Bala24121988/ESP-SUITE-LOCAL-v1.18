@@ -58,6 +58,9 @@ Layout breakpoints are 600 px (phone layout, stacked tables, two-column metrics)
 | Button | `.primary`, `.quiet`, `.danger`, `.danger-text` | One primary per section. Destructive actions use the confirmation pattern below. Disabled is 50% opacity with a not-allowed cursor. |
 | Confirmation | `views.operation_button` + `CONFIRMATIONS` | Operations that remove access, stop work or cannot be undone render as `<details class="confirm">`. The first control only reveals a consequence sentence and a red `Confirm: …` submit button. This works without script. |
 | Row management | `.row-manage` | Per-row actions with several fields collapse behind a **Manage** or **Edit** disclosure so tables stay narrow. Each action is its own form. Add the row name in `.sr-only` text when the summary is generic. |
+| Section heading | `.form-panel > .section-head` | Panel title with a status badge on the right, without table-panel padding |
+| Detail list | `.detail-list`, `.wide-field`, `dd.prose` | Read-only label/value pairs that wrap into columns. Use `prose` for user-written text, which keeps line breaks and is always escaped. |
+| Review queue | `.review-list` of `article.panel.form-panel` | One card per item awaiting a decision, with details and the decision actions |
 | Action row | `.action-row` | Independent actions, links and single-button forms, in one wrapping row. Use this rather than `.quick-actions`, which styles the overview shortcut cards and overrides button colors. |
 | Notice | `views.notice(text, tone='error')` | Handlers return messages for rejected requests, so the default is `error` with `role="alert"`. `warning`, `success` and `info` use `role="status"`. One-time secrets use `notice warning`. |
 | Forms | `label > input`, `.form-grid`, `.form-grid.compact`, `.operation`, `.toolbar-form`, `.check-field` | Visible labels on every control, 38 px inputs, focus ring plus border change, `:user-invalid` red border after interaction. |

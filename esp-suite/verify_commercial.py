@@ -8,6 +8,7 @@ from html import unescape
 from http import HTTPStatus
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -162,7 +163,15 @@ def main():
                 '--tls-cert', cert, '--tls-key', key)
         cli(*args, '--check-commercial')
         assert not data.exists()
-        cli(*args, '--razorpay-test', error='uses its own startup profile')
+        with patch.dict(os.environ, {'RAZORPAY_ACCOUNT_ID': ''}):
+            cli(*args, '--razorpay-test', '--check-commercial', error='requires a pinned Razorpay merchant account ID')
+        with patch.dict(os.environ, {'RAZORPAY_ACCOUNT_ID': 'acc_testfixture01', 'RAZORPAY_KEY_ID': 'rzp_test_fixture',
+                                     'RAZORPAY_KEY_SECRET': 'synthetic test API secret',
+                                     'RAZORPAY_WEBHOOK_SECRET': 'synthetic test webhook secret',
+                                     'RAZORPAY_PREVIOUS_WEBHOOK_SECRET': '',
+                                     'ESP_RAZORPAY_PLAN_MAP': '{"growth.annual":"plan_testfixture01"}'}):
+            cli(*args, '--razorpay-test', '--open-signup', '--check-commercial')
+        assert not data.exists()
         cli(*args, error='Initialize the commercial workspace')
         cli('--init-workspace', '--data-dir', data)
         cli('--init-workspace', '--data-dir', data, error='Select a new workspace directory')

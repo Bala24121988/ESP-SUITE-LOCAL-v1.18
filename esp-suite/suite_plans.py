@@ -90,27 +90,44 @@ def save_plan(path, actor, form):
 
 
 def active_tenant(db, tenant):
-    return db.execute('''SELECT 1 FROM suite_pilot_requests p JOIN v18_tenants t ON t.id=p.tenant
+    return db.execute('''SELECT p.source FROM suite_pilot_requests p JOIN v18_tenants t ON t.id=p.tenant
                          WHERE t.id=? AND t.active=1 AND p.state='approved' ''', (tenant,)).fetchone()
 
 
-def effective(db, tenant, now):
-    return db.execute('''SELECT s.name,s.recipients,s.period_end,s.cancel_at_end,s.mode,s.cadence
+def checkout_allowed(db, tenant):
+    return db.execute('''SELECT 1 FROM suite_pilot_requests p JOIN v18_tenants t ON t.id=p.tenant
+                         WHERE t.id=? AND ((t.active=1 AND p.state='approved') OR
+                         (t.active=0 AND p.source='signup' AND p.state IN ('registered','pending')))''',
+                      (tenant,)).fetchone()
+
+
+def paid_plan(db, tenant, now, *, require_provider=False):
+    return db.execute('''SELECT s.plan,s.name,s.recipients,s.period_end,s.cancel_at_end,s.mode,s.cadence
                          FROM client_subscriptions s WHERE s.tenant=? AND s.state='active' AND s.period_end>?
-                         AND (s.mode='simulation' OR EXISTS (SELECT 1 FROM client_payments p
-                             WHERE p.subscription=s.id AND p.period_end=s.period_end AND p.provider_invoice IS NOT NULL
-                             AND p.amount_refunded=0
+                         AND (?=0 OR s.mode='razorpay-test')
+                         AND EXISTS (SELECT 1 FROM client_payments p
+                             WHERE p.subscription=s.id AND p.amount=s.amount AND p.amount_refunded=0
+                             AND (s.mode='simulation' OR (p.period_end=s.period_end AND p.provider_invoice IS NOT NULL))
                              AND NOT EXISTS (SELECT 1 FROM client_webhook_inbox w WHERE w.payment_id=p.id
                                              AND w.operation='refund' AND w.state<>'complete'
-                                             AND (w.reference IS NULL OR w.reference=s.id))))
-                         UNION ALL SELECT name,recipients,NULL,0,'free',NULL FROM client_plans WHERE id='free'
-                         LIMIT 1''', (tenant, now)).fetchone()
+                                             AND (w.reference IS NULL OR w.reference=s.id)))
+                         LIMIT 1''', (tenant, now, require_provider)).fetchone()
+
+
+def effective(db, tenant, now):
+    return paid_plan(db, tenant, now) or db.execute(
+        """SELECT name,recipients,NULL AS period_end,0 AS cancel_at_end,'free' AS mode,NULL AS cadence
+           FROM client_plans WHERE id='free'""").fetchone()
 
 
 def enforce(db, tenant, now):
-    if not active_tenant(db, tenant):
+    registration = active_tenant(db, tenant)
+    if not registration:
         return
-    allowance = effective(db, tenant, now)['recipients']
+    plan = effective(db, tenant, now)
+    if registration['source'] == 'signup' and plan['mode'] == 'free':
+        raise ValueError('An active paid plan is required to queue email.')
+    allowance = plan['recipients']
     used = db.execute('SELECT COALESCE(SUM(recipients),0) FROM v18_usage WHERE tenant=? AND ts>?',
                       (tenant, now - 2592000)).fetchone()[0]
     if used >= allowance:
@@ -177,8 +194,8 @@ def start(path, tenant, plan, cadence, provider):
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        if not active_tenant(db, tenant):
-            raise ValueError('An approved pilot workspace is required.')
+        if not checkout_allowed(db, tenant):
+            raise ValueError('Checkout is unavailable for this workspace.')
         expire_local(db, tenant, now)
         existing = current(db, tenant)
         if existing:
@@ -220,8 +237,8 @@ def simulate(path, tenant, reference):
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        if not active_tenant(db, tenant):
-            raise ValueError('An approved pilot workspace is required.')
+        if not checkout_allowed(db, tenant):
+            raise ValueError('Checkout is unavailable for this workspace.')
         row = db.execute("SELECT * FROM client_subscriptions WHERE id=? AND tenant=? AND mode='simulation'",
                          (reference, tenant)).fetchone()
         if row is None:
@@ -242,8 +259,9 @@ def cancel(path, tenant, reference, provider, *, end_simulation=False):
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        if not active_tenant(db, tenant):
-            raise ValueError('An approved pilot workspace is required.')
+        if not checkout_allowed(db, tenant) and not db.execute('''SELECT 1 FROM suite_pilot_requests
+                WHERE tenant=? AND source='signup' AND state='declined' ''', (tenant,)).fetchone():
+            raise ValueError('Checkout is unavailable for this workspace.')
         row = current(db, tenant)
         if row is None or row['id'] != reference:
             raise ValueError('Subscription unavailable.')

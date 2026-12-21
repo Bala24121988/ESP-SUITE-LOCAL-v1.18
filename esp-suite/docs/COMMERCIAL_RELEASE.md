@@ -1,8 +1,8 @@
 # ESP Customer Workspace commercial release candidate
 
-This candidate provides Super Admin and Customer Workspace with separate email, password, and authenticator screens. The dedicated commercial profile requires MFA enrollment. An administrator invites each organization and approves its workspace. Approval creates an empty workspace. Its sender domains, contacts, and templates come from that organization.
+This candidate provides Super Admin and Customer Workspace with separate email, password, and authenticator screens. The dedicated commercial profile requires MFA enrollment. Organizations can register by invitation or use the public sign-up flow when enabled. A self-registered owner must complete a paid plan checkout before submitting their workspace for Super Admin approval. The organization supplies its own sender domains, contacts and templates.
 
-The application queues email in the held workspace. Commercial delivery requires the approved private production transport integration. Customer billing is unavailable in this profile. The existing Razorpay Test Mode workflow runs in a separate staging workspace.
+The application queues email in the held workspace. Commercial delivery requires the approved private production transport integration. To exercise the public purchase and approval flow in a separate test workspace, add `--open-signup --razorpay-test` to the commercial start command and configure the test merchant account, mapped plans and webhook credentials described in [Billing](BILLING.md). Use `--check-commercial` to validate the configuration. Without `--razorpay-test`, online checkout is unavailable. This release candidate accepts Test Mode keys only.
 
 ## Verify a sending domain and queue a message
 
@@ -42,11 +42,13 @@ The deployment command is the same with `--check-commercial` removed. The custom
 - Run `python3 -B verify_commercial.py` to check configuration, MFA, organization approval, DNS ownership with simulated resolver responses, held admission, and scoped reporting in a disposable workspace.
 - Run `verify_release.py` in the documented loopback-only environment for the full packaged checks. Verify the deployed proxy, MFA enrollment, separate tenant boundaries, and backup restore before accepting the deployment.
 - Complete Razorpay merchant Test Mode with the actual merchant before accepting live payment behavior. Live checkout, refunds, billing documents and dispute procedures require commercial acceptance.
-- Verify the approved private E6/Postal handoff and receive the missing authenticated production DSN and provider complaint evidence (A06). Complete measured replacement-host recovery (A11).
+- Reuse the recorded V1.8 acceptance and isolated Postal signing, and verify applicable deployed one-click routing and delivered MIME. Obtain authenticated production DSN and Yahoo complaint evidence (A06). Carry **A11 CLOSED — OWNER-APPROVED RECOVERY EXCEPTION** and the unmeasured recovery risk into written A12 approval. Keep the release-specific backup, pinned rollback rehearsal and verified alerts in scope. [Production readiness](../PRODUCTION_READINESS.md#a11-exception-in-the-a12-decision)
 - Pin the application, infrastructure configuration and exact rollback, verify a fresh encrypted backup, and record the launch window and written approval (A12).
 - If initial deployment needs rollback, stop the new service and withdraw only its customer proxy route. Preserve its workspace and audit history under restricted access. If replacing a prior release, pin its files and pre-change encrypted workspace snapshot before activation. Restore that snapshot to a separate directory and reconcile newer records before returning traffic.
 
 ### RC3 workspace upgrade
+
+The current candidate uses schema 16. The local schema 15→16 fixture preserved invitation records and passed integrity and foreign-key checks. Pin the exact deployed source and schema before planning an upgrade. Keep its pre-upgrade snapshot for rollback. [Current checkpoint](../CURRENT_CHECKPOINT.md) · [Migration evidence](09-testing/TEST_EVIDENCE_INDEX.md)
 
 The remediated RC3 startup upgrades schema 14 to 15 for the durable refund inbox and tenant usage index. Snapshot the stopped schema 14 service before any approved upgrade. Local verification restored a populated schema 14 copy, migrated it, and checked the retained records and foreign keys. Rollback to the original schema 14 RC3 app requires its pre-upgrade snapshot. [Database migration and rollback](07-database/DATABASE_SCHEMA.md)
 

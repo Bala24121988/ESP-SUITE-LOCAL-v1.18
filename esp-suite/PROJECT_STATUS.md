@@ -1,6 +1,6 @@
 # Project status
 
-ENG-010 passed local remediation verification on Windows and isolated WSL. Commercial RC3 now uses schema 15. Local status supports further controlled acceptance testing. Production acceptance remains blocked. [Engineering record](docs/16-engineering-history/2026-12-15-remediation.md) · [Verification](docs/09-testing/REMEDIATION_VERIFICATION.md)
+ENG-010 passed local remediation verification on Windows and isolated WSL for schema 15. The current Commercial RC3 candidate uses schema 16. Production acceptance remains blocked. [Current checkpoint](CURRENT_CHECKPOINT.md) · [Historical verification](docs/09-testing/REMEDIATION_VERIFICATION.md)
 
 | Record | Value |
 | --- | --- |
@@ -11,7 +11,7 @@ ENG-010 passed local remediation verification on Windows and isolated WSL. Comme
 
 The commercial profile requires invitation, password sign-in, authenticator MFA and a dedicated workspace. Demo and pilot retain their existing flags. [Commercial profile guide](docs/COMMERCIAL_RELEASE.md)
 
-The maintained history records v1.8 commit `9a1395c` as the last accepted integrated baseline and nine closed production gates. A06, A11 and A12 remain open in the available record. Their current production state requires the separate operations records. [Architecture and acceptance plan](docs/ARCHITECTURE.md)
+The maintained history records v1.8 commit `9a1395c` as the last accepted integrated baseline and nine accepted production gates. On 2026-12-17 at 12:36 UTC / 18:06 IST, the owner confirmed A11 as **CLOSED — OWNER-APPROVED RECOVERY EXCEPTION**. A06 and A12 remain open. [Production server handoff](docs/00-project-management/PRODUCTION_SERVER_HANDOFF.md)
 
 Production acceptance is BLOCKED. [Production readiness](PRODUCTION_READINESS.md)
 
@@ -29,8 +29,8 @@ Production acceptance is BLOCKED. [Production readiness](PRODUCTION_READINESS.md
 | Testing and QA | 8% | RC3 adds the commercial workflow fixture to the packaged release runner. See current results in the integration report. |
 | Database engineering | 5% | A snapshot created by v1.18 upgraded from schema 13 to 14 and retained data in all 56 existing tables. |
 | API engineering | 4% | Local message admission, status, replay and suppression verified. |
-| Performance | 4% | Contacts queries measured from 1K to 1M records. |
-| DevOps and recovery | 4% | CLI snapshot and restore plus recovered sign-in passed. A11 remains open. |
+| Performance | 4% | Contacts pagination optimized and compared at one million records. All five query results matched. Representative concurrent HTTP and backpressure acceptance remain open. |
+| DevOps and recovery | 4% | CLI snapshot and restored sign-in passed in isolation. A11 is administratively closed. Replacement-host recovery and measured RTO/RPO remain unverified. |
 | Documentation | 3% | Central index, current status, handoff and gates recorded. |
 
 [Evidence scores](ENGINEERING_SCORECARD.md) · [Batch evidence](docs/16-engineering-history/2026-12-15-baseline.md)

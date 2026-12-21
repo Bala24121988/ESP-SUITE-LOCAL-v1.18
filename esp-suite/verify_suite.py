@@ -1,6 +1,7 @@
 """Verify the integrated ESP suite against one new local database."""
 
 from contextlib import ExitStack, closing
+from hashlib import sha256
 from http.client import HTTPConnection
 import json
 from pathlib import Path
@@ -168,6 +169,46 @@ def exercise(platform, workspace, codes, path):
     viewer.login(re.search(r'id="member-code">([^<]+)', reply)[1])
     assert 'Confirm test payment' not in viewer.request('/billing')[1]
     assert viewer.post('/billing', 'sandbox-confirm', checkout=later)[0] == 403
+
+    assert 'Atomic campaign' in owner.request('/campaigns')[1]
+    assert 'Atomic campaign' not in private.request('/campaigns')[1]
+    assert private.post('/campaigns', 'cancel', id='atomic-campaign')[0] == 400
+    assert viewer.post('/campaigns', 'cancel', id='atomic-campaign')[0] == 403
+    assert viewer.post('/contacts', 'save', recipient=recipient, source='Viewer change',
+                       status='withdrawn')[0] == 403
+    with closing(admin.connect(path)) as db:
+        assert db.execute("""SELECT state FROM customer_campaigns
+                             WHERE tenant='river-labs' AND id='atomic-campaign'""").fetchone()[0] == 'draft'
+        assert db.execute("""SELECT status FROM v18_consent
+                             WHERE tenant='river-labs' AND recipient=?""", (recipient,)).fetchone()[0] == 'granted'
+
+    status, reply = owner.post('/sending', 'credential-issue', channel='smtp')
+    assert status == 200
+    smtp_key = re.search(r'Key shown once</strong><code>([^<]+)', reply)[1]
+    with closing(admin.connect(path)) as db:
+        smtp_credential = db.execute("""SELECT id FROM v18_credentials
+                                        WHERE tenant='river-labs' AND channel='smtp' AND keyhash=?""",
+                                     (sha256(smtp_key.encode()).hexdigest(),)).fetchone()[0]
+    assert owner.post('/sending', 'credential-activate', credential=smtp_credential)[0] == 303
+    private_sending = private.request('/sending')[1]
+    assert private_credential in private_sending
+    credential_query = '''SELECT id,tenant,channel,active,revoked_at FROM v18_credentials
+                          WHERE tenant IN ('river-labs', 'private-labs') ORDER BY id'''
+    with closing(admin.connect(path)) as db:
+        before = db.execute(credential_query).fetchall()
+    assert (credential, 'river-labs', 'api', 1, None) in [tuple(row) for row in before]
+    assert (smtp_credential, 'river-labs', 'smtp', 1, None) in [tuple(row) for row in before]
+    for foreign_credential in (credential, smtp_credential):
+        assert foreign_credential not in private_sending
+        for operation in ('credential-activate', 'credential-revoke', 'credential-rotate'):
+            assert private.post('/sending', operation, credential=foreign_credential)[0] == 400
+            assert viewer.post('/sending', operation, credential=foreign_credential)[0] == 403
+    for channel in ('api', 'smtp'):
+        assert viewer.post('/sending', 'credential-issue', channel=channel)[0] == 403
+    with closing(admin.connect(path)) as db:
+        assert db.execute(credential_query).fetchall() == before
+    assert api_status(workspace, key, ident) == (200, {'id': ident, 'state': 'cancelled'})
+
     for _ in range(2):
         assert owner.post('/billing', 'sandbox-confirm', checkout=later)[0] == 303
     assert 'Paid' in owner.request('/billing')[1]

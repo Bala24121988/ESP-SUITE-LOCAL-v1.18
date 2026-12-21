@@ -33,6 +33,18 @@ Existing staff IDs, roles, memberships and MFA remain in the workspace. A passwo
 4. In **Pilot registrations**, review the pending organization and select **Approve workspace** or **Decline**. You can also revoke an unused invitation. The approved participant can refresh their workspace page and select **Queue sample email**.
 5. The participant sees the held sample in **Messages**. They can design templates and use the synthetic sender and contact shown on the overview. Keep real mailing lists, payment details and personal content out of this pilot.
 
+## Let organizations sign up without an invitation
+
+Add `--open-signup` to a `--pilot` or `--commercial` start command, for example `py -3 suite.py --pilot --open-signup --data-dir .\esp-pilot-data`. Without the switch, registration stays invitation-only.
+
+1. A visitor selects **Create a workspace** on the sign-in or **Plans** page and enters their organization name, name, work email and password. Returning customers use **Existing customer sign-in**. The pilot asks new customers to confirm they will use sample data.
+2. The owner signs in to the inactive workspace and chooses a paid plan in **Billing**. Local pilot checkout is simulated unless Razorpay Test Mode is configured. The commercial profile requires a verified Razorpay Test Mode payment to test the approval flow. See [Commercial release candidate](COMMERCIAL_RELEASE.md).
+3. After payment is confirmed, the owner submits **Request approval** from the overview with what they plan to send, expected monthly volume and an optional website. They can prepare contacts, templates and campaign drafts while waiting. Sending and API keys require approval.
+4. Super Admin reviews the organization under **Registrations**. The app checks for a current verified plan payment again before approving. A customer whose request was declined can still view receipts and cancel an existing subscription.
+5. After approval, the organization uses its purchased plan. If the plan ends or its current payment is refunded, the organization needs a valid paid plan to queue more email. Delivery stays held in this build.
+
+The application sends no email, so the work email is not verified automatically. Confirm the organization through your own channel before approving. Sign-up attempts are limited to 20 per portal every 10 minutes.
+
 If a participant loses their access code after approval, use the verified contact channel established when issuing their invitation. In their tenant's **Customer workspace** panel, select **Reset owner access** and share the new code privately. Resetting access invalidates previous browser sessions.
 
 ## Give invited participants an HTTPS address

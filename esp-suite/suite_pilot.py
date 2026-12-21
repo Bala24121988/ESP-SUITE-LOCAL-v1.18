@@ -11,9 +11,11 @@ import customer
 import identity
 from model import admin, commercial_admin
 import suite_messages
+import suite_plans
 
 
-SCHEMA = """CREATE TABLE suite_pilot_requests (
+# Schema 10 table. Kept so new workspaces replay the same upgrade path as existing ones.
+SCHEMA_V10 = """CREATE TABLE suite_pilot_requests (
     id TEXT PRIMARY KEY, email TEXT NOT NULL, invite_hash TEXT UNIQUE NOT NULL,
     created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, issued_by TEXT NOT NULL REFERENCES staff(id),
     state TEXT NOT NULL CHECK(state IN ('invited','pending','approved','declined','revoked')),
@@ -22,9 +24,39 @@ SCHEMA = """CREATE TABLE suite_pilot_requests (
     CHECK((state IN ('invited','revoked') AND tenant IS NULL AND owner IS NULL)
        OR (state IN ('pending','approved','declined') AND tenant IS NOT NULL AND owner IS NOT NULL))
 )"""
+# Schema 16 adds open sign-up. A signed-up organization explores its inactive workspace in the
+# 'registered' state, then submits an approval request that moves it to 'pending' for review.
+SCHEMA_V16 = """CREATE TABLE suite_pilot_requests_v16 (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL, invite_hash TEXT UNIQUE,
+    created_at INTEGER NOT NULL, expires_at INTEGER, issued_by TEXT REFERENCES staff(id),
+    state TEXT NOT NULL CHECK(state IN ('invited','registered','pending','approved','declined','revoked')),
+    tenant TEXT UNIQUE REFERENCES v18_tenants(id), owner TEXT UNIQUE REFERENCES staff(id),
+    reviewed_at INTEGER, reviewed_by TEXT REFERENCES staff(id),
+    source TEXT NOT NULL DEFAULT 'invite' CHECK(source IN ('invite','signup')),
+    requested_at INTEGER, website TEXT, purpose TEXT, volume TEXT, preferred_plan TEXT,
+    CHECK((state IN ('invited','revoked') AND tenant IS NULL AND owner IS NULL)
+       OR (state IN ('registered','pending','approved','declined') AND tenant IS NOT NULL AND owner IS NOT NULL)),
+    CHECK((source='invite' AND invite_hash IS NOT NULL AND expires_at IS NOT NULL AND issued_by IS NOT NULL
+           AND state<>'registered')
+       OR (source='signup' AND invite_hash IS NULL AND issued_by IS NULL
+           AND state IN ('registered','pending','approved','declined'))),
+    CHECK(source='invite' OR state IN ('registered','declined') OR requested_at IS NOT NULL)
+)"""
+V10_COLUMNS = 'id,email,invite_hash,created_at,expires_at,issued_by,state,tenant,owner,reviewed_at,reviewed_by'
+VOLUMES = {'under-10k': 'Under 10,000 emails a month', '10k-50k': '10,000 to 50,000 emails a month',
+           '50k-150k': '50,000 to 150,000 emails a month', 'over-150k': 'More than 150,000 emails a month'}
+WEBSITE = re.compile(r'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\s<>"]*)?')
 INVITE_LIFETIME = int(timedelta(days=7).total_seconds())
 INVITE = re.compile(r'[A-Za-z0-9_-]{32}')
 REFERENCE = re.compile(r'[0-9a-f]{20}')
+
+
+def migrate_v16(db):
+    """Rebuild the registration table with sign-up columns. Existing invitations keep source 'invite'."""
+    db.execute(SCHEMA_V16)
+    db.execute(f'INSERT INTO suite_pilot_requests_v16 ({V10_COLUMNS}) SELECT {V10_COLUMNS} FROM suite_pilot_requests')
+    db.execute('DROP TABLE suite_pilot_requests')
+    db.execute('ALTER TABLE suite_pilot_requests_v16 RENAME TO suite_pilot_requests')
 
 
 def work_email(value):
@@ -92,7 +124,65 @@ def register(path, fields, *, password_auth=False, commercial=False):
 
 def status(path, tenant):
     with closing(admin.connect(path)) as db:
-        return db.execute('SELECT state FROM suite_pilot_requests WHERE tenant=?', (tenant,)).fetchone()
+        return db.execute("""SELECT state,source,requested_at,website,purpose,volume,preferred_plan
+                             FROM suite_pilot_requests WHERE tenant=?""", (tenant,)).fetchone()
+
+
+def exploring(row):
+    """A signed-up organization may use its inactive workspace until it is approved or declined."""
+    return bool(row) and row['source'] == 'signup' and row['state'] in ('registered', 'pending')
+
+
+def signup(path, fields, *, commercial=False):
+    """Create an inactive organization workspace and owner login without an invitation."""
+    email = work_email(fields.get('email', ''))
+    organization = display_name(fields.get('name', ''), 'organization name', 120)
+    owner_name = display_name(fields.get('owner', ''), 'display name', 80)
+    if not commercial and fields.get('pilot_held') != 'yes':
+        raise ValueError('Confirm that you will use sample data in the held pilot.')
+    if fields.get('password') != fields.get('confirm'):
+        raise ValueError('The passwords did not match.')
+    credential = identity.password_config(email, fields.get('password', ''))
+    ident, now = secrets.token_hex(10), int(time.time())
+    tenant, owner = ('org-' if commercial else 'pilot-') + ident, 'owner-' + ident
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute("SELECT 1 FROM staff_passwords WHERE surface='customer' AND email=?", (credential[0],)).fetchone():
+            raise ValueError('An account already uses this email. Sign in, or use a different work email.')
+        admin.create_tenant(db, tenant, organization, 10, 100, 250, 2500, in_transaction=True)
+        identity.create_account(db, owner, owner_name, 'admin', surface='customer', credential=credential)
+        db.execute('INSERT INTO customer_members VALUES (?,?)', (owner, tenant))
+        db.execute("""INSERT INTO suite_pilot_requests (id,email,created_at,state,tenant,owner,source)
+                      VALUES (?,?,?,'registered',?,?,'signup')""", (ident, email, now, tenant, owner))
+        if not commercial:
+            initialize_sample_workspace(db, tenant, now)
+        admin.audit(db, tenant, 'workspace_signed_up', 'registered')
+
+
+def request_approval(path, tenant, fields, *, commercial=False):
+    """Submit a signed-up workspace for platform review."""
+    website = fields.get('website', '').strip()
+    if website and (len(website) > 200 or not WEBSITE.fullmatch(website)):
+        raise ValueError('Enter a website starting with http:// or https://, or leave it blank.')
+    purpose = fields.get('purpose', '').strip()
+    if not 10 <= len(purpose) <= 1000 or not purpose.replace('\r\n', ' ').replace('\n', ' ').isprintable():
+        raise ValueError('Describe what you will send in 10 to 1,000 characters.')
+    volume = fields.get('volume', '')
+    if volume not in VOLUMES:
+        raise ValueError('Select your expected monthly volume.')
+    now = int(time.time())
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        plan = suite_plans.paid_plan(db, tenant, now, require_provider=commercial)
+        if not plan:
+            raise ValueError('Complete checkout for a paid plan before requesting approval.')
+        updated = db.execute("""UPDATE suite_pilot_requests
+            SET state='pending',requested_at=?,website=?,purpose=?,volume=?,preferred_plan=?
+            WHERE tenant=? AND source='signup' AND state='registered'""",
+            (now, website or None, purpose, volume, plan['plan'], tenant)).rowcount
+        if not updated:
+            raise ValueError('This workspace has already been submitted for approval.')
+        admin.audit(db, tenant, 'workspace_requested', 'pending')
 
 
 def review(path, actor, ident, decision, *, commercial=False):
@@ -101,18 +191,26 @@ def review(path, actor, ident, decision, *, commercial=False):
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute('SELECT state,tenant FROM suite_pilot_requests WHERE id=?', (ident,)).fetchone()
+        row = db.execute('SELECT state,tenant,source FROM suite_pilot_requests WHERE id=?', (ident,)).fetchone()
         if row is None:
             raise ValueError('Pilot request unavailable.')
         next_state = {'approve': 'approved', 'decline': 'declined', 'revoke': 'revoked'}[decision]
         if row['state'] == next_state:
             return
-        required = 'invited' if decision == 'revoke' else 'pending'
-        if row['state'] != required:
+        required = {'invited'} if decision == 'revoke' else {'pending'}
+        if decision == 'decline' and row['source'] == 'signup':
+            required.add('registered')
+        if row['state'] not in required:
             raise ValueError('This pilot request is no longer available for that action.')
         tenant = row['tenant']
         if decision == 'approve':
-            if not commercial:
+            if row['source'] == 'signup':
+                plan = suite_plans.paid_plan(db, tenant, now, require_provider=commercial)
+                if not plan:
+                    raise ValueError('A verified payment for an active plan is required before approval.')
+                db.execute('UPDATE suite_pilot_requests SET preferred_plan=? WHERE id=?', (plan['plan'], ident))
+            # Signed-up pilot workspaces received their sample data at sign-up.
+            if not commercial and row['source'] == 'invite':
                 initialize_sample_workspace(db, tenant, now)
             db.execute('INSERT INTO tenant_approvals VALUES (?,?)', (tenant, now))
             db.execute('UPDATE v18_tenants SET active=1 WHERE id=?', (tenant,))
@@ -171,7 +269,14 @@ def queue_sample(path, tenant):
 
 def requests(path):
     with closing(admin.connect(path)) as db:
-        return db.execute("""SELECT p.id,p.email,p.expires_at,p.state,p.tenant,t.name,s.name AS owner
+        return db.execute("""SELECT p.id,p.email,p.expires_at,p.state,p.tenant,t.name,s.name AS owner,p.source,
+            p.created_at,p.requested_at,p.website,p.purpose,p.volume,p.preferred_plan,c.name AS plan_name
             FROM suite_pilot_requests p LEFT JOIN v18_tenants t ON t.id=p.tenant
-            LEFT JOIN staff s ON s.id=p.owner
-            ORDER BY CASE WHEN p.state='pending' THEN 0 ELSE 1 END,p.created_at DESC,p.id DESC LIMIT 100""").fetchall()
+            LEFT JOIN staff s ON s.id=p.owner LEFT JOIN client_plans c ON c.id=p.preferred_plan
+            ORDER BY CASE p.state WHEN 'pending' THEN 0 WHEN 'registered' THEN 1 ELSE 2 END,
+                     p.created_at DESC,p.id DESC LIMIT 100""").fetchall()
+
+
+def awaiting_review(path):
+    with closing(admin.connect(path)) as db:
+        return db.execute("SELECT COUNT(*) FROM suite_pilot_requests WHERE state='pending'").fetchone()[0]

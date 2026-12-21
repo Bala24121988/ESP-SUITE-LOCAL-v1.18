@@ -1,6 +1,6 @@
 # MS Sketch ESP Suite architecture and implementation plan
 
-This plan documents the v1.17 architecture and earlier acceptance. The current working copy integrates Commercial RC3 and schema 14. See the [commercial guide](COMMERCIAL_RELEASE.md) and [integration evidence](16-engineering-history/2026-12-15-rc3-integration.md) for the current profile and verified changes.
+This plan documents the v1.17 architecture and earlier acceptance. The current working copy integrates Commercial RC3 and schema 16. See the [current checkpoint](../CURRENT_CHECKPOINT.md), [commercial guide](COMMERCIAL_RELEASE.md) and [production server handoff](00-project-management/PRODUCTION_SERVER_HANDOFF.md) for verified changes and commissioning scope.
 
 | Record | Value |
 | --- | --- |
@@ -9,7 +9,7 @@ This plan documents the v1.17 architecture and earlier acceptance. The current w
 | Local release documented here | `esp-suite-local-v1.17` |
 | Previous integrated baseline accepted | v1.8 commit `9a1395c` at 2026-12-14 11:24:25 UTC and 16:54:25 IST |
 | Production baseline | Existing private V1.8 E6 services and scoped Postal integration |
-| Production release | 9 of 12 V1.8 gates closed. A06, A11 and A12 remain open. |
+| Production release | V1.8 has nine accepted gates. A11 is CLOSED — OWNER-APPROVED RECOVERY EXCEPTION. A06 and A12 remain open. |
 
 The suite provides Super Admin and Customer Workspace for a tenant-scoped ESP. The local build validates onboarding, sending policy, scheduling, held intake, delivery feedback, suppression, reporting and sandbox billing. The production system uses its existing E6 and Postal service boundaries. The two environments have distinct release evidence and use separate databases, credentials and network scopes.
 
@@ -156,8 +156,8 @@ Schema 12 adds durable webhook intake and authenticated payment, invoice, period
 | 1 | Local campaign recipient controls | v1.6 local HTTPS one-click passed for direct and scheduled campaigns, tenant scope, replay and later admission denial. | Validate the deployed HTTPS opt-out origin and DKIM coverage of both headers in the authorized provider path. |
 | 2 | Production identity, TLS and boundary integration | Loopback TLS and MFA passed, with separate browser sessions and tenant-role tests. | Establish the approved production identity and authorization model, endpoint mapping and proxy trust. Verify session lifecycle, secrets, logging, and tenant isolation on the deployed topology. |
 | 3 | Real transport and billing compatibility | Held local admissions, signed simulated receipt/failure, and single synthetic checkout passed. | Use the approved private E6 and Postal interfaces. Reconcile provider receipts and feedback. Verify provider sandbox credentials, signatures, retries, reconciliation and rollback before any live payments. |
-| 4 | Capacity and continuity | Bounded synthetic HTTPS run with 12 tenants, 3,600 contacts and 480 requests passed. Local snapshot restore passed. | Define the representative load and acceptance targets, measure throughput, latency, backlog and backpressure, then rehearse failure and recovery. Use A11 for the actual replacement-host restore and RTO/RPO measurement. |
-| 5 | Release readiness | A10 remains closed with the accepted controlled delivery. A06, A11 and A12 remain open. | Obtain the exact remaining A06 production feedback, complete A11, pin the candidate and rollback artifacts, then obtain A12 written commercial release approval. |
+| 4 | Capacity and continuity | Bounded synthetic HTTPS run with 12 tenants, 3,600 contacts and 480 requests passed. Local snapshot restore passed. The owner waived the A11 replacement-host drill. | Define representative load and acceptance targets, measure throughput, latency, backlog and backpressure, then rehearse local failure and rollback. |
+| 5 | Release readiness | A10 remains closed with the accepted controlled delivery. A11 is closed under the owner-approved recovery exception. A06 and A12 remain open. | Obtain the remaining A06 production feedback, pin the candidate and rollback artifacts, and include the A11 residual risk in written A12 commercial release approval. |
 
 Production topology changes, real provider credentials, public DNS or routing changes, paid infrastructure and further external messages need their applicable approved scope. Production delivery holds and offline custody are preserved.
 

@@ -1,6 +1,7 @@
 """Run Super Admin and Customer Workspace against one local ESP database."""
 
 import argparse
+from collections import deque
 from contextlib import closing, contextmanager, ExitStack
 from functools import partial
 from getpass import getpass
@@ -14,6 +15,7 @@ import sqlite3
 import ssl
 from tempfile import mkstemp, TemporaryDirectory
 from threading import Event, RLock, Thread
+import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import app
@@ -43,7 +45,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -103,7 +105,7 @@ def upgrade_db(db, version):
         for statement in (*suite_ai.SCHEMA, *suite_channels.SCHEMA):
             db.execute(statement)
     if version < 10:
-        db.execute(suite_pilot.SCHEMA)
+        db.execute(suite_pilot.SCHEMA_V10)
     if version < 11:
         for statement in suite_plans.SCHEMA:
             db.execute(statement)
@@ -124,6 +126,8 @@ def upgrade_db(db, version):
     if version < 15:
         suite_payment_inbox.migrate(db)
         db.execute('CREATE INDEX IF NOT EXISTS v18_usage_tenant_ts_recipients ON v18_usage(tenant,ts,recipients)')
+    if version < 16:
+        suite_pilot.migrate_v16(db)
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
 
 
@@ -255,7 +259,8 @@ class SuiteAdminHandler(app.Handler):
         pilot = self.server.pilot
         commercial = self.server.commercial
         return views.overview(data, session, menu=pilot_admin_menu(session, commercial=commercial) if pilot else None,
-                              pilot=pilot, commercial=commercial)
+                              pilot=pilot, commercial=commercial,
+                              awaiting=suite_pilot.awaiting_review(self.server.database) if pilot else 0)
 
     def pilot_layout(self, session, content, **kwargs):
         title = 'Organization registrations' if self.server.commercial else 'Pilot registrations'
@@ -332,7 +337,8 @@ class SuiteAdminHandler(app.Handler):
                 status = HTTPStatus.BAD_REQUEST
                 message = 'The pilot request could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = customer_views.pilot_admin(suite_pilot.requests(path), session, message=message, invite=invite,
-                                              origin=self.server.pilot_customer_origin, commercial=self.server.commercial)
+                                              origin=self.server.pilot_customer_origin, commercial=self.server.commercial,
+                                              volumes=suite_pilot.VOLUMES)
         return self.reply(status, self.pilot_layout(session, content))
 
     def do_POST(self):
@@ -486,6 +492,12 @@ def suite_customer_layout(title, content, **kwargs):
     return views.shell(title, content, menu=menu, product='Workspace', roles=('Owner', 'Viewer'), **kwargs)
 
 
+# Operations that would queue or schedule mail. Signed-up workspaces get them after approval.
+TRIAL_LOCKED = frozenset((('/campaigns', 'hold'), ('/campaigns', 'schedule'), ('/campaigns', 'request-review'),
+                          ('/automation', 'hold')))
+SIGNUP_LIMIT, SIGNUP_WINDOW = 20, 600
+
+
 class SuiteCustomerHandler(customer.CustomerHandler):
     workspace_images = True
     cookie_name = 'esp_suite_customer'
@@ -500,10 +512,37 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
-                           password_auth=self.server.password_auth, commercial=self.server.commercial)
+                           password_auth=self.server.password_auth, commercial=self.server.commercial,
+                           open_signup=self.server.open_signup)
 
     def login_step_view(self, attempt, **kwargs):
         return views.login_step(attempt, layout=suite_customer_layout, **kwargs)
+
+    def exploring(self, workspace):
+        """True for a signed-up workspace that has not been approved or declined yet."""
+        return bool(self.server.pilot and workspace and not workspace['active']
+                    and suite_pilot.exploring(suite_pilot.status(self.server.database, workspace['id'])))
+
+    def usable(self, workspace):
+        """Workspaces that may edit content: active ones, and signed-up ones awaiting approval."""
+        return bool(workspace) and (bool(workspace['active']) or self.exploring(workspace))
+
+    def page_options(self, workspace):
+        if not self.server.pilot or workspace['active']:
+            return {}
+        pilot = suite_pilot.status(self.server.database, workspace['id'])
+        if not suite_pilot.exploring(pilot):
+            return {}
+        with closing(model.admin.connect(self.server.database)) as db:
+            plan = suite_plans.paid_plan(db, workspace['id'], int(time.time()), require_provider=self.server.commercial)
+        return {'approval': pilot, 'paid_plan': plan, 'volumes': suite_pilot.VOLUMES}
+
+    def edit_blocked(self, workspace, page, form):
+        if self.exploring(workspace):
+            if page in ('/sending', '/billing') or (page, form.get('operation')) in TRIAL_LOCKED:
+                return 'Sending and API keys unlock after your workspace is approved.'
+            return ''
+        return super().edit_blocked(workspace, page, form)
 
     def render(self, page, session, *, status=HTTPStatus.OK, message='', result=None):
         if self.server.pilot:
@@ -511,10 +550,57 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             workspace = customer.scope(path, session.account)
             pilot = suite_pilot.status(path, workspace['id']) if workspace else None
             if pilot and not workspace['active']:
-                content = customer_views.pilot_waiting(workspace['name'], pilot['state'], commercial=self.server.commercial)
+                if suite_pilot.exploring(pilot):
+                    return super().render(page, session, status=status, message=message, result=result)
+                billing = (pilot['state'] == 'declined' and pilot['source'] == 'signup'
+                           and (not self.server.commercial or self.server.payment_provider is not None))
+                content = customer_views.pilot_waiting(workspace['name'], pilot['state'],
+                                                       commercial=self.server.commercial, billing=billing)
                 title = 'Workspace status' if self.server.commercial else 'Pilot status'
                 return self.reply(status, suite_customer_layout(title, content, session=session))
         return super().render(page, session, status=status, message=message, result=result)
+
+    def workspace_signup_page(self, message='', fields=None, *, status=HTTPStatus.OK, done=False):
+        content = customer_views.signup_form(message, fields, commercial=self.server.commercial, done=done)
+        return self.reply(status, suite_customer_layout('Create your workspace', content))
+
+    def signup_submit(self):
+        if not self.allowed_post_origin():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        # Key derivation makes each attempt costly, so all attempts count toward the shared window.
+        now = time.monotonic()
+        while self.server.signups and now - self.server.signups[0] > SIGNUP_WINDOW:
+            self.server.signups.popleft()
+        if len(self.server.signups) >= SIGNUP_LIMIT:
+            return self.workspace_signup_page('Too many sign-ups right now. Try again in a few minutes.',
+                                    status=HTTPStatus.TOO_MANY_REQUESTS)
+        self.server.signups.append(now)
+        fields = {}
+        try:
+            fields = self.read_form()
+            suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial)
+        except (ValueError, sqlite3.IntegrityError) as error:
+            message = 'The workspace could not be created.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+            kept = {key: fields.get(key, '') for key in ('name', 'owner', 'email')}
+            return self.workspace_signup_page(message, kept, status=HTTPStatus.BAD_REQUEST)
+        return self.workspace_signup_page(status=HTTPStatus.CREATED, done=True)
+
+    def approval_submit(self):
+        try:
+            session, form = self.owner_form()
+        except ValueError:
+            return self.reply(HTTPStatus.BAD_REQUEST)
+        if not session:
+            return self.reply(HTTPStatus.FORBIDDEN)
+        path = self.server.database
+        workspace = customer.scope(path, session.account)
+        if not self.exploring(workspace):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            suite_pilot.request_approval(path, workspace['id'], form, commercial=self.server.commercial)
+        except ValueError as error:
+            return self.render('/', session, status=HTTPStatus.BAD_REQUEST, message=str(error))
+        return self.reply(HTTPStatus.SEE_OTHER, location='/')
 
     def pilot_registration(self):
         if not self.allowed_post_origin():
@@ -556,7 +642,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         session = self.session()
         if not session or session.enrollment_only:
             return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session else '/login')
-        if self.server.commercial:
+        if self.server.commercial and not self.server.payment_provider:
             if receipt_id is not None:
                 return self.reply(HTTPStatus.NOT_FOUND)
             if post:
@@ -565,13 +651,18 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.OK, suite_customer_layout('Billing', content, active='/billing', session=session))
         path, provider = self.server.database, self.server.payment_provider
         workspace = customer.scope(path, session.account)
-        if not workspace or not suite_pilot.status(path, workspace['id']):
+        registration = suite_pilot.status(path, workspace['id']) if workspace else None
+        if not registration:
             if receipt_id is not None:
                 return self.reply(HTTPStatus.NOT_FOUND)
+            if self.server.commercial:
+                return self.reply(HTTPStatus.FORBIDDEN if post else HTTPStatus.NOT_FOUND)
             return super().do_POST() if post else super().do_GET()
-        if not workspace['active']:
-            return self.render('/billing', session, status=HTTPStatus.FORBIDDEN if post else HTTPStatus.OK)
+        exploring = not workspace['active'] and suite_pilot.exploring(registration)
         tenant = workspace['id']
+        declined = registration['source'] == 'signup' and registration['state'] == 'declined'
+        if not workspace['active'] and not exploring and not declined:
+            return self.render('/billing', session, status=HTTPStatus.FORBIDDEN if post else HTTPStatus.OK)
         if receipt_id is not None:
             row = suite_plans.receipt(path, tenant, receipt_id)
             if row is None:
@@ -586,11 +677,15 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                     return self.reply(HTTPStatus.FORBIDDEN)
                 operation = fields.get('operation')
                 reference = fields.get('subscription', '')
+                if declined and operation not in {'cancel-subscription', 'end-simulation', 'refresh-subscription'}:
+                    return self.reply(HTTPStatus.FORBIDDEN)
                 if operation == 'choose-plan':
                     if self.server.pause_checkout:
                         raise ValueError('New checkouts are paused. Existing subscriptions remain available.')
                     suite_plans.start(path, tenant, fields.get('plan', ''), fields.get('cadence', ''), provider)
                 elif operation == 'confirm-subscription':
+                    if self.server.commercial:
+                        return self.reply(HTTPStatus.FORBIDDEN)
                     suite_plans.simulate(path, tenant, reference)
                 elif operation == 'cancel-subscription':
                     suite_plans.cancel(path, tenant, reference, provider)
@@ -605,7 +700,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 status = HTTPStatus.BAD_REQUEST
                 message = 'The subscription could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = suite_pricing_views.workspace_billing(suite_plans.catalog(path), suite_plans.workspace(path, tenant),
-                                                       session, provider, message, paused=self.server.pause_checkout)
+                                                       session, provider, message, paused=self.server.pause_checkout,
+                                                       awaiting_approval=exploring, declined=declined)
         return self.reply(status, suite_customer_layout('Billing', content, active='/billing', session=session))
 
     def billing_webhook(self):
@@ -699,7 +795,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             lists = customer.records(self.server.database, tenant, '/lists')
             return rows, lists, suite_campaigns.segments(self.server.database, tenant), pagination
         payload = super().page_data(page, tenant)
-        if page == '/' and self.server.pilot and not self.server.commercial and suite_pilot.status(self.server.database, tenant):
+        pilot = suite_pilot.status(self.server.database, tenant) if self.server.pilot else None
+        if page == '/' and not self.server.commercial and pilot and pilot['state'] == 'approved':
             payload['pilot'] = (suite_pilot.sample_held(self.server.database, tenant), suite_pilot.sample_domain(tenant))
         if page == '/campaigns':
             schedule = suite_scheduler.schedule_details(self.server.database, tenant)
@@ -772,6 +869,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return self.request_workspace()
             if self.path == '/pilot-sample':
                 return self.pilot_sample()
+            if self.path == '/signup' and self.server.open_signup:
+                return self.signup_submit()
+            if self.path == '/approval' and self.server.pilot:
+                return self.approval_submit()
             if self.path == MESSAGE_PATH:
                 return self.message_submission()
             return super().do_POST()
@@ -790,7 +891,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if not self.allowed_host():
                 return self.reply(HTTPStatus.FORBIDDEN)
             content = suite_pricing_views.public_plans(suite_plans.catalog(self.server.database),
-                                                       commercial=self.server.commercial)
+                                                       commercial=self.server.commercial,
+                                                       open_signup=self.server.open_signup,
+                                                       test_checkout=bool(self.server.payment_provider) and not self.server.pause_checkout)
             return self.reply(HTTPStatus.OK, suite_customer_layout('Plans', content))
         if url.path == '/billing' and self.server.pilot:
             return self.client_billing()
@@ -803,7 +906,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if url.path == '/templates/images':
             session = self.session() if self.allowed_host() else None
             workspace = customer.scope(self.server.database, session.account) if session and session.can_manage else None
-            if not workspace or not workspace['active']:
+            if not self.usable(workspace):
                 return self.reply(HTTPStatus.FORBIDDEN)
             return self.json_reply(HTTPStatus.OK, {'images': suite_templates.image_library(self.server.database, workspace['id'])})
         if url.path.startswith('/templates/images/'):
@@ -817,6 +920,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.unsubscribe_reply(HTTPStatus.METHOD_NOT_ALLOWED if self.allowed_host()
                                           and self.server.unsubscribe_origin and one_click.ROUTE.fullmatch(self.path)
                                           else HTTPStatus.NOT_FOUND)
+        if url.path == '/signup' and self.server.open_signup:
+            if not self.allowed_host():
+                return self.reply(HTTPStatus.FORBIDDEN)
+            return self.workspace_signup_page()
         if url.path == '/request-workspace':
             if not self.allowed_host():
                 return self.reply(HTTPStatus.FORBIDDEN)
@@ -872,7 +979,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if session.enrollment_only:
             return self.reply(HTTPStatus.SEE_OTHER, location='/account')
         workspace = customer.scope(self.server.database, session.account)
-        if not session.can_manage or not workspace or not workspace['active']:
+        if not session.can_manage or not self.usable(workspace):
             return self.reply(HTTPStatus.FORBIDDEN)
         fields = parse_qs(query)
         template = fields.get('template', [''])[0]
@@ -891,7 +998,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.NOT_FOUND)
         path = self.server.database
         workspace = customer.scope(path, session.account)
-        if workspace and workspace['active']:
+        if self.usable(workspace):
             with closing(model.admin.connect(path)) as db:
                 image = suite_templates.read_image(db, workspace['id'], ident)
             if image is not None:
@@ -906,7 +1013,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.FORBIDDEN)
         path = self.server.database
         workspace = customer.scope(path, session.account)
-        if not workspace or not workspace['active']:
+        if not self.usable(workspace):
             return self.reply(HTTPStatus.FORBIDDEN)
         lengths = self.headers.get_all('Content-Length') or []
         media = self.headers.get_all('Content-Type') or []
@@ -980,7 +1087,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if session is None or not session.can_manage:
             return self.reply(HTTPStatus.FORBIDDEN)
         workspace = customer.scope(self.server.database, session.account)
-        if not workspace or not workspace['active']:
+        if not self.usable(workspace):
             return self.reply(HTTPStatus.FORBIDDEN)
         try:
             form = self.read_form()
@@ -1142,8 +1249,12 @@ def pilot_hostname(origin):
 class SuiteServer(app.Preview):
     def __init__(self, port, database, handler, mutations, *, tls=None, require_mfa=False, delivery_lab=None,
                  demo_signup=False, ai_mode='', ai_provider=None, pilot=False, pilot_origin='', payment_provider=None,
-                 pause_checkout=False, secure_staging=False, password_auth=False, commercial=False):
+                 pause_checkout=False, secure_staging=False, password_auth=False, commercial=False, open_signup=False):
         customer_portal = issubclass(handler, SuiteCustomerHandler)
+        if open_signup and (not pilot or not customer_portal or not password_auth):
+            raise ValueError('Open sign-up requires a pilot or commercial customer portal with password sign-in.')
+        self.open_signup = open_signup
+        self.signups = deque()
         if pilot_origin and (not pilot or not customer_portal or tls is not None):
             raise ValueError('The pilot proxy origin requires a pilot customer portal with a loopback HTTP backend.')
         if secure_staging and not (pilot_origin and require_mfa and payment_provider and payment_provider.account_id):
@@ -1151,7 +1262,8 @@ class SuiteServer(app.Preview):
         hostname = pilot_hostname(pilot_origin) if pilot_origin else ''
         if require_mfa and tls is None and not pilot_origin:
             raise ValueError('Required browser MFA needs HTTPS.')
-        if commercial and (not password_auth or payment_provider or demo_signup or delivery_lab
+        if commercial and (not password_auth or not require_mfa or demo_signup or delivery_lab
+                           or (payment_provider and not payment_provider.account_id)
                            or (customer_portal and not pilot_origin) or (not customer_portal and tls is None)):
             raise ValueError('Commercial mode requires private admin TLS, an HTTPS customer origin, and password sign-in.')
         self.commercial = commercial
@@ -1263,6 +1375,8 @@ def main():
     parser.add_argument('--secure-staging', action='store_true', help='require HTTPS, MFA and a pinned Razorpay test account')
     parser.add_argument('--check-staging', action='store_true', help='validate secure staging configuration without starting services')
     parser.add_argument('--pause-checkout', action='store_true', help='pause new checkouts while existing subscriptions reconcile')
+    parser.add_argument('--open-signup', action='store_true',
+                        help='let organizations create a workspace without an invitation and request approval (needs --pilot or --commercial)')
     parser.add_argument('--enable-openai', action='store_true', help='use OPENAI_API_KEY and ESP_OPENAI_MODEL for draft generation')
     transfers = parser.add_mutually_exclusive_group()
     transfers.add_argument('--demo', action='store_true', help='launch disposable demo accounts with a customer owner')
@@ -1290,10 +1404,13 @@ def main():
     if args.commercial:
         if not all((args.data_dir, args.pilot_origin, args.tls_cert, args.tls_key)):
             parser.error('--commercial requires --data-dir, --customer-origin, --tls-cert, and --tls-key.')
-        if any((args.pilot, args.demo, args.backup, args.restore, args.razorpay_test, args.secure_staging,
+        if any((args.pilot, args.demo, args.backup, args.restore, args.secure_staging,
                 args.delivery_lab, args.set_login, args.login_email)):
-            parser.error('--commercial uses its own startup profile. Run test billing and workspace maintenance separately.')
-        args.pilot = args.require_mfa = args.pause_checkout = True
+            parser.error('--commercial uses its own startup profile. Run workspace maintenance separately.')
+        args.pilot = args.require_mfa = True
+        args.pause_checkout = args.pause_checkout or not args.razorpay_test
+        if args.razorpay_test and not os.environ.get('RAZORPAY_ACCOUNT_ID'):
+            parser.error('Commercial test checkout requires a pinned Razorpay merchant account ID.')
     if args.set_login or args.login_email:
         if not (args.set_login and args.login_email and args.data_dir):
             parser.error('--set-login needs --login-email and --data-dir.')
@@ -1310,6 +1427,8 @@ def main():
         parser.error('Demo uses temporary storage. Omit --data-dir.')
     if args.pilot and (args.demo or args.backup or args.restore):
         parser.error('--pilot runs a persistent suite. Use backup and restore separately.')
+    if args.open_signup and not args.pilot:
+        parser.error('--open-signup requires --pilot or --commercial.')
     if args.pilot_origin:
         if not args.pilot:
             parser.error('--pilot-origin requires --pilot.')
@@ -1386,13 +1505,13 @@ def main():
                         ON s.id=p.account AND s.surface=p.surface
                         WHERE s.id='workspace-admin' AND s.active=1 AND s.surface='platform'""").fetchone()
                     preview_data = db.execute("""SELECT EXISTS(SELECT 1 FROM suite_pilot_requests WHERE tenant LIKE 'pilot-%')
-                        OR EXISTS(SELECT 1 FROM client_subscriptions)
+                        OR EXISTS(SELECT 1 FROM client_subscriptions WHERE mode='simulation')
                         OR EXISTS(SELECT 1 FROM demo_invoices)
                         OR EXISTS(SELECT 1 FROM suite_checkouts)""").fetchone()[0]
                 if not admin_login:
                     raise ValueError('Set the Super Admin email and password before starting.')
                 if preview_data:
-                    raise ValueError('Select a dedicated commercial workspace without pilot or test billing records.')
+                    raise ValueError('Select a dedicated commercial workspace without pilot or simulated billing records.')
             elif not args.pilot_origin and (new_workspace or args.bootstrap_local_login):
                 bootstrap_local_logins(path, demo=args.demo)
             with closing(model.admin.connect(path)) as db:
@@ -1409,7 +1528,7 @@ def main():
                                  demo_signup=args.demo, ai_mode=ai_mode, ai_provider=ai_provider,
                                  pilot=args.pilot, pilot_origin=args.pilot_origin or '', payment_provider=payment_provider,
                                  pause_checkout=args.pause_checkout, secure_staging=args.secure_staging,
-                                 password_auth=True, commercial=args.commercial) as portal:
+                                 password_auth=True, commercial=args.commercial, open_signup=args.open_signup) as portal:
                     management.pilot_customer_origin = portal.browser_origin
                     print(f'Super Admin at {management.scheme}://127.0.0.1:{management.server_port}/', flush=True)
                     print(f'Customer Workspace at {portal.browser_origin}/', flush=True)

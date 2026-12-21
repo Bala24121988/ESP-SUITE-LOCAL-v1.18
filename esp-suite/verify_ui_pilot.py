@@ -2,7 +2,8 @@
 
 Usage: python verify_ui_pilot.py ADMIN_PORT CUSTOMER_PORT
 
-Payments use the offline Razorpay Test Mode fixture from verify_client_billing; it raises on any
+The customer portal runs with open sign-up, seeded with one organization still exploring and one
+awaiting review. Payments use the offline Razorpay Test Mode fixture from verify_client_billing; it raises on any
 route it does not model and never opens a network connection. No campaign scheduler runs, so
 delivery stays held. The workspace is a temporary directory removed when standard input closes.
 """
@@ -40,6 +41,23 @@ def seed(path):
             suite.suite_pilot.review(path, 'workspace-admin', ident, decision)
             issued.append(('Pilot owner', email, password))
     suite.suite_pilot.issue(path, 'workspace-admin', 'invitee@new-org.example.test')
+    # Open sign-up: one organization still exploring, one that has submitted its approval request.
+    for email, name, label, request in (
+            ('owner@juniper-books.example.test', 'Juniper Books', 'Explorer owner', None),
+            ('owner@atlas-fitness.example.test', 'Atlas Fitness', 'Applicant owner',
+             {'website': 'https://atlas-fitness.example.test', 'volume': '10k-50k',
+              'purpose': 'A weekly class schedule and a monthly newsletter for members who joined at the front desk.'})):
+        password = secrets.token_urlsafe(24)
+        suite.suite_pilot.signup(path, {'email': email, 'name': name, 'owner': label, 'pilot_held': 'yes',
+                                        'password': password, 'confirm': password})
+        with closing(model.admin.connect(path)) as db:
+            tenant = db.execute('SELECT tenant FROM suite_pilot_requests WHERE email=?', (email,)).fetchone()[0]
+        suite.suite_plans.start(path, tenant, 'growth', 'monthly', None)
+        if request:
+            checkout = suite.suite_plans.workspace(path, tenant)[1]
+            suite.suite_plans.simulate(path, tenant, checkout['id'])
+            suite.suite_pilot.request_approval(path, tenant, request)
+        issued.append((label, email, password))
     return issued
 
 
@@ -52,7 +70,8 @@ def main():
             print(f'{label} email: {email}\n{label} initial password: {password}', flush=True)
         lock, provider = RLock(), Provider()
         servers = [stack.enter_context(suite.SuiteServer(port, path, handler, lock, pilot=True,
-                                                         payment_provider=provider, password_auth=True))
+                                                         payment_provider=provider, password_auth=True,
+                                                         open_signup=handler is suite.SuiteCustomerHandler))
                    for port, handler in ((admin_port, suite.SuiteAdminHandler),
                                          (customer_port, suite.SuiteCustomerHandler))]
         servers[0].pilot_customer_origin = servers[1].browser_origin

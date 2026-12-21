@@ -239,7 +239,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/':
             return self.reply(HTTPStatus.OK, self.overview_view(model.overview(path), session))
         if url.path == '/tenants':
-            search = parse_qs(url.query).get('q', [''])[0][:100]
+            params = parse_qs(url.query)
+            if params.get('create') == ['1']:
+                if not session.can_manage:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                return self.reply(HTTPStatus.OK, views.tenant_create(session))
+            search = params.get('q', [''])[0][:100]
             return self.reply(HTTPStatus.OK, views.tenants(model.overview(path, search)[1], search, session))
         if url.path == '/audit':
             return self.reply(HTTPStatus.OK, views.audit(model.overview(path)[2], identity.activity(path), session))
@@ -454,8 +459,7 @@ class Handler(BaseHTTPRequestHandler):
             model.create_tenant(self.server.database, tenant, form.get('name', '').strip(), form_limits(form))
         except (ValueError, sqlite3.IntegrityError) as error:
             message = 'That tenant ID already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
-            rows = model.overview(self.server.database)[1]
-            return self.reply(HTTPStatus.BAD_REQUEST, views.tenants(rows, '', session, message))
+            return self.reply(HTTPStatus.BAD_REQUEST, views.tenant_create(session, message, form))
         return self.reply(HTTPStatus.SEE_OTHER, location='/tenants/' + quote(tenant, safe=''))
 
     def cancel_job(self, form, session):
