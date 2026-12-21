@@ -75,6 +75,14 @@ def exercise(path, management, portal, plain, proxy, codes):
     assert code == 200 and 'Held' in page and 'reader@' + tenant in page
 
     denied = Browser(portal.server_port)
+    code, page = admin.post('/pilot', 'invite', email='prior@example.com', preapprove='yes', purpose='Held fixture review')
+    assert code == 201
+    approved_invite = get_code(page, 'pilot-invite')
+    assert signup(customer, 'prior@example.com', approved_invite)[0] == 201
+    assert signup(customer, 'prior@example.com', approved_invite)[0] == 400
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("""SELECT p.state,c.required FROM suite_pilot_requests p
+            JOIN suite_campaign_policy c ON c.tenant=p.tenant WHERE p.email='prior@example.com'""").fetchone()[:] == ('approved', 1)
     denied_token = invite('denied@example.com')
     code, denied_access = signup(denied, 'denied@example.com', denied_token)
     assert code == 201

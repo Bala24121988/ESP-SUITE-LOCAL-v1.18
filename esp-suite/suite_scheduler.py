@@ -24,10 +24,10 @@ INDEX = 'CREATE INDEX suite_campaigns_due ON customer_campaigns (scheduled_at,te
 BATCH = 16
 
 
-def arm(path, tenant, session, form):
+def arm(path, tenant, session, form, *, unsubscribe_origin=None):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        suite_campaigns.require_approval(db, tenant, form.get('id', ''))
+        suite_campaigns.require_approval(db, tenant, form.get('id', ''), unsubscribe_origin=unsubscribe_origin)
         credential = customer.require_api_key(db, tenant, form.get('key', ''))
         customer.schedule_campaign(db, tenant, form)
         db.execute('''INSERT INTO suite_schedules VALUES (?,?,?,?,?,NULL)
@@ -77,7 +77,7 @@ def process_due(path, now, *, unsubscribe_origin=None):
         for schedule in schedules:
             db.execute('SAVEPOINT scheduled_campaign')
             try:
-                suite_campaigns.require_approval(db, schedule['tenant'], schedule['id'])
+                suite_campaigns.require_approval(db, schedule['tenant'], schedule['id'], unsubscribe_origin=unsubscribe_origin)
                 credential = active_authority(db, schedule)
                 reserve = partial(suite_messages.queue_template, db, credential, unsubscribe_origin=unsubscribe_origin)
                 customer.record_campaign(db, schedule, now, reserve=reserve)
@@ -99,7 +99,9 @@ def serve(path, mutations, stopped, *, unsubscribe_origin=None):
             if stopped.is_set():
                 break
             try:
-                process_due(path, int(time.time()), unsubscribe_origin=unsubscribe_origin)
+                now = int(time.time())
+                suite_campaigns.process_template_reviews(path, now, unsubscribe_origin=unsubscribe_origin)
+                process_due(path, now, unsubscribe_origin=unsubscribe_origin)
                 reporting_error = False
             except sqlite3.Error:
                 if not reporting_error:

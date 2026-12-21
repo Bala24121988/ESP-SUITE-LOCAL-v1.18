@@ -1,5 +1,9 @@
 # Master task register
 
+ENG-028, 2026-12-21 08:23 UTC / 13:53 IST. From ENG-027, the owner retained human review for first-time content and set a 15-minute minimum for eligible repeat campaign approvals. The existing scheduler evaluates persisted deadlines before queue processing; changing evidence refers the campaign back to individual review. Targeted campaign verifier and Bandit assessment passed. [Operator instructions](../../README.md#reduce-repeat-approvals).
+
+ENG-027, 2026-12-21 08:15 UTC / 13:45 IST. Local approval automation implemented and verified. Scope: email-bound preauthorization and revocable, audience-scoped campaign template reuse. Production acceptance and external delivery evidence remain open. [Engineering log](../16-engineering-history/DAILY_ENGINEERING_LOG.md)
+
 ENG-021 (December 18): local assurance increment implemented and tested: 24 packaged invocations / 73 pins, resource isolation, real commercial HTTP/TLS/MFA, database contention, concurrent quota, bounded scheduler, repeated HTTPS load and pinned source/snapshot recovery. ENG-003 and ENG-005 retain broader conformance, capacity-target and deployed acceptance gaps. [Details and next actions](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
 
 | Record | Value |

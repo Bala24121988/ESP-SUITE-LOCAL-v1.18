@@ -1,6 +1,6 @@
 # ESP Suite pilot
 
-The pilot is invitation-only. Participants register an organization using a work email and a one-time invitation. A coordinator reviews each request in Super Admin. Approval enables the workspace and gives it a sample sender, contact and email. Participants can rehearse the campaign workflow with synthetic addresses and see the sample in the held queue.
+Invited participants register using a work email and a one-time invitation. Open signup is also available when enabled. In Super Admin, a coordinator can preauthorize an email and enter its reviewed sending purpose when issuing an invitation. A held pilot invitation then activates on valid redemption. A public signup qualifies automatically after mailbox verification, active paid checkout, and a request for the exact approved purpose and lowest volume tier (under 10,000/month). The matching authorization must be unexpired, unused and issued by a current platform admin. The commercial flow requires provider-verified payment in its configured test environment. Ordinary invitations and unmatched public requests retain individual review. Automatic activation turns on required campaign review. The default persistent launcher exposes the campaign controls; registration controls appear in the pilot and commercial profiles.
 
 ## Start a persistent local pilot
 

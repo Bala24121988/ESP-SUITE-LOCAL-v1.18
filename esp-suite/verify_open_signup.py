@@ -105,16 +105,18 @@ def check_migration(root):
             raise AssertionError('A registered sign-up without a workspace was accepted.')
 
 
-def check_commercial(root):
+def check_commercial(root, *, verified=False, matching_purpose=True):
     """Commercial sign-up creates an empty organization workspace, and approval adds no sample data."""
     root.mkdir()
     path, _ = suite.open_workspace(root)
     fields = {'name': 'Harbor Commerce', 'owner': 'Commerce Owner', 'email': 'owner@harbor-commerce.example.test',
               'password': PASSWORD, 'confirm': PASSWORD}
-    suite_pilot.signup(path, fields, commercial=True)
+    suite_pilot.signup(path, fields, commercial=True, mailbox_verified=verified)
     row = tenant_of(path, fields['email'])
     assert row['state'] == 'registered' and row['tenant'].startswith('org-')
     request = {'volume': 'under-10k', 'purpose': 'Order receipts and a quarterly product update.'}
+    suite_pilot.issue(path, 'workspace-admin', fields['email'], preapprove=True,
+                      purpose=request['purpose'] if matching_purpose else 'Monthly product notices.')
     provider = Provider()
     suite.suite_plans.start(path, row['tenant'], 'growth', 'annual', provider)
     checkout = suite.suite_plans.workspace(path, row['tenant'])[1]
@@ -130,6 +132,8 @@ def check_commercial(root):
     suite.suite_plans.update_remote(path, checkout['id'], provider.subscription,
         payment={'id': PAYMENT, 'amount': checkout['amount'], 'period_end': end, 'invoice': INVOICE, 'amount_refunded': 0})
     suite_pilot.request_approval(path, row['tenant'], request, commercial=True)
+    expected = 'approved' if verified and matching_purpose else 'pending'
+    assert suite_pilot.status(path, row['tenant'])['state'] == expected
     suite_pilot.review(path, 'workspace-admin', row['id'], 'approve', commercial=True)
     with closing(model.admin.connect(path)) as db:
         assert db.execute('SELECT active FROM v18_tenants WHERE id=?', (row['tenant'],)).fetchone()[0] == 1
@@ -326,6 +330,8 @@ def main():
         check_smtp_message()
         check_migration(root / 'migration')
         check_commercial(root / 'commercial')
+        check_commercial(root / 'verified', verified=True)
+        check_commercial(root / 'different-purpose', verified=True, matching_purpose=False)
         (root / 'suite').mkdir()
         path, admin_codes = suite.open_workspace(root / 'suite')
         with closing(model.admin.connect(path)) as db, db:
