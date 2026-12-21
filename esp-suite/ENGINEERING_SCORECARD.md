@@ -1,5 +1,11 @@
 # Engineering scorecard
 
+ENG-023/024 add actual commercial-mode TLS/proxy browser verification in three engines and a passing 16-client/1.2M-contact workload (19,200 requests, no failures/dispatch). These close local execution gaps; actual AT/full conformance, production capacity targets and external/deployed acceptance remain open. [Browser](docs/16-engineering-history/2026-12-18-commercial-browser.md) / [capacity](docs/16-engineering-history/2026-12-18-capacity.md) evidence.
+
+ENG-022 adds 34-file Python SAST/context review and Firefox/WebKit automated accessibility (91 checks each, zero violations/unresolved automated cases). All 47 raw scanner findings remain visible with review rationale. This does not grant full WCAG/ASVS or deployed acceptance. [Evidence and remaining gaps](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+December 18 ENG-021 supersedes the local counts below: 73 pins, 24 packaged invocations, 25 real commercial routes, broader resource/role denial tests, three resilience cases, 11,520 HTTPS requests and pinned local recovery passed. Chrome/Edge each passed 124 captures. A11 is closed under its existing owner exception; A06/A12 remain open. No aggregate commercial-readiness percentage is assigned. [Evidence and limits](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 ## Commercial RC3 schema 15 evidence
 
 | Category | Weight | Observed evidence and remaining coverage |

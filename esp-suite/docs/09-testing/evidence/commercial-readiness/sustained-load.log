@@ -1,0 +1,227 @@
+PASS: workload round 1/12
+PASS: workload round 2/12
+PASS: workload round 3/12
+PASS: workload round 4/12
+PASS: workload round 5/12
+PASS: workload round 6/12
+PASS: workload round 7/12
+PASS: workload round 8/12
+PASS: workload round 9/12
+PASS: workload round 10/12
+PASS: workload round 11/12
+PASS: workload round 12/12
+{
+  "rounds": [
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 7.712,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 124.5,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 106.28,
+        "admin_read": 13.82,
+        "api_submit_or_retry": 93.65
+      },
+      "peak_rss_kib": 37516
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 7.357,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 130.5,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 105.28,
+        "admin_read": 14.12,
+        "api_submit_or_retry": 94.72
+      },
+      "peak_rss_kib": 38244
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 7.336,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 130.9,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 102.13,
+        "admin_read": 13.42,
+        "api_submit_or_retry": 93.09
+      },
+      "peak_rss_kib": 38960
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.336,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 115.2,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 115.65,
+        "admin_read": 20.67,
+        "api_submit_or_retry": 141.3
+      },
+      "peak_rss_kib": 39088
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 7.647,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 125.5,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 110.93,
+        "admin_read": 15.29,
+        "api_submit_or_retry": 101.5
+      },
+      "peak_rss_kib": 39204
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.14,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 117.9,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 114.62,
+        "admin_read": 23.89,
+        "api_submit_or_retry": 118.91
+      },
+      "peak_rss_kib": 39224
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 7.897,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 121.6,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 110.04,
+        "admin_read": 15.58,
+        "api_submit_or_retry": 97.46
+      },
+      "peak_rss_kib": 39380
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.202,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 117.0,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 120.22,
+        "admin_read": 17.68,
+        "api_submit_or_retry": 98.79
+      },
+      "peak_rss_kib": 39720
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.252,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 116.3,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 112.84,
+        "admin_read": 18.18,
+        "api_submit_or_retry": 100.04
+      },
+      "peak_rss_kib": 39720
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.316,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 115.4,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 125.0,
+        "admin_read": 17.13,
+        "api_submit_or_retry": 103.12
+      },
+      "peak_rss_kib": 39720
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.74,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 109.8,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 118.55,
+        "admin_read": 19.91,
+        "api_submit_or_retry": 101.65
+      },
+      "peak_rss_kib": 39992
+    },
+    {
+      "tenants": 12,
+      "contacts": 120000,
+      "clients": 8,
+      "duration_seconds": 8.37,
+      "requests": 960,
+      "failure_count": 0,
+      "requests_per_second": 114.7,
+      "held_reservations": 120,
+      "idempotent_retries": 120,
+      "p95_ms": {
+        "customer_read": 116.97,
+        "admin_read": 18.55,
+        "api_submit_or_retry": 98.85
+      },
+      "peak_rss_kib": 40164
+    }
+  ],
+  "total_requests": 11520,
+  "total_seconds": 96.305,
+  "held_reservations": 1440,
+  "failure_count": 0,
+  "dispatch_attempts": 0,
+  "integrity": "ok",
+  "foreign_key_violations": 0
+}

@@ -1,0 +1,30 @@
+{
+  "started_utc": "2026-12-18T09:50:41.714598+00:00",
+  "phases": {
+    "prepare": {
+      "exit_code": 0,
+      "elapsed_seconds": 0.436,
+      "result": "PASS: prepare"
+    },
+    "upgrade": {
+      "exit_code": 0,
+      "elapsed_seconds": 0.77,
+      "result": "PASS: upgrade"
+    },
+    "rollback": {
+      "exit_code": 0,
+      "elapsed_seconds": 1.255,
+      "result": "PASS: rollback"
+    }
+  },
+  "previous_sha256": "7bf969d09a90ac82c71d7bb09d2ebc14f8035068131fd882863454f61192060e",
+  "candidate_sha256": "2c79bfbca214389b8b652f00dd6d3a003e0bf6ff0eb4beb1ad23c3f45194eb6b",
+  "scope": "synthetic local schema 15 to 16 upgrade and exact source/snapshot rollback; no production RTO/RPO",
+  "preserved_candidate_snapshot": true,
+  "packaged_release": {
+    "exit_code": 0,
+    "elapsed_seconds": 60.339,
+    "log": "docs/09-testing/evidence/eng025/final-package.log"
+  },
+  "status": "passed"
+}

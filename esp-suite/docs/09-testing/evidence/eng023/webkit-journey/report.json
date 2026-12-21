@@ -1,0 +1,1631 @@
+{
+  "engine": "webkit",
+  "startedUtc": "2026-12-18T05:59:29.593Z",
+  "checks": [
+    "admin mandatory authenticator enrollment and eight recovery codes",
+    "admin MFA setup and recovery text exposed to accessibility tree",
+    "owner mandatory authenticator enrollment and eight recovery codes",
+    "owner MFA setup and recovery text exposed to accessibility tree",
+    "invitation registration, mandatory MFA and platform approval",
+    "fixture DNS proof, credential activation, consent, held API admission and idempotent replay"
+  ],
+  "audits": [
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "commercial-registration",
+      "path": "/request-workspace",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "awaiting-approval",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 12,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "empty-commercial-contacts",
+      "path": "/contacts",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/-1366",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/-320",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".cell-pair",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tbody > tr > .numeric",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": ".numeric > .muted",
+          "resolved": true,
+          "ratio": 5.557896940061256,
+          "required": 4.5,
+          "foreground": [
+            95,
+            104,
+            128
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(1) > .nowrap > time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(2) > .nowrap > time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(3) > .nowrap > time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(4) > .nowrap > time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(5) > .nowrap > time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                ".numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/tenants-1366",
+      "path": "/tenants",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/tenants-320",
+      "path": "/tenants",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".cell-pair",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tbody > tr > .numeric",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": ".numeric > .muted",
+          "resolved": true,
+          "ratio": 5.557896940061256,
+          "required": 4.5,
+          "foreground": [
+            95,
+            104,
+            128
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                ".numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/queue-1366",
+      "path": "/queue",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/queue-320",
+      "path": "/queue",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": "tbody > tr > .numeric",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "time",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tbody > tr > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/billing-1366",
+      "path": "/billing",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/billing-320",
+      "path": "/billing",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/pilot-1366",
+      "path": "/pilot",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/pilot-320",
+      "path": "/pilot",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/client-plans-1366",
+      "path": "/client-plans",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/client-plans-320",
+      "path": "/client-plans",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/access-1366",
+      "path": "/access",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/access-320",
+      "path": "/access",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": "td:nth-child(5) > .muted",
+          "resolved": true,
+          "ratio": 5.557896940061256,
+          "required": 4.5,
+          "foreground": [
+            95,
+            104,
+            128
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "td:nth-child(5) > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/audit-1366",
+      "path": "/audit",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/audit-320",
+      "path": "/audit",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": "tr:nth-child(1) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(5) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Tenant activity\"] > table > tbody > tr:nth-child(6) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(7) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(8) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(9) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(1) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(1) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(2) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(3) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(4) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(5) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "tr:nth-child(5) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(6) > td:nth-child(3)",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        },
+        {
+          "selector": "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(6) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]",
+          "resolved": true,
+          "ratio": 17.00318713686188,
+          "required": 4.5,
+          "foreground": [
+            24,
+            27,
+            46
+          ],
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "basis": "computed flat colors; clipped table cells are checked separately by keyboard scrolling"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time[datetime=\"2026-12-18T06:00+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Tenant activity\"] > table > tbody > tr:nth-child(6) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(7) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(8) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(9) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(1) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(2) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(3) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(4) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(5) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(6) > td:nth-child(3)"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(6) > .nowrap > time[datetime=\"2026-12-18T05:59+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/account-1366",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-/account-320",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/-1366",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/-320",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/contacts-1366",
+      "path": "/contacts",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/contacts-320",
+      "path": "/contacts",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/sending-1366",
+      "path": "/sending",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/sending-320",
+      "path": "/sending",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/templates-1366",
+      "path": "/templates",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/templates-320",
+      "path": "/templates",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/templates/edit-1366",
+      "path": "/templates/edit",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/templates/edit-320",
+      "path": "/templates/edit",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/campaigns-1366",
+      "path": "/campaigns",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/campaigns-320",
+      "path": "/campaigns",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/automation-1366",
+      "path": "/automation",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/automation-320",
+      "path": "/automation",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/messages-1366",
+      "path": "/messages",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/messages-320",
+      "path": "/messages",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/analytics-1366",
+      "path": "/analytics",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/analytics-320",
+      "path": "/analytics",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/billing-1366",
+      "path": "/billing",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/billing-320",
+      "path": "/billing",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/team-1366",
+      "path": "/team",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/team-320",
+      "path": "/team",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/channels-1366",
+      "path": "/channels",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/channels-320",
+      "path": "/channels",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/developers-1366",
+      "path": "/developers",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/developers-320",
+      "path": "/developers",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/account-1366",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "customer-/account-320",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    }
+  ],
+  "errors": [],
+  "blockedExternal": [],
+  "browserVersion": "27.2",
+  "failure": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('cell', { name: 'Synthetic Viewer', exact: true }) to be visible\u001b[22m\n",
+  "fixture": {
+    "closed": true,
+    "integrity": "ok",
+    "dispatch_attempts": 0,
+    "one_click_mime_checked": 1,
+    "held": 1
+  },
+  "fixtureErrors": "----------------------------------------\r\nException occurred during processing of request from ('127.0.0.1', 50861)\r\nTraceback (most recent call last):\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 694, in process_request_thread\r\n    self.finish_request(request, client_address)\r\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 359, in finish_request\r\n    self.RequestHandlerClass(request, client_address, self)\r\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 763, in __init__\r\n    self.handle()\r\n    ~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 474, in handle\r\n    self.handle_one_request()\r\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 442, in handle_one_request\r\n    self.raw_requestline = self.rfile.readline(65537)\r\n                           ~~~~~~~~~~~~~~~~~~~^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socket.py\", line 738, in readinto\r\n    return self._sock.recv_into(b)\r\n           ~~~~~~~~~~~~~~~~~~~~^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1366, in recv_into\r\n    return self.read(nbytes, buffer)\r\n           ~~~~~~~~~^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1165, in read\r\n    return self._sslobj.read(len, buffer)\r\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\r\nConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host\r\n----------------------------------------\r\n----------------------------------------\r\nException occurred during processing of request from ('127.0.0.1', 50595)\r\nTraceback (most recent call last):\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 694, in process_request_thread\r\n    self.finish_request(request, client_address)\r\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 359, in finish_request\r\n    self.RequestHandlerClass(request, client_address, self)\r\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 763, in __init__\r\n    self.handle()\r\n    ~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 474, in handle\r\n    self.handle_one_request()\r\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 442, in handle_one_request\r\n    self.raw_requestline = self.rfile.readline(65537)\r\n                           ~~~~~~~~~~~~~~~~~~~^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socket.py\", line 738, in readinto\r\n    return self._sock.recv_into(b)\r\n           ~~~~~~~~~~~~~~~~~~~~^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1366, in recv_into\r\n    return self.read(nbytes, buffer)\r\n           ~~~~~~~~~^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1165, in read\r\n    return self._sslobj.read(len, buffer)\r\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\r\nConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host\r\n----------------------------------------\r\n",
+  "finishedUtc": "2026-12-18T06:01:33.870Z",
+  "violationCount": 0,
+  "overflowCount": 0,
+  "unresolvedReviews": 0
+}

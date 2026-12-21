@@ -198,9 +198,9 @@ aria-controls="desktop-navigation" aria-expanded="false" aria-label="Expand main
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · MS Sketch {esc(product)}</title><link rel="stylesheet" href="/static/admin.css?v={asset_version(STATIC / 'admin.css')}">{javascript}</head>
-<body class="{application.strip()}"><a class="skip" href="#main">Skip to content</a>
+<body class="{application.strip()}"><a class="skip" href="#main" tabindex="0">Skip to content</a>
 <header class="bar"><div class="bar-inner">
-<a class="wordmark" href="/" aria-label="MS Sketch {esc(product)}"><span class="brand-mark" aria-hidden="true">M</span><span class="workspace-name">MS Sketch<small>{esc(product)}</small></span></a>
+<a class="wordmark" href="/"><span class="brand-mark" aria-hidden="true">M</span><span class="workspace-name">MS Sketch <small>{esc(product)}</small></span></a>
 {navigation_toggle}{desktop_nav}{mobile_nav}
 {sign_out}</div></header>
 <div class="workspace-content">{topbar}<main id="main">{content}</main></div>
@@ -239,7 +239,7 @@ def login_step(attempt, *, factor=False, error='', layout=shell):
     else:
         title, action, button = 'Enter your password', '/login/password', 'Sign in'
         field = f'''<input class="sr-only" type="email" name="username" value="{esc(attempt.email)}"
-autocomplete="username" tabindex="-1" readonly>
+autocomplete="username" aria-label="Work email" tabindex="-1" readonly>
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required autofocus>'''
     return layout(title, sign_in_panel(f'''<h1>{title}</h1><p class="muted">{esc(attempt.email)}</p>
@@ -303,14 +303,19 @@ def tenant_rows(tenants):
     return ''.join(items) or empty_row(4, 'No matching tenants.')
 
 
+def table_region(label, *, stack=False):
+    css = 'table-scroll stack-on-phone' if stack else 'table-scroll'
+    return f'<div class="{css}" role="region" aria-label="{esc(label)}" tabindex="0">'
+
+
 def tenant_table(tenants):
-    return f'''<div class="table-scroll"><table><thead><tr><th scope="col">Tenant</th><th scope="col">Status</th>
+    return f'''{table_region('Tenants')}<table><thead><tr><th scope="col">Tenant</th><th scope="col">Status</th>
 <th scope="col">Sending domain</th><th scope="col" class="numeric">Recipients in 24 hours / daily limit</th></tr></thead>
 <tbody>{tenant_rows(tenants)}</tbody></table></div>'''
 
 
 def audit_table(activity):
-    return f'''<div class="table-scroll"><table><thead><tr><th scope="col">Action</th><th scope="col">Tenant</th>
+    return f'''{table_region('Tenant activity')}<table><thead><tr><th scope="col">Action</th><th scope="col">Tenant</th>
 <th scope="col">Recorded</th></tr></thead><tbody>{activity_rows(activity)}</tbody></table></div>'''
 
 
@@ -477,7 +482,7 @@ def audit(rows, staff_events, session):
     entries = entries or empty_row(4, 'No staff activity recorded.')
     return shell('Audit', f'''<div class="page-title"><div><h1>Audit</h1><p class="muted">Most recent tenant and staff events. Times are in UTC.</p></div></div>
 <section class="panel"><div class="panel-head"><h2>Tenant activity</h2></div>{audit_table(rows)}</section>
-<section class="panel stacked"><div class="panel-head"><h2>Staff access</h2></div><div class="table-scroll"><table><thead><tr>
+<section class="panel stacked"><div class="panel-head"><h2>Staff access</h2></div>{table_region('Staff access')}<table><thead><tr>
 <th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Account</th><th scope="col">Recorded</th>
 </tr></thead><tbody>{entries}</tbody></table></div></section>''', active='/audit', session=session)
 
@@ -565,7 +570,7 @@ def access(accounts, session, message='', *, issued=None, password_auth=False):
     if issued:
         issued_panel = f'<div class="notice warning"><strong>Access code for {esc(issued[0])} · shown once</strong><code id="issued-access-code">{esc(issued[1])}</code></div>'
     return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{notice(message)}{issued_panel}
-<section class="panel"><div class="panel-head"><h2>Accounts</h2></div><div class="table-scroll"><table><thead><tr>
+<section class="panel"><div class="panel-head"><h2>Accounts</h2></div>{table_region('Accounts')}<table><thead><tr>
 <th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th>
 <th scope="col">MFA</th><th scope="col">Actions</th></tr></thead><tbody>{''.join(entries)}</tbody></table></div></section>
 <section class="panel form-panel"><h2>Create staff account</h2>
@@ -613,7 +618,7 @@ def queue(rows, current, session, message='', *, rehearsals=None, reports=False)
 <p class="muted">{summary}</p></div>{link}</div>{notice(message)}
 <section class="panel"><div class="panel-head"><form class="toolbar-form" action="/queue" method="get">
 <label for="queue-state">Dispatch state</label><select id="queue-state" name="state"><option value="">All jobs</option>{options}</select>
-<button class="quiet">Apply filter</button></form><span class="muted">{len(rows):,} job{"" if len(rows) == 1 else "s"}</span></div><div class="table-scroll"><table><thead><tr>
+<button class="quiet">Apply filter</button></form><span class="muted">{len(rows):,} job{"" if len(rows) == 1 else "s"}</span></div>{table_region('Delivery queue')}<table><thead><tr>
 <th scope="col">Submission</th><th scope="col">Tenant</th><th scope="col">Outcome</th><th scope="col" class="numeric">Attempts</th><th scope="col">Updated</th><th scope="col">Action</th>
 </tr></thead><tbody>{''.join(items) or empty_row(6, 'No matching jobs.')}</tbody></table></div></section>''', active='/queue', session=session)
 
@@ -630,7 +635,7 @@ def abuse(data, session, message=''):
 <label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.test" required maxlength="254"></label>
 <button class="primary">Suppress recipient</button></form></section>'''
     return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}
-<section class="panel"><div class="panel-head"><h2>Suppressed recipients</h2></div><div class="table-scroll"><table><thead><tr><th scope="col">Recipient</th><th scope="col">Tenant</th><th scope="col">Recorded</th></tr>
+<section class="panel"><div class="panel-head"><h2>Suppressed recipients</h2></div>{table_region('Suppressed recipients')}<table><thead><tr><th scope="col">Recipient</th><th scope="col">Tenant</th><th scope="col">Recorded</th></tr>
 </thead><tbody>{rows}</tbody></table></div></section>{form}''', active='/abuse', session=session)
 
 
@@ -677,11 +682,11 @@ def billing(data, session, message=''):
     assign_panel = f'<div class="form-panel inset"><h3 class="subhead">Assign a plan to a tenant</h3>{assign}</div>' if assign else ''
     return shell('Billing', f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">Manage plans and invoices in USD. Payments are simulated in this workspace.</p></div></div>{notice(message)}
 <section class="metrics" aria-label="Billing totals">{metric_cards((('Open invoices', dollars(totals['due'])), ('Simulated payments', dollars(totals['received']))))}</section>
-<section class="panel"><div class="panel-head"><h2>Plans</h2></div><div class="table-scroll"><table>
+<section class="panel"><div class="panel-head"><h2>Plans</h2></div>{table_region('Plans')}<table>
 <thead><tr><th scope="col">Plan</th><th scope="col" class="numeric">Monthly</th><th scope="col" class="numeric">Annual</th></tr></thead><tbody>{plan_rows}</tbody></table></div>{create_panel}</section>
-<section class="panel stacked"><div class="panel-head"><h2>Subscriptions</h2></div><div class="table-scroll"><table>
+<section class="panel stacked"><div class="panel-head"><h2>Subscriptions</h2></div>{table_region('Subscriptions')}<table>
 <thead><tr><th scope="col">Tenant</th><th scope="col">Plan</th><th scope="col">Interval</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
 <tbody>{''.join(subscription_rows) or empty_row(5, 'No subscriptions assigned.')}</tbody></table></div>{assign_panel}</section>
-<section class="panel stacked"><div class="panel-head"><h2>Invoices</h2></div><div class="table-scroll"><table>
+<section class="panel stacked"><div class="panel-head"><h2>Invoices</h2></div>{table_region('Invoices')}<table>
 <thead><tr><th scope="col">Tenant</th><th scope="col">Plan</th><th scope="col" class="numeric">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
 <tbody>{''.join(invoice_rows) or empty_row(5, 'No invoices issued.')}</tbody></table></div></section>''', active='/billing', session=session)

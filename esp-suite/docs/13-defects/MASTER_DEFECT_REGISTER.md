@@ -1,5 +1,28 @@
 # Master defect register
 
+## ENG-022 accessibility findings — December 18
+
+| ID | Priority | Confirmed behavior and fix | Acceptance |
+| --- | --- | --- | --- |
+| A11Y-0005 | P2 | Brand accessible name mismatched visible text; use visible brand/product text with word separation. | Firefox/WebKit axe checks passed. |
+| A11Y-0006 | P2 | Horizontal table regions were not keyboard focusable; supply named focusable regions through one shared helper. | Both engines reach and scroll the table using keyboard. |
+| A11Y-0007 | P3 | A sign-in link target was 17 pixels tall with insufficient spacing; add a 24-pixel minimum. | Target-size rule passed in both engines. |
+| A11Y-0008 | P2 | WebKit skipped the skip link in the initial Tab sequence; explicitly include it with tabindex 0. | First Tab, visible focus and Enter activation passed in Firefox/WebKit/Chrome. |
+| A11Y-0009 | P2 | Editor action/palette divs had accessible labels without a valid naming role; add group roles. | Previously undecided ARIA checks resolved and passed. |
+| A11Y-0010 | P2 | The visually hidden password-manager username field lacked an accessible label; name it Work email. | Both engines passed all password-step label checks. |
+
+[Initial failure reports, files, commands and final 91-check-per-engine evidence](../16-engineering-history/2026-12-18-security-accessibility.md). No production acceptance is inferred.
+
+## December 18 local assurance findings (ENG-021)
+
+| ID | Severity | Root cause and remediation | Verification |
+| --- | --- | --- | --- |
+| API-0001 | P2 | SQLite writer contention escaped the admission handler and closed the HTTP connection. Bound API busy waits to 1,000 ms; return safe 503 JSON on admission/status storage errors. | Real lock produces 503 with no partial write; retry creates exactly one held reservation, replay creates none. |
+| PERF-0002 | P2 | Eight concurrent HTTPS clients exceeded the inherited five-connection pending queue and one connection timed out. Set an explicit bounded backlog of 32. | Twelve rounds / 11,520 requests passed without failures; production capacity is not inferred. |
+| UI-0022 | P3 | Long pilot sample addresses overflowed the overview at 320 pixels. Allow panel code text to wrap. | Chrome and Edge each passed 124 captures after the fix. |
+
+[Initial failures, commands and evidence](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-012 · rev. 1 |

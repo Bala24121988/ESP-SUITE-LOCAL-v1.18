@@ -1,0 +1,390 @@
+{
+  "engine": "firefox",
+  "startedUtc": "2026-12-18T05:55:01.241Z",
+  "checks": [
+    "admin mandatory authenticator enrollment and eight recovery codes",
+    "owner mandatory authenticator enrollment and eight recovery codes",
+    "invitation registration, mandatory MFA and platform approval",
+    "fixture DNS proof, credential activation, consent, held API admission and idempotent replay",
+    "separate authenticator step and one-time recovery sign-in",
+    "replayed recovery code refused with an announced error"
+  ],
+  "audits": [
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0
+    },
+    {
+      "label": "admin-mfa-required",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0
+    },
+    {
+      "label": "admin-mfa-setup",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0
+    },
+    {
+      "label": "admin-recovery-codes",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0
+    },
+    {
+      "label": "commercial-registration",
+      "path": "/request-workspace",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0
+    },
+    {
+      "label": "owner-mfa-required",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0
+    },
+    {
+      "label": "owner-mfa-setup",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0
+    },
+    {
+      "label": "owner-recovery-codes",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0
+    },
+    {
+      "label": "awaiting-approval",
+      "path": "/",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 12,
+      "overflow": 0
+    },
+    {
+      "label": "empty-commercial-contacts",
+      "path": "/contacts",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/-1366",
+      "path": "/",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/-320",
+      "path": "/",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/contacts-1366",
+      "path": "/contacts",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/contacts-320",
+      "path": "/contacts",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/sending-1366",
+      "path": "/sending",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/sending-320",
+      "path": "/sending",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/templates-1366",
+      "path": "/templates",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/templates-320",
+      "path": "/templates",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/templates/edit-1366",
+      "path": "/templates/edit",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/templates/edit-320",
+      "path": "/templates/edit",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/campaigns-1366",
+      "path": "/campaigns",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/campaigns-320",
+      "path": "/campaigns",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/automation-1366",
+      "path": "/automation",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/automation-320",
+      "path": "/automation",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/messages-1366",
+      "path": "/messages",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/messages-320",
+      "path": "/messages",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/analytics-1366",
+      "path": "/analytics",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/analytics-320",
+      "path": "/analytics",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/billing-1366",
+      "path": "/billing",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/billing-320",
+      "path": "/billing",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/team-1366",
+      "path": "/team",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/team-320",
+      "path": "/team",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/channels-1366",
+      "path": "/channels",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/channels-320",
+      "path": "/channels",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/developers-1366",
+      "path": "/developers",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/developers-320",
+      "path": "/developers",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/account-1366",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0
+    },
+    {
+      "label": "customer-/account-320",
+      "path": "/account",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0
+    },
+    {
+      "label": "authenticator-step",
+      "path": "/login/authenticator",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0
+    }
+  ],
+  "errors": [],
+  "blockedExternal": [],
+  "browserVersion": "162.0.1",
+  "completed": true,
+  "fixture": {
+    "closed": true,
+    "integrity": "ok",
+    "dispatch_attempts": 0,
+    "held": 1
+  },
+  "fixtureErrors": "----------------------------------------\r\nException occurred during processing of request from ('127.0.0.1', 55409)\r\nTraceback (most recent call last):\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 694, in process_request_thread\r\n    self.finish_request(request, client_address)\r\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 359, in finish_request\r\n    self.RequestHandlerClass(request, client_address, self)\r\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 763, in __init__\r\n    self.handle()\r\n    ~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 474, in handle\r\n    self.handle_one_request()\r\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 462, in handle_one_request\r\n    method()\r\n    ~~~~~~^^\r\n  File \"D:\\ESP\\ESP-SUITE-LOCAL-v1.18\\esp-suite\\verify_ui_commercial.py\", line 87, in forward\r\n    self.wfile.write(payload)\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 842, in write\r\n    self._sock.sendall(b)\r\n    ~~~~~~~~~~~~~~~~~~^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1314, in sendall\r\n    v = self.send(byte_view[count:])\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1283, in send\r\n    return self._sslobj.write(data)\r\n           ~~~~~~~~~~~~~~~~~~^^^^^^\r\nConnectionAbortedError: [Errno 10053] An established connection was aborted by the software in your host machine\r\n----------------------------------------\r\n",
+  "finishedUtc": "2026-12-18T05:55:36.035Z",
+  "violationCount": 0,
+  "overflowCount": 0
+}

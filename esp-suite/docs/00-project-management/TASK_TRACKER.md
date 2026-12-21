@@ -1,5 +1,7 @@
 # Master task register
 
+ENG-021 (December 18): local assurance increment implemented and tested: 24 packaged invocations / 73 pins, resource isolation, real commercial HTTP/TLS/MFA, database contention, concurrent quota, bounded scheduler, repeated HTTPS load and pinned source/snapshot recovery. ENG-003 and ENG-005 retain broader conformance, capacity-target and deployed acceptance gaps. [Details and next actions](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-011 · rev. 1 |
@@ -9,6 +11,11 @@
 
 | ID | Work and owner role | Dependencies | Status | Acceptance evidence |
 | --- | --- | --- | --- | --- |
+| ENG-025 | Public individual and organization signup, login and plan checkout | ENG-018, schema 16 | Local checkout verified | [Engineering record](../16-engineering-history/2026-12-18-personal-signup.md) |
+| ENG-023 | Actual commercial TLS/proxy browser journeys and AT protocol | ENG-022, isolated Playwright/axe, disposable TLS fixture | Three engines passed 65 audits each plus targeted QR checks; combined 24-invocation/79-pin archive passed. Actual reader blocked by desktop tooling. | [Evidence and exact limitations](../16-engineering-history/2026-12-18-commercial-browser.md) |
+| ENG-024 | Larger bounded local capacity measurement | Existing measured tool, synthetic contacts, held delivery | Local workload passed: 19,200 requests, no failures/dispatch, integrity/FKs clean | [Evidence and limits](../16-engineering-history/2026-12-18-capacity.md); production targets unaccepted. |
+| ENG-022 | Specialized SAST/context review and independent browser accessibility | ENG-021; isolated Bandit/Playwright/axe QA tooling; disposable workspaces | Local implementation, 34-file review, 91 checks per new engine and final 24-invocation/76-pin extracted artifact passed; external acceptance open | [Failures, fixes, commands and reports](../16-engineering-history/2026-12-18-security-accessibility.md) |
+| ENG-021 | Local commercial release assurance ? Engineering/QA/SRE | Existing RC3 schema 16 and disposable loopback fixtures | Local implementation and checks passed; production acceptance open | [Commands, raw evidence, defects, final artifact and remaining gaps](../16-engineering-history/2026-12-18-local-commercial-readiness.md) |
 | ENG-001 | Source discovery and Windows checkpoint · Release engineering | Source export | TEST PASSED for local baseline | [Batch](../16-engineering-history/2026-12-15-baseline.md). Derive release attribution when provenance arrives. |
 | ENG-002 | Isolated package suite · QA | WSL Linux loopback-only namespace, OpenSSL | TEST PASSED | All 18 runner invocations passed. [Evidence](../09-testing/TEST_EVIDENCE_INDEX.md) |
 | ENG-003 | Tenant scope, formal security and rendered UI · Security/QA/UI | Two synthetic tenants, browser environment, isolated checks | IN PROGRESS | Credential permissions, campaign cancellation and viewer consent update restrictions passed in both local suite variants. Broader route and accessibility checks remain open. [Test evidence](../09-testing/TEST_EVIDENCE_INDEX.md) |

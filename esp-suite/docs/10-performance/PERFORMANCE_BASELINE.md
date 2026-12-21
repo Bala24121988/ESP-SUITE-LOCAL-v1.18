@@ -1,5 +1,9 @@
 # Performance baseline
 
+ENG-024 (December 18): 20 rounds, 16 clients, 12 tenants, 1.2M contacts; 19,200 HTTPS requests in 215.599 s, 2,400 held reservations and matching replays, no failures/dispatch. Integrity/FKs passed. Throughput per round 79.3-98.4 requests/s; worst round p95 customer/admin/API 556.80/33.13/395.84 ms; peak RSS 46,184 KiB. This is a separate larger workload, not a direct comparison to ENG-021 or production/soak acceptance. [Command, raw results and limits](../16-engineering-history/2026-12-18-capacity.md)
+
+ENG-021 (December 18): 12 rounds, eight clients, 12 tenants, 120,000 contacts, 11,520 HTTPS requests in 96.305 seconds; 1,440 held reservations and matching replays, zero failures/dispatch, integrity and FK checks passed. Throughput 109.8-130.9 requests/s; worst per-round p95 customer/admin/API 125.00/23.89/141.30 ms. Initial backlog timeout resolved by explicit bounded queue of 32. This is a local measurement, not an approved production capacity or soak target. [Raw log](../09-testing/evidence/commercial-readiness/sustained-load.log) ? [Commands and failures](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-041 · rev. 1 |

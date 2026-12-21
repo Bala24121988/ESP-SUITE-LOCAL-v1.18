@@ -134,10 +134,10 @@ def exploring(row):
 
 
 def signup(path, fields, *, commercial=False):
-    """Create an inactive organization workspace and owner login without an invitation."""
+    """Create a personal or organization workspace and its owner login without an invitation."""
     email = work_email(fields.get('email', ''))
-    organization = display_name(fields.get('name', ''), 'organization name', 120)
     owner_name = display_name(fields.get('owner', ''), 'display name', 80)
+    workspace_name = display_name(fields.get('name', '').strip() or owner_name, 'workspace name', 120)
     if not commercial and fields.get('pilot_held') != 'yes':
         raise ValueError('Confirm that you will use sample data in the held pilot.')
     if fields.get('password') != fields.get('confirm'):
@@ -148,8 +148,8 @@ def signup(path, fields, *, commercial=False):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         if db.execute("SELECT 1 FROM staff_passwords WHERE surface='customer' AND email=?", (credential[0],)).fetchone():
-            raise ValueError('An account already uses this email. Sign in, or use a different work email.')
-        admin.create_tenant(db, tenant, organization, 10, 100, 250, 2500, in_transaction=True)
+            raise ValueError('An account already uses this email. Sign in, or use a different email address.')
+        admin.create_tenant(db, tenant, workspace_name, 10, 100, 250, 2500, in_transaction=True)
         identity.create_account(db, owner, owner_name, 'admin', surface='customer', credential=credential)
         db.execute('INSERT INTO customer_members VALUES (?,?)', (owner, tenant))
         db.execute("""INSERT INTO suite_pilot_requests (id,email,created_at,state,tenant,owner,source)

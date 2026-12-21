@@ -25,6 +25,7 @@ CREATE TABLE suite_message_data (
 """
 CLIENT_ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 JSON_FIELDS = {'request_id', 'sender', 'recipient', 'subject', 'body'}
+API_BUSY_TIMEOUT_MS = 1000
 
 
 class MessageError(ValueError):
@@ -58,6 +59,7 @@ def reserve(path, key, fields, *, commercial=False, unsubscribe_origin=None):
     subject = customer.nonempty(fields['subject'], 120)
     text = customer.nonempty(fields['body'], 4000)
     with closing(admin.connect(path)) as db, db:
+        db.execute(f'PRAGMA busy_timeout={API_BUSY_TIMEOUT_MS}')
         db.execute('BEGIN IMMEDIATE')
         credential = admin.authenticate(db, key, 'api')
         if credential is None:
@@ -150,6 +152,7 @@ def status_result(ident, row):
 
 def message_status(path, key, ident):
     with closing(admin.connect(path)) as db:
+        db.execute(f'PRAGMA busy_timeout={API_BUSY_TIMEOUT_MS}')
         credential = admin.authenticate(db, key, 'api')
         if credential is None:
             raise MessageError(HTTPStatus.UNAUTHORIZED, 'Use an active API key.')

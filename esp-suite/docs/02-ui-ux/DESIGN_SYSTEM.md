@@ -1,5 +1,7 @@
 # Portal design system
 
+ENG-022: shared scrollable table wrappers are named focusable regions; brand names derive from visible text; skip links explicitly enter tab order; sign-in text links have 24-pixel minimum targets; editor action/palette containers have group roles; password-manager username fields retain accessible labels. Firefox/WebKit and keyboard regressions passed. [Evidence](../16-engineering-history/2026-12-18-security-accessibility.md)
+
 ENG-015 consolidated both portals onto one token-based stylesheet, one icon set and shared server-rendered components. This page is the reference for changing portal UI. The rendered audit, before and after evidence and test results are in the [UI audit](UI_UX_AUDIT.md).
 
 | Record | Value |

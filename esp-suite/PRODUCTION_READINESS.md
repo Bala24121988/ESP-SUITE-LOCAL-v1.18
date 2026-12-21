@@ -1,5 +1,11 @@
 # Production readiness
 
+ENG-023 provides local rendered commercial-mode TLS/proxy evidence in three engines, including mandatory MFA and held API admission. Reuse it at its exact scope. Actual deployed proxy/certificate/DNS/merchant/feedback/operational acceptance and actual assistive-technology conformance remain open. A06/A12 are not closed; Yahoo remains pending. [Evidence and boundaries](docs/16-engineering-history/2026-12-18-commercial-browser.md)
+
+December 18 ENG-022 closes the local specialized Python SAST and independent rendering-engine execution gaps at their recorded scopes. Six accessibility findings are fixed; Firefox/WebKit each pass 91 checks. Raw Bandit has zero high and 47 context-reviewed findings. Actual screen-reader/full conformance, final deployed commercial journeys and A06/A12 remain open. [Evidence](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+December 18 ENG-021 passed expanded local isolation/commercial handlers, real SQLite pressure, bounded scheduler, 11,520-request HTTPS measurement and pinned source/snapshot rollback. Source packaging now excludes workspace data and has per-file/archive checksums. Full conformance, deployed journeys, operational evidence and A06/A12 remain open. [Evidence and limitations](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 ## Current candidate and release gates
 
 Commercial RC3 now uses schema 16. The schema 15 remediation results remain in the historical test record. The [current checkpoint](CURRENT_CHECKPOINT.md) records subsequent local verification, and the [production handoff](docs/00-project-management/PRODUCTION_SERVER_HANDOFF.md) records commissioning scope. Production approval remains **BLOCKED**.

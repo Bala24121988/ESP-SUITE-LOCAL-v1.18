@@ -1,0 +1,203 @@
+{
+  "engine": "webkit",
+  "startedUtc": "2026-12-18T05:58:07.899Z",
+  "checks": [
+    "admin mandatory authenticator enrollment and eight recovery codes",
+    "admin MFA setup and recovery text exposed to accessibility tree",
+    "owner mandatory authenticator enrollment and eight recovery codes",
+    "owner MFA setup and recovery text exposed to accessibility tree",
+    "invitation registration, mandatory MFA and platform approval"
+  ],
+  "audits": [
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "commercial-registration",
+      "path": "/request-workspace",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "awaiting-approval",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 12,
+      "overflow": 0,
+      "fontsLoaded": true
+    }
+  ],
+  "errors": [],
+  "blockedExternal": [],
+  "browserVersion": "27.2",
+  "failure": "The expression evaluated to a falsy value:\n\n  assert(proof)\n",
+  "fixture": {
+    "closed": true,
+    "integrity": "ok",
+    "dispatch_attempts": 0,
+    "one_click_mime_checked": 0,
+    "held": 0
+  },
+  "fixtureErrors": "----------------------------------------\r\nException occurred during processing of request from ('127.0.0.1', 56675)\r\nTraceback (most recent call last):\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 694, in process_request_thread\r\n    self.finish_request(request, client_address)\r\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 359, in finish_request\r\n    self.RequestHandlerClass(request, client_address, self)\r\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 763, in __init__\r\n    self.handle()\r\n    ~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 474, in handle\r\n    self.handle_one_request()\r\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 442, in handle_one_request\r\n    self.raw_requestline = self.rfile.readline(65537)\r\n                           ~~~~~~~~~~~~~~~~~~~^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socket.py\", line 738, in readinto\r\n    return self._sock.recv_into(b)\r\n           ~~~~~~~~~~~~~~~~~~~~^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1366, in recv_into\r\n    return self.read(nbytes, buffer)\r\n           ~~~~~~~~~^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1165, in read\r\n    return self._sslobj.read(len, buffer)\r\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\r\nConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host\r\n----------------------------------------\r\n----------------------------------------\r\nException occurred during processing of request from ('127.0.0.1', 56757)\r\nTraceback (most recent call last):\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 694, in process_request_thread\r\n    self.finish_request(request, client_address)\r\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 359, in finish_request\r\n    self.RequestHandlerClass(request, client_address, self)\r\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socketserver.py\", line 763, in __init__\r\n    self.handle()\r\n    ~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 474, in handle\r\n    self.handle_one_request()\r\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\http\\server.py\", line 442, in handle_one_request\r\n    self.raw_requestline = self.rfile.readline(65537)\r\n                           ~~~~~~~~~~~~~~~~~~~^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\socket.py\", line 738, in readinto\r\n    return self._sock.recv_into(b)\r\n           ~~~~~~~~~~~~~~~~~~~~^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1366, in recv_into\r\n    return self.read(nbytes, buffer)\r\n           ~~~~~~~~~^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\jbfba\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\ssl.py\", line 1165, in read\r\n    return self._sslobj.read(len, buffer)\r\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\r\nConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host\r\n----------------------------------------\r\n",
+  "finishedUtc": "2026-12-18T05:58:31.725Z",
+  "violationCount": 0,
+  "overflowCount": 0,
+  "unresolvedReviews": 0
+}

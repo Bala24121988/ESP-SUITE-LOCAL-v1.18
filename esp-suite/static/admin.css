@@ -379,6 +379,7 @@ details > summary { cursor: pointer; }
 #mfa-qr-image { display: block; max-width: 100%; height: auto; }
 
 /* 12 Sign-in and public pages -------------------------------------------- */
+.sign-in-form > p a { display: inline-flex; align-items: center; min-height: 24px; }
 .public-shell .bar-inner { width: min(100% - 2 * var(--page-padding), var(--content-max)); }
 .login { width: min(100%, 440px); margin: var(--space-12) auto; padding: var(--space-8); }
 .login h1 { margin-bottom: var(--space-2); }
@@ -650,6 +651,7 @@ details > summary { cursor: pointer; }
   .operation > button, .operation > .confirm, .operation > .confirm > summary { flex: 1 1 auto; }
   .row-manage-body { min-width: min(320px, 80vw); }
   .login { margin-block: var(--space-6); padding: var(--space-5); }
+  .panel code { overflow-wrap: anywhere; }
   .editor-columns { grid-template-columns: minmax(0, 1fr); }
   .editor-palette, .editor-live-preview { grid-area: auto; }
   .editor-toolbar { padding: var(--space-2) var(--space-3); }

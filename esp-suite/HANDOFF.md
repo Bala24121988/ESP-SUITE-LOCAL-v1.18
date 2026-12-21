@@ -1,5 +1,13 @@
 # Engineering handoff
 
+ENG-023/024 final combined local archive passed 24 extracted-package checks / 79 pins and exact archive recovery. Current source remains Commercial RC3/schema 16 with unchanged runtime implementation. [Final checkpoint](CURRENT_CHECKPOINT.md) records the artifact checksum and remaining acceptance boundaries.
+
+Continue from ENG-023 local commercial browser verification and ENG-024 bounded capacity characterization. The new fixture uses disposable TLS/proxy routing, no providers, and validates zero dispatch. Runtime/core bytes retain ENG-022 security-review identity. An actual assistive-technology pass remains unexecuted; use the prepared protocol when supported tooling exists. [Latest evidence](docs/16-engineering-history/2026-12-18-commercial-browser.md)
+
+Continue from ENG-022 security/accessibility assurance. Independent Firefox/WebKit scans and keyboard checks passed, with six shared rendering fixes. New QA tools are isolated outside application dependencies; use the pinned reproduction instructions. Preserve ENG-021 historical artifact evidence. [Latest increment and remaining work](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+December 18 ENG-021 adds a data-excluding local release package and pinned schema 15/16 recovery rehearsal. Expanded verification passed 24 invocations and 73 pins. Read [ENG-021](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md) before continuing. Keep production delivery held; Yahoo is pending and local evidence does not close A06/A12.
+
 The active checkpoint is Commercial RC3 schema 16. Keep the matching pre-upgrade package and snapshot for any rollback. The schema 15 remediation batch retains its 20 packaged invocations, nine targeted cases, 65 source pins and Windows and Chrome evidence. [Current checkpoint](CURRENT_CHECKPOINT.md) · [Production server handoff](docs/00-project-management/PRODUCTION_SERVER_HANDOFF.md) · [Historical verification](docs/09-testing/REMEDIATION_VERIFICATION.md)
 
 | Record | Value |

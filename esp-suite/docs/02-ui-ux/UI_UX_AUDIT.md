@@ -1,5 +1,11 @@
 # Portal UI and design-system audit
 
+ENG-023: Firefox/WebKit/Chrome each completed 65 audits of the actual commercial profile using a disposable TLS proxy. Required MFA setup/recovery, owner/viewer journeys, administration, keyboard-accessible state and held API evidence passed locally. This does not replace actual screen-reader speech or deployed commercial acceptance. [Reports and limits](../16-engineering-history/2026-12-18-commercial-browser.md)
+
+ENG-022: Firefox 162.0.1 and Playwright WebKit 27.2 each passed 91 page/state checks at 1366/320 pixels, including password steps, native mobile menu and skip-link behavior, keyboard table scrolling and selected computed-contrast reviews. Six findings are fixed. Reports preserve undecided axe cases and their explicit resolution; no full WCAG or screen-reader certification. [Initial failures, fixes and final reports](../16-engineering-history/2026-12-18-security-accessibility.md)
+
+ENG-021 extends automated rendering to 320 CSS pixels and makes findings fail the process. Initial Chrome pilot overview overflow (3 px) is fixed by wrapping panel code/address text. Chrome and Edge each passed 124 captures with no findings, console errors or missing fonts. Extended keyboard results, failures and remaining screen-reader/full WCAG/independent-engine limits are in [ENG-021](../16-engineering-history/2026-12-18-local-commercial-readiness.md).
+
 ## ENG-017 open sign-up screens · 2026-12-16
 
 New screens: **Create your workspace** (`/signup`), the exploring overview with **Request approval**, **In review** after submission, the exploring **Billing** page with plans locked, and the Super Admin **Awaiting review** cards. [Chrome report](../09-testing/evidence/ui-matrix/open-signup/report.json): 104 captures, no automated findings and no console errors. The interactions confirm the review card shows details and approve actions, and the explorer submits the request in the browser.

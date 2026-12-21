@@ -147,7 +147,9 @@ def exercise(path, admin_server, portal, closed, admin_codes):
     guest = Client(portal)
     assert 'href="/signup"' in guest.page('/login') and 'href="/signup"' in guest.page('/plans')
     assert 'Existing customer sign-in' in guest.page('/login')
-    assert 'name="invite"' not in guest.page('/signup')
+    page = guest.page('/signup')
+    assert 'name="invite"' not in page and 'Organization name (optional)' in page
+    assert 'required' not in re.search(r'<input name="name"[^>]*>', page)[0]
     assert guest.request('/signup', {'name': 'X'}, origin='http://other.test')[0] == 403
     assert signup(guest, 'owner@north.example.test', 'North Co', confirm='different')[0] == 400
     assert signup(guest, 'owner@north.example.test', 'North Co', pilot_held='')[0] == 400
@@ -243,6 +245,21 @@ def exercise(path, admin_server, portal, closed, admin_codes):
     assert 'Test payment receipt' in spam.page('/billing/receipt?id=test-' + subscription)
     assert spam.post('/billing', operation='cancel-subscription', subscription=subscription)[0] == 303
     assert spam.post('/billing', operation='choose-plan', plan='starter', cadence='monthly')[0] == 403
+
+    # An individual can omit the organization field and purchase before review.
+    personal = Client(portal)
+    email = 'solo@personal.example.test'
+    fields = {'owner': 'Sam Rivera', 'email': email, 'password': PASSWORD, 'confirm': PASSWORD, 'pilot_held': 'yes'}
+    assert personal.request('/signup', fields)[0] == 201
+    personal.login(email, PASSWORD)
+    assert 'Sam Rivera' in personal.page('/')
+    tenant = tenant_of(path, email)['tenant']
+    assert personal.post('/billing', operation='choose-plan', plan='starter', cadence='annual')[0] == 303
+    checkout = suite.suite_plans.workspace(path, tenant)[1]
+    assert personal.post('/billing', operation='confirm-subscription', subscription=checkout['id'])[0] == 303
+    assert 'Test payment receipt' in personal.page('/billing/receipt?id=test-' + checkout['id'])
+    assert tenant_of(path, email)['state'] == 'registered'
+    assert personal.post('/sending', operation='credential-issue')[0] == 403
 
     # Shared attempt window.
     portal.signups.extend([portal.signups[-1]] * suite.SIGNUP_LIMIT)

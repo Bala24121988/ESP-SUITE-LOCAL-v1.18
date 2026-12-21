@@ -1,5 +1,7 @@
 # Database schema inventory
 
+ENG-021 leaves schema 16 unchanged. Archive-based verification interrupted the v15-to-v16 migration after DDL and verified the original logical database remained intact. Normal migration, integrity/FKs, exact pre-upgrade snapshot restore and previous-source sign-in passed. Candidate-only writes were preserved separately for reconciliation. API database busy waits now use 1,000 ms; other connections retain existing behavior. [Recovery evidence and limits](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 The current Commercial RC3 remediation uses schema 15. It retains schema 14 application data and transactionally rebuilds `client_webhook_inbox` so authenticated refunds can wait for a verified payment link. Pending refunds can have a nullable checkout reference. A partial index supports unresolved refunds by payment ID. The covering index `v18_usage(tenant,ts,recipients)` supports tenant quota windows. [Migration](../../suite.py#L78) · [Query plans and benchmark](../10-performance/USAGE_LEDGER_OPTIMIZATION.md)
 
 A populated schema 14 snapshot was restored into a fresh directory, upgraded, reopened, and compared for retained usage and inbox records. Integrity and foreign-key checks passed. SQLite durability and busy timeout settings follow the existing connection behavior. Preserve the pre-upgrade schema 14 snapshot and app for rollback and retain later records for reconciliation. [Verification](../09-testing/REMEDIATION_VERIFICATION.md)

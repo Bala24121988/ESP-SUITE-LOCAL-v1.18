@@ -1,0 +1,24 @@
+{
+  "total_requests": 19200,
+  "total_seconds": 215.599,
+  "held_reservations": 2400,
+  "failure_count": 0,
+  "dispatch_attempts": 0,
+  "integrity": "ok",
+  "foreign_key_violations": 0,
+  "clients": 16,
+  "tenants": 12,
+  "contacts": 1200000,
+  "round_count": 20,
+  "per_round_requests_per_second": {
+    "min": 79.3,
+    "max": 98.4
+  },
+  "worst_round_p95_ms": {
+    "customer_read": 556.8,
+    "admin_read": 33.13,
+    "api_submit_or_retry": 395.84
+  },
+  "peak_rss_kib": 46184,
+  "scope": "bounded local characterization; no production capacity target or soak acceptance"
+}

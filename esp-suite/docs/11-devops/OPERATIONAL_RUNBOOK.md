@@ -1,5 +1,7 @@
 # Operational readiness and local recovery runbook
 
+ENG-021 adds `build_candidate.py OUTPUT.zip` and `verify_release_recovery.py PREVIOUS.zip CANDIDATE.zip --report REPORT.json`. Use the documented loopback-only environment for recovery. Exact source and synthetic snapshot rollback passed locally; retain actual deployed artifacts, protected pre-upgrade snapshots and reconcile newer records for a real release. Generate a previous Git tree archive from the wrapper with `git -c core.autocrlf=false archive` to preserve historical source checksums. [Commands, pins and scope](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-046 · rev. 1 |

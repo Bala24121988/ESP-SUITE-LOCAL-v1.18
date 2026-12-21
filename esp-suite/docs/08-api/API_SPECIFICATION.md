@@ -1,5 +1,7 @@
 # Local API and integration contracts
 
+ENG-021: admission and status return HTTP 503 with safe JSON error text on SQLite failure; API busy waits are bounded to 1,000 ms. After an uncertain submission response, retry the identical payload with the same request_id so idempotency determines whether it was already admitted. Real lock/retry/replay verification passed. [Evidence](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-045 · rev. 1 |

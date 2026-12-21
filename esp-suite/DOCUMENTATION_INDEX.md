@@ -1,5 +1,14 @@
 # Engineering documentation index
 
+- [ENG-024 sixteen-client / 1.2-million-contact local capacity characterization](docs/16-engineering-history/2026-12-18-capacity.md)
+
+- [ENG-023 commercial TLS browser journeys, failures, local/deployed boundaries](docs/16-engineering-history/2026-12-18-commercial-browser.md)
+- [Actual assistive-technology acceptance protocol and unexecuted scenarios](docs/09-testing/ASSISTIVE_TECH_ACCEPTANCE.md)
+
+- [ENG-022 security scan, contextual review, Firefox/WebKit accessibility and remaining acceptance](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+- [December 18 local commercial assurance: ENG-021, failures, evidence and release limits](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 ## Commercial RC3 remediation
 
 - [Engineering record, baseline, release decision and handoff](docs/16-engineering-history/2026-12-15-remediation.md)

@@ -1,6 +1,7 @@
 """Measure a bounded synthetic admin, customer, and held API workload over HTTPS."""
 
 from collections import defaultdict
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from http.client import HTTPSConnection
@@ -68,7 +69,7 @@ def api_call(server, context, credentials, sequence):
             return response.status, json.loads(response.read())
 
 
-def mixed_workload(path, management, portal, context, admin_code, credentials):
+def mixed_workload(path, management, portal, context, admin_code, credentials, *, offset=0, clients=4):
     management_cookie = cookie(management, context, admin_code)
     customer_cookies = [cookie(portal, context, code) for _, code, _ in credentials]
     admin_routes = ('/', '/tenants', '/queue', '/billing')
@@ -79,7 +80,7 @@ def mixed_workload(path, management, portal, context, admin_code, credentials):
         if index < ADMIN_READS:
             operations.append(('admin_read', index))
         if index < NEW_SUBMISSIONS * 2:
-            operations.append(('api_submit_or_retry', index % NEW_SUBMISSIONS))
+            operations.append(('api_submit_or_retry', offset + index % NEW_SUBMISSIONS))
 
     def request_once(item):
         category, index = item
@@ -99,21 +100,22 @@ def mixed_workload(path, management, portal, context, admin_code, credentials):
     timings = defaultdict(list)
     statuses = defaultdict(int)
     begin = perf_counter()
-    with ThreadPoolExecutor(max_workers=4) as clients:
-        for category, elapsed, status in clients.map(request_once, operations):
+    with ThreadPoolExecutor(max_workers=clients) as pool:
+        for category, elapsed, status in pool.map(request_once, operations):
             timings[category].append(elapsed)
             statuses[(category, status)] += 1
     duration = perf_counter() - begin
     assert statuses[('api_submit_or_retry', 202)] == NEW_SUBMISSIONS
     assert statuses[('api_submit_or_retry', 200)] == NEW_SUBMISSIONS
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('SELECT COUNT(*) FROM suite_message_data').fetchone()[0] == NEW_SUBMISSIONS
-        assert db.execute('SELECT COALESCE(SUM(recipients),0) FROM v18_usage').fetchone()[0] == NEW_SUBMISSIONS
-        assert db.execute("SELECT COUNT(*) FROM v18_dispatch WHERE state='held' AND attempts=0").fetchone()[0] == NEW_SUBMISSIONS
+        assert db.execute('SELECT COUNT(*) FROM suite_message_data').fetchone()[0] == offset + NEW_SUBMISSIONS
+        assert db.execute('SELECT COALESCE(SUM(recipients),0) FROM v18_usage').fetchone()[0] == offset + NEW_SUBMISSIONS
+        assert db.execute("SELECT COUNT(*) FROM v18_dispatch WHERE state='held' AND attempts=0").fetchone()[0] == offset + NEW_SUBMISSIONS
     return {
         'tenants': TENANTS,
         'contacts': TENANTS * CONTACTS,
-        'clients': 4,
+        'clients': clients,
+        'duration_seconds': round(duration, 3),
         'requests': len(operations),
         'failure_count': 0,
         'requests_per_second': round(len(operations) / duration, 1),
@@ -126,6 +128,22 @@ def mixed_workload(path, management, portal, context, admin_code, credentials):
 
 
 def main():
+    global CONTACTS, PORTAL_READS, ADMIN_READS, NEW_SUBMISSIONS
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--rounds', type=int, default=1)
+    parser.add_argument('--clients', type=int, default=4)
+    parser.add_argument('--contacts', type=int, default=CONTACTS)
+    parser.add_argument('--portal-reads', type=int, default=PORTAL_READS)
+    parser.add_argument('--admin-reads', type=int, default=ADMIN_READS)
+    parser.add_argument('--submissions', type=int, default=NEW_SUBMISSIONS)
+    args = parser.parse_args()
+    if not (1 <= args.rounds <= 20 and 1 <= args.clients <= 16 and 1 <= args.contacts <= 100000
+            and 1 <= args.submissions <= 120 and 2 * args.submissions <= args.portal_reads <= 2000
+            and 1 <= args.admin_reads <= args.portal_reads):
+        parser.error('Use a bounded workload: rounds 1-20, clients 1-16, contacts 1-100000, submissions 1-120, '
+                     'portal reads between twice submissions and 2000, admin reads between 1 and portal reads.')
+    CONTACTS, PORTAL_READS = args.contacts, args.portal_reads
+    ADMIN_READS, NEW_SUBMISSIONS = args.admin_reads, args.submissions
     assert __debug__ and [name for _, name in socket.if_nameindex()] == ['lo']
     with TemporaryDirectory(prefix='esp-suite-mixed-') as temporary:
         directory = Path(temporary)
@@ -143,8 +161,20 @@ def main():
             worker.start()
             stack.callback(worker.join)
             stack.callback(stop.set)
-            report = mixed_workload(path, management, portal, context, codes[0], credentials)
-            print(json.dumps(report, indent=2))
+            rounds = []
+            for index in range(args.rounds):
+                rounds.append(mixed_workload(path, management, portal, context, codes[0], credentials,
+                                             offset=index * NEW_SUBMISSIONS, clients=args.clients))
+                print(f'PASS: workload round {index + 1}/{args.rounds}', flush=True)
+            with closing(model.admin.connect(path)) as db:
+                assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+                assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+                assert db.execute('SELECT COALESCE(SUM(attempts),0) FROM v18_dispatch').fetchone()[0] == 0
+            print(json.dumps({'rounds': rounds, 'total_requests': sum(r['requests'] for r in rounds),
+                              'total_seconds': round(sum(r['duration_seconds'] for r in rounds), 3),
+                              'held_reservations': args.rounds * NEW_SUBMISSIONS,
+                              'failure_count': 0, 'dispatch_attempts': 0,
+                              'integrity': 'ok', 'foreign_key_violations': 0}, indent=2))
 
 
 if __name__ == '__main__':

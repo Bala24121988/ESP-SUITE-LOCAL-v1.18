@@ -1,0 +1,1974 @@
+{
+  "engine": "firefox",
+  "startedUtc": "2026-12-18T05:34:55.868Z",
+  "pages": [
+    {
+      "portal": "admin",
+      "route": "/login",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/login",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr:nth-child(1) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr:nth-child(1) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/queue",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/queue",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tbody > tr:nth-child(1) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(6) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(6) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/abuse",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/abuse",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/billing",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/billing",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/audit",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/audit",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Tenant activity\"] > table > tbody > tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Tenant activity\"] > table > tbody > tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Tenant activity\"] > table > tbody > tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(6) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(7) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(8) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(9) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(10) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "time[datetime=\"2026-12-18T05:35+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(2) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(3) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "div[aria-label=\"Staff access\"] > table > tbody > tr:nth-child(4) > .nowrap > time[datetime=\"2026-12-18T05:34+00:00\"]"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/account",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/account",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/access",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/access",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "td:nth-child(5) > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants?create=1",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants?create=1",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants/copperline",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/tenants/copperline",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "admin",
+      "route": "/",
+      "width": 320,
+      "state": "menu-open",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr:nth-child(1) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/login",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/login",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/contacts",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/contacts",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/forms",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/forms",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/team",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/team",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/templates",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/templates",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/campaigns",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/campaigns",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/sending",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/sending",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/messages",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/messages",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/channels",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/channels",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/automation",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/automation",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/billing",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/billing",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "td"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/developers",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/developers",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/analytics",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/analytics",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/account",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/account",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/templates/edit",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "impact": "serious",
+          "description": "Ensure ARIA attributes are not prohibited for an element's role",
+          "tags": [
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "RGAAv4",
+            "RGAA-7.1.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".editor-actions"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            },
+            {
+              "target": [
+                ".block-palette"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/templates/edit",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "impact": "serious",
+          "description": "Ensure ARIA attributes are not prohibited for an element's role",
+          "tags": [
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "RGAAv4",
+            "RGAA-7.1.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".editor-actions"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            },
+            {
+              "target": [
+                ".block-palette"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "customer",
+      "route": "/",
+      "width": 320,
+      "state": "menu-open",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/login",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/login",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/plans",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 10,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/plans",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 10,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/request-workspace",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/request-workspace",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/signup",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-public",
+      "route": "/signup",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                "tr:nth-child(1) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tbody > tr:nth-child(1) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > td:nth-child(3) > .cell-pair"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .numeric > .muted"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(1) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(2) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(3) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(4) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "tr:nth-child(5) > .nowrap > time"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/pilot",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/pilot",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".warning"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ],
+      "passedRules": 30,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/client-plans",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/client-plans",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/billing",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-admin",
+      "route": "/billing",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 20,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/contacts",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/contacts",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/templates/edit",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "impact": "serious",
+          "description": "Ensure ARIA attributes are not prohibited for an element's role",
+          "tags": [
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "RGAAv4",
+            "RGAA-7.1.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".editor-actions"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            },
+            {
+              "target": [
+                ".block-palette"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/templates/edit",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "impact": "serious",
+          "description": "Ensure ARIA attributes are not prohibited for an element's role",
+          "tags": [
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "RGAAv4",
+            "RGAA-7.1.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".editor-actions"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            },
+            {
+              "target": [
+                ".block-palette"
+              ],
+              "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on \"div\" elements with no valid role attribute."
+            }
+          ]
+        }
+      ],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/billing",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 24,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-customer",
+      "route": "/billing",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 23,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/billing",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/billing",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 25,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/contacts",
+      "width": 1366,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 28,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "portal": "pilot-explorer",
+      "route": "/contacts",
+      "width": 320,
+      "state": "",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "incomplete": [],
+      "passedRules": 29,
+      "overflow": 0,
+      "fontsLoaded": true
+    }
+  ],
+  "interactions": {
+    "adminMobileMenuOpens": true,
+    "adminMobileMenuCloses": true,
+    "adminSkipLink": true,
+    "customerMobileMenuOpens": true,
+    "customerMobileMenuCloses": true,
+    "customerSkipLink": true
+  },
+  "pageErrors": [],
+  "blockedExternal": [],
+  "browserVersion": "162.0.1",
+  "completed": true,
+  "finishedUtc": "2026-12-18T05:35:34.037Z",
+  "violationCount": 0,
+  "overflowCount": 0,
+  "incompleteRuleCount": 16
+}

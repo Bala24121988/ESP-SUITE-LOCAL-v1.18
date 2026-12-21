@@ -40,8 +40,7 @@ def table(columns, rows, empty, *, stack=True):
     body = ''.join(f'<tr>{"".join(cell(label, value) for label, value in zip(columns, values))}</tr>' for values in rows)
     if not body:
         body = f'<tr><td class="table-empty" colspan="{len(columns)}">{esc(empty)}</td></tr>'
-    css = 'table-scroll stack-on-phone' if stack else 'table-scroll'
-    return f'<div class="{css}"><table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
+    return f'{views.table_region(", ".join(columns) + " table", stack=stack)}<table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def controls(title, content):
@@ -81,20 +80,20 @@ REGISTRATION_STATES = {'invited': ('Invited', 'neutral'), 'registered': ('Explor
 
 
 def signup_form(message='', fields=None, *, commercial=False, done=False):
-    """Public sign-up for an organization workspace that is reviewed before it can send."""
+    """Public sign-up for a personal or organization workspace that is reviewed before it can send."""
     if done:
         return '''<section class="login panel pilot-registration"><h1>Your workspace is ready to explore</h1>
-<p>Sign in with your work email and password. Choose and pay for a plan, then request approval from your workspace overview. Sending and API keys unlock after approval.</p>
+<p>Sign in with your email and password. Choose and pay for a plan, then request approval from your workspace overview. Sending and API keys unlock after approval.</p>
 <a class="button primary" href="/login">Sign in</a></section>'''
     fields = fields or {}
     sample_confirmation = '' if commercial else ('<label class="check-field"><input type="checkbox" '
                             'name="pilot_held" value="yes" required> I’ll use sample data in the pilot.</label>')
     return f'''<section class="login panel pilot-registration"><h1>Create your workspace</h1>
-<p>Start exploring right away. We review every organization before it can send email.</p>{notice(message)}
+<p>Sign up for yourself or your organization. After signing in, choose a plan in Billing. Sending requires workspace approval.</p>{notice(message)}
 <form method="post" action="/signup" class="pilot-registration-form">
-<label>Organization name<input name="name" maxlength="120" required autocomplete="organization" value="{esc(fields.get('name', ''))}"></label>
+<label>Organization name (optional)<input name="name" maxlength="120" autocomplete="organization" value="{esc(fields.get('name', ''))}"></label>
 <label>Your name<input name="owner" maxlength="80" required autocomplete="name" value="{esc(fields.get('owner', ''))}"></label>
-<label>Work email<input type="email" name="email" maxlength="254" required autocomplete="email" value="{esc(fields.get('email', ''))}"></label>
+<label>Email address<input type="email" name="email" maxlength="254" required autocomplete="email" value="{esc(fields.get('email', ''))}"></label>
 {views.password_inputs(confirm=True)}
 {sample_confirmation}
 <button class="primary">Create workspace</button></form>
@@ -379,7 +378,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 {hidden('id', design.get('id', ''))}
 <input type="hidden" id="editor-state" name="blocks" value="{esc(data)}">
 <input type="hidden" id="editor-library" value="{esc(json.dumps(library))}">
-<div class="editor-actions editor-toolbar" aria-label="Editor actions">
+<div class="editor-actions editor-toolbar" role="group" aria-label="Editor actions">
 <div class="editor-title"><a class="breadcrumb" href="/templates">Templates</a><h1>Email editor</h1>{context}</div>
 <div class="editor-history"><button class="quiet" type="button" id="editor-undo" disabled>Undo</button>
 <button class="quiet" type="button" id="editor-redo" disabled>Redo</button></div>
@@ -394,7 +393,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <button id="layouts-tab" type="button" role="tab" aria-controls="layouts-panel" aria-selected="false" tabindex="-1">Layouts</button>
 <button id="tools-tab" type="button" role="tab" aria-controls="tools-panel" aria-selected="false" tabindex="-1">Tools</button></div>
 <div id="blocks-panel" role="tabpanel" aria-labelledby="blocks-tab">
-<div class="block-palette" aria-label="Add content blocks">
+<div class="block-palette" role="group" aria-label="Add content blocks">
 <div class="palette-group"><div>
 <button type="button" class="quiet" data-add="heading">Heading</button>
 <button type="button" class="quiet" data-add="text">Text</button>

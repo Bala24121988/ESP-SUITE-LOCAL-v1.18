@@ -966,6 +966,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             result = suite_messages.message_status(self.server.database, key, match[1])
         except suite_messages.MessageError as error:
             return self.json_reply(error.status, {'error': str(error)})
+        except sqlite3.Error:
+            return self.json_reply(HTTPStatus.SERVICE_UNAVAILABLE,
+                                   {'error': 'Message status is temporarily unavailable. Retry this request.'})
         if result is None:
             return self.json_reply(HTTPStatus.NOT_FOUND, {'error': 'Submission unavailable.'})
         return self.json_reply(HTTPStatus.OK, result)
@@ -1230,6 +1233,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.json_reply(error.status, {'error': str(error)})
         except (ValueError, customer.admission.Rejected) as error:
             return self.json_reply(HTTPStatus.BAD_REQUEST, {'error': str(error)})
+        except sqlite3.Error:
+            return self.json_reply(HTTPStatus.SERVICE_UNAVAILABLE,
+                                   {'error': 'The workspace could not confirm this submission. Retry with the same request_id.'})
         return self.json_reply(HTTPStatus.ACCEPTED if created else HTTPStatus.OK, result)
 
 
@@ -1247,6 +1253,9 @@ def pilot_hostname(origin):
 
 
 class SuiteServer(app.Preview):
+    # Keep a bounded pending connection queue for concurrent proxy/API clients.
+    request_queue_size = 32
+
     def __init__(self, port, database, handler, mutations, *, tls=None, require_mfa=False, delivery_lab=None,
                  demo_signup=False, ai_mode='', ai_provider=None, pilot=False, pilot_origin='', payment_provider=None,
                  pause_checkout=False, secure_staging=False, password_auth=False, commercial=False, open_signup=False):

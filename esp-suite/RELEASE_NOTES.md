@@ -1,5 +1,11 @@
 # Release notes
 
+ENG-023 adds reproducible rendered commercial-profile acceptance across three engines, with local TLS/proxy and required MFA; no runtime behavior/schema change. ENG-024 extends local capacity measurements. Release remains a held local candidate, subject to actual assistive-technology and deployed/external gates. [Evidence](docs/16-engineering-history/2026-12-18-commercial-browser.md)
+
+ENG-022 retains Commercial RC3/schema 16 and fixes shared brand naming, keyboard table access, public link sizing, skip-link focus, editor grouping and hidden email labels. Adds isolated Firefox/WebKit axe/keyboard checks and a source-pinned Bandit review gate. No runtime dependency, provider or production change. [Evidence](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+December 18 ENG-021, Commercial RC3 schema 16 local candidate: safe retryable API database failures, bounded pending connection backlog, narrow-screen address wrapping, expanded tenant/commercial/resilience verification and reproducible data-excluding packages with local upgrade/rollback rehearsal. This is not a deployment or commercial release approval. [Evidence](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-008 · rev. 1 |

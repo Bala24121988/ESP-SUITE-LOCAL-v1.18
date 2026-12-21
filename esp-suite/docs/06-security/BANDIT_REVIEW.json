@@ -1,0 +1,467 @@
+{
+  "task": "ENG-022",
+  "reviewed_utc": "2026-12-18",
+  "tool": "Bandit 1.9.4",
+  "scope": "All application Python modules and core helpers; standalone verification/measurement/build tools excluded. Source hashes require fresh review when files change. Findings remain in raw evidence, with no nosec or global rule exclusions.",
+  "source_sha256": {
+    "app.py": "baa7dd610930d92e8f1b976530d267901490e9477671031cb3263c8fbd86861b",
+    "billing.py": "bccb7436518bf65f5d24c6632d4c6a948e83984067cd832a25ef651af29d7b07",
+    "core/admin.py": "cc75e487118124162286a20160e274be34c7f5e6c923151082d1be1a00a0fc7c",
+    "core/admission.py": "f03eacc961bca6b07f2d2e21444ba45da48fdc8794b440003d7d465dd9849d44",
+    "core/commercial_admin.py": "1136da8228c0ee0b7a38ce117e6fcaaea7b2c0fa36ce6b513b81a6de3f4b7d0b",
+    "core/compliance.py": "6af1dc74444e6b23a2461bb0080b8f03a813f2cd9f37554155c2eb3db6b12b37",
+    "core/dispatch.py": "d823abf1a1471ac044c3e238f7d718939649fa4ec554f3aa95f3170b93311502",
+    "core/dispatch_guard.py": "f51942c7e6c0fe8132de7939cbc336424688ee201838f26ec095d323c46af603",
+    "core/one_click.py": "402030d35a9fb0ad43d83a1091e380caefdf9b4d49d37b0dc3b41b181121e01f",
+    "core/postal_delivery.py": "c76dbe1da208de6c966389c64b31784c707fcbe6c5908f8b6c449292e49ec489",
+    "core/postal_events.py": "3b91ef83625d3365939f795f355beceb997ad5ef272e22cbc9f1a8dbed378d9e",
+    "core/postal_late_policy.py": "43d1538dc48173db4f17b17f05e79fb7b4901b3e5fffbdc4ce6082e975668486",
+    "core/postal_receipt.py": "1f8e7adf07108b103984266d6c5cae4dc17a18213581f8723dd61e65fe676ba8",
+    "customer.py": "69d8c666d899de52f82d1bb673bb9c814e1c7408906f694ba64fe4e12da8f91b",
+    "customer_views.py": "89335a0368c767a1ed08ddba1c534102abdae23c5693487a9c14ee0b8a90a17b",
+    "identity.py": "17163c1bbd83236e140d473909fbc3a0a97f60bd3c03414a8e116791de1a3d36",
+    "model.py": "5b0134913a804cacf964b034342a90ec3afa695217684736cf226522e7cdcacf",
+    "suite.py": "a701f62037e801c0692a958272a209122d9acec88467fb72045734334c86d12b",
+    "suite_ai.py": "bc56f5bf1409f734dbc02b5bd40dbebf8b788eb8f8ff6ca54c6b18712b30abf1",
+    "suite_billing.py": "d15b82576c222ef6b11c50c992159c4aa91c0e34cf6c42f60e7f68f527b30020",
+    "suite_campaigns.py": "760cd5df5d8d20548f6817b6d233744f194ff6a4511977eb1146e66ae24dd09e",
+    "suite_channels.py": "4b1d7e5a87a55d54a2c0a3ecd2675fae1d72f1ecf73e41331f4adfa16286fb80",
+    "suite_delivery_lab.py": "6c10653cb9cee41f959b8137ada37eae81b293f130d741df84354751f5faa4d1",
+    "suite_messages.py": "e8359ee2c7e127ec29026a1cfface7a3fb96562f8cce37c692fb7bc9190951a0",
+    "suite_payment_inbox.py": "1ddc2f15ed03f01aad3d2eabfbc1918046a1a63603a5665cdc7a93fec4704638",
+    "suite_pilot.py": "66af0964d4bbc289105faa8e52700a2a8f05b006020f593d4b49617e52d0d715",
+    "suite_plans.py": "8389600e22a6a5b67b5ef0f26ead887a196eede76d7e0f6075f2d4f22b0afacf",
+    "suite_pricing_views.py": "0449bc77c77b5fbde6df7e03099b6c6c8c48fd3a5492104137c415bdfd1f4dbb",
+    "suite_razorpay.py": "5d141626672f07a09307e388bcde9dccd2c2939b410092ef0f12d00266556baa",
+    "suite_reports.py": "cf728d80d326dff464a2b5c401731a15398c115ae623f440dd9dfb8dcbf75e9a",
+    "suite_scheduler.py": "1668d45518eb13071e511e9fe37936beb94fac1ede01c7db8d5bda4c3aab32f0",
+    "suite_signup.py": "be93d61183298c3f840235eba757a323b3129ecd32a0e6b899536ba818117c8b",
+    "suite_templates.py": "4be065df4210960df4e65c750ce779a341a1b3dc87e004b1a110cbcf65fac688",
+    "views.py": "3dc22912b3777a9b707616b8b80810265d349b71264b0fe593dc0bb96642c89d"
+  },
+  "findings": [
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 157,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 159,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 174,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 175,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 177,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 181,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 187,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 193,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admin.py",
+      "test_id": "B101",
+      "line_number": 197,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admission.py",
+      "test_id": "B101",
+      "line_number": 350,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admission.py",
+      "test_id": "B101",
+      "line_number": 354,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admission.py",
+      "test_id": "B101",
+      "line_number": 400,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/admission.py",
+      "test_id": "B101",
+      "line_number": 419,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/commercial_admin.py",
+      "test_id": "B404",
+      "line_number": 1,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Import of subprocess alone is not a vulnerability. Call sites are separately reviewed for argument lists, shell use, validated inputs and timeouts."
+    },
+    {
+      "path": "core/commercial_admin.py",
+      "test_id": "B607",
+      "line_number": 43,
+      "function": "dns_txt",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "dig is an existing service-host executable resolved through PATH, with fixed options and a separate validated DNS-name argument, no shell and a 12-second timeout. Deployment must retain a restricted, administrator-controlled executable PATH; that operational check remains open."
+    },
+    {
+      "path": "core/commercial_admin.py",
+      "test_id": "B603",
+      "line_number": 43,
+      "function": "dns_txt",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "dig receives fixed flags and a separately validated DNS name; shell=False is the subprocess default, with bounded timeout."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 190,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 192,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 207,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 208,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 209,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 210,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/compliance.py",
+      "test_id": "B101",
+      "line_number": 212,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch.py",
+      "test_id": "B101",
+      "line_number": 116,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch.py",
+      "test_id": "B101",
+      "line_number": 117,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch.py",
+      "test_id": "B101",
+      "line_number": 119,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch.py",
+      "test_id": "B101",
+      "line_number": 131,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch_guard.py",
+      "test_id": "B101",
+      "line_number": 159,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch_guard.py",
+      "test_id": "B101",
+      "line_number": 161,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/dispatch_guard.py",
+      "test_id": "B101",
+      "line_number": 175,
+      "function": "selftest",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Assertion occurs only inside the explicit selftest function, not in production authorization or validation. Packaged verifiers require assertions enabled."
+    },
+    {
+      "path": "core/one_click.py",
+      "test_id": "B105",
+      "line_number": 7,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "TOKEN is an allowed-character regular expression for token validation, not a password."
+    },
+    {
+      "path": "core/postal_events.py",
+      "test_id": "B404",
+      "line_number": 9,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Import of subprocess alone is not a vulnerability. Call sites are separately reviewed for argument lists, shell use, validated inputs and timeouts."
+    },
+    {
+      "path": "core/postal_events.py",
+      "test_id": "B603",
+      "line_number": 29,
+      "function": "authenticate_event",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "OpenSSL verifies a bounded message/signature using a configured public-key path and a signature in a private temporary directory. Invocation is an argument list with a five-second timeout, no shell."
+    },
+    {
+      "path": "customer_views.py",
+      "test_id": "B608",
+      "line_number": 705,
+      "function": "delivery_report",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "This is HTML containing a select element, not SQL. Dynamic labels and query-string values are escaped before HTML output."
+    },
+    {
+      "path": "identity.py",
+      "test_id": "B105",
+      "line_number": 35,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "PASSWORD_SCHEMA is DDL naming the password table and columns; it contains no credential value."
+    },
+    {
+      "path": "model.py",
+      "test_id": "B404",
+      "line_number": 7,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Import of subprocess alone is not a vulnerability. Call sites are separately reviewed for argument lists, shell use, validated inputs and timeouts."
+    },
+    {
+      "path": "suite_campaigns.py",
+      "test_id": "B608",
+      "line_number": 125,
+      "function": "contact_page",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "Only fixed SQL fragments select filters. Tenant, substring, consent, limit and offset values are bound parameters; caller text is never interpolated into SQL."
+    },
+    {
+      "path": "suite_campaigns.py",
+      "test_id": "B608",
+      "line_number": 126,
+      "function": "contact_page",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "Only fixed SQL fragments select filters. Tenant, substring, consent, limit and offset values are bound parameters; caller text is never interpolated into SQL."
+    },
+    {
+      "path": "suite_delivery_lab.py",
+      "test_id": "B404",
+      "line_number": 9,
+      "function": "<module>",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "Import of subprocess alone is not a vulnerability. Call sites are separately reviewed for argument lists, shell use, validated inputs and timeouts."
+    },
+    {
+      "path": "suite_delivery_lab.py",
+      "test_id": "B603",
+      "line_number": 39,
+      "function": "open_lab",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "The opt-in disposable delivery lab creates synthetic keys with fixed OpenSSL arguments, temporary local paths and bounded timeouts. Commercial mode rejects the lab."
+    },
+    {
+      "path": "suite_delivery_lab.py",
+      "test_id": "B603",
+      "line_number": 41,
+      "function": "open_lab",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "The opt-in disposable delivery lab creates synthetic keys with fixed OpenSSL arguments, temporary local paths and bounded timeouts. Commercial mode rejects the lab."
+    },
+    {
+      "path": "suite_delivery_lab.py",
+      "test_id": "B608",
+      "line_number": 99,
+      "function": "queue_context",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "The interpolation contains only comma-separated question-mark placeholders derived from the number of selected rows. Submission IDs remain bound parameters."
+    },
+    {
+      "path": "suite_delivery_lab.py",
+      "test_id": "B603",
+      "line_number": 123,
+      "function": "sign",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "The opt-in delivery lab signs synthetic event bytes passed on stdin using a private temporary key, fixed OpenSSL arguments and a five-second timeout, without a shell."
+    },
+    {
+      "path": "suite_payment_inbox.py",
+      "test_id": "B608",
+      "line_number": 41,
+      "function": "migrate",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "The interpolated column list is a literal constant in the migration, not external input."
+    },
+    {
+      "path": "suite_payment_inbox.py",
+      "test_id": "B608",
+      "line_number": 98,
+      "function": "receive",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "The interpolated table name comes exclusively from the literal tuple client_webhook_inbox/client_webhooks. The untrusted event ID is a bound parameter."
+    },
+    {
+      "path": "suite_pilot.py",
+      "test_id": "B608",
+      "line_number": 57,
+      "function": "migrate_v16",
+      "scanner_severity": "MEDIUM",
+      "disposition": "context-reviewed",
+      "rationale": "V10_COLUMNS is a literal migration column list; no caller-controlled value enters the SQL identifier list."
+    },
+    {
+      "path": "views.py",
+      "test_id": "B105",
+      "line_number": 517,
+      "function": "account",
+      "scanner_severity": "LOW",
+      "disposition": "context-reviewed",
+      "rationale": "password_form starts as empty markup before conditional rendering; this is not an authentication credential."
+    }
+  ]
+}

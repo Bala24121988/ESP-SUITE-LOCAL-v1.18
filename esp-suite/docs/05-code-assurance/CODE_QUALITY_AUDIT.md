@@ -1,5 +1,11 @@
 # Code assurance baseline
 
+ENG-023 changes only QA tooling/documentation. All 34 application/core Python modules match the accepted ENG-022 review hashes. The shared axe/contrast helper is reused by the independent-engine and commercial verifiers. New fixtures use explicit loopback allowlists and temporary certificates/workspaces. [Verification and package evidence](../16-engineering-history/2026-12-18-commercial-browser.md)
+
+ENG-022 adds reproducible Bandit 1.9.4 SAST: 34 runtime/core Python files, 8,496 lines, zero high, seven medium and 40 low findings, all context-reviewed with raw output preserved and exact source hashes. Changed review scope is rejected. Syntax checked 66 Python files and the changed browser harnesses; QA packages are isolated from application dependencies. [Results and limitations](../16-engineering-history/2026-12-18-security-accessibility.md)
+
+ENG-021: 65 Python and four JavaScript files passed syntax checks; 73 reviewed source/asset pins and 24 packaged invocations passed. No dependencies or architecture were added. API storage-error handling and connection backlog were fixed using reproduced failures. Specialized SAST and full conformance are not claimed. [Evidence](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 The current schema 15 candidate compiled 58 Python files, parsed three JavaScript files including the browser harness, and verified 65 source and asset pins. The transaction and state variant review covered credits, payment event order, message admission, and the tenant usage query. Specialized SAST and deployed dependency assessment remain unexecuted. [Security and assurance record](../06-security/REMEDIATION_SECURITY_AUDIT.md) · [Verification](../09-testing/REMEDIATION_VERIFICATION.md)
 
 | Record | Value |

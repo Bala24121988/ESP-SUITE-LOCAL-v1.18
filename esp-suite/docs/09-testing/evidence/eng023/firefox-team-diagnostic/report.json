@@ -1,0 +1,444 @@
+{
+  "engine": "firefox",
+  "startedUtc": "2026-12-18T06:01:00.087Z",
+  "checks": [
+    "admin mandatory authenticator enrollment and eight recovery codes",
+    "admin MFA setup and recovery text exposed to accessibility tree",
+    "owner mandatory authenticator enrollment and eight recovery codes",
+    "owner MFA setup and recovery text exposed to accessibility tree",
+    "invitation registration, mandatory MFA and platform approval",
+    "fixture DNS proof, credential activation, consent, held API admission and idempotent replay",
+    "viewer mandatory authenticator enrollment and eight recovery codes",
+    "viewer MFA setup and recovery text exposed to accessibility tree",
+    "viewer password/MFA enrollment and denied consent mutation",
+    "separate authenticator step and one-time recovery sign-in",
+    "replayed recovery code refused with an announced error"
+  ],
+  "audits": [
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "admin-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "commercial-registration",
+      "path": "/request-workspace",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 15,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "owner-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "awaiting-approval",
+      "path": "/",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 12,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "empty-commercial-contacts",
+      "path": "/contacts",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "viewer-mfa-required",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 19,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "viewer-mfa-setup",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 26,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "viewer-recovery-codes",
+      "path": "/account",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 22,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "viewer-contacts",
+      "path": "/contacts",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [],
+      "incomplete": [],
+      "passedRules": 27,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "authenticator-step",
+      "path": "/login/authenticator",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 16,
+      "overflow": 0,
+      "fontsLoaded": true
+    },
+    {
+      "label": "password-step",
+      "path": "/login/password",
+      "axeVersion": "4.14.1",
+      "violations": [],
+      "contrastReview": [
+        {
+          "selector": ".mail-spark",
+          "resolved": true,
+          "basis": "decorative, hidden from accessibility tree"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "tags": [
+            "cat.color",
+            "wcag2aa",
+            "wcag143",
+            "TTv5",
+            "TT13.c",
+            "EN-301-549",
+            "EN-9.1.4.3",
+            "ACT",
+            "RGAAv4",
+            "RGAA-3.2.1"
+          ],
+          "nodes": [
+            {
+              "target": [
+                ".mail-spark"
+              ],
+              "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+            }
+          ]
+        }
+      ],
+      "passedRules": 21,
+      "overflow": 0,
+      "fontsLoaded": true
+    }
+  ],
+  "errors": [],
+  "blockedExternal": [],
+  "browserVersion": "162.0.1",
+  "teamCreateStatus": 303,
+  "teamUi": {
+    "width": 1366,
+    "tables": 1,
+    "cells": 8,
+    "viewerText": 1,
+    "alert": ""
+  },
+  "completed": true,
+  "fastMode": true,
+  "fixture": {
+    "closed": true,
+    "integrity": "ok",
+    "dispatch_attempts": 0,
+    "one_click_mime_checked": 1,
+    "held": 1
+  },
+  "finishedUtc": "2026-12-18T06:02:00.232Z",
+  "violationCount": 0,
+  "overflowCount": 0,
+  "unresolvedReviews": 0
+}

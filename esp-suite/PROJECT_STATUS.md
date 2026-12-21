@@ -1,5 +1,13 @@
 # Project status
 
+ENG-023/024 final combined local archive passed 24 extracted-package checks / 79 pins and exact archive recovery. Current source remains Commercial RC3/schema 16 with unchanged runtime implementation. [Final checkpoint](CURRENT_CHECKPOINT.md) records the artifact checksum and remaining acceptance boundaries.
+
+ENG-023 adds actual commercial-profile browser evidence in Firefox, WebKit and Chrome: 65 audits each with required MFA, organization approval, domain proof fixture, keys/consent, one held API reservation with stable replay and recovery-code replay denial. No runtime implementation change was needed. This is a local TLS/proxy lab, not deployed/provider acceptance. [Evidence and limits](docs/16-engineering-history/2026-12-18-commercial-browser.md)
+
+ENG-022 adds passing Firefox/WebKit coverage (91 checks each), six accessibility fixes and reproducible Python SAST review over 34 runtime/core files. There are no unreviewed scanner findings; raw Bandit still reports seven medium/40 low context-reviewed findings and is retained. Screen-reader/full conformance and deployed acceptance remain open. [Evidence and limits](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+December 18 ENG-021: local Commercial RC3 schema 16 assurance passed 24 packaged invocations / 73 pins, expanded isolation/commercial handler/resilience checks, 11,520 HTTPS requests and pinned local upgrade/rollback. Full accessibility/security conformance, final deployed journeys and external launch gates remain open. [Evidence and limits](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 ENG-010 passed local remediation verification on Windows and isolated WSL for schema 15. The current Commercial RC3 candidate uses schema 16. Production acceptance remains blocked. [Current checkpoint](CURRENT_CHECKPOINT.md) · [Historical verification](docs/09-testing/REMEDIATION_VERIFICATION.md)
 
 | Record | Value |

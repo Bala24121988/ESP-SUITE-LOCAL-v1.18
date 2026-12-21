@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parent
 CHECKS = (
     ('verify_suite.py',),
     ('verify_suite.py', '--without-unix-server'),
+    ('verify_authorization.py',),
+    ('verify_resilience.py',),
     ('verify_scheduling.py',),
     ('verify_suite_tls.py',),
     ('verify_suite_unsubscribe.py',),
@@ -26,6 +28,7 @@ CHECKS = (
     ('verify_pilot_password.py',),
     ('verify_open_signup.py',),
     ('verify_commercial.py',),
+    ('verify_commercial_portals.py',),
     ('verify_client_billing.py',),
     ('verify_remediation.py',),
     ('verify_preview_security.py',),

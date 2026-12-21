@@ -1,5 +1,7 @@
 # Commercial RC3 security, tenant isolation and failure review
 
+December 18 ENG-022 supersedes the unexecuted-specialized-SAST gap below: Bandit 1.9.4 scanned 34 runtime/core files with no parse errors. All 47 findings (zero high) were traced and contextually reviewed. The review gate fails on changed source/unreviewed findings; raw output is preserved. Existing runtime/proxy/deployment limits remain. [Rationale and control matrix](../16-engineering-history/2026-12-18-security-accessibility.md)
+
 The review traced handler authorization, SQL tenant keys and transactions, provider and recipient inputs, delivery states and frontend rendering in the local export. Verification is documented per surface below. A passing fixture establishes the exercised input and role combination. Infrastructure, complete route permutations and provider acceptance remain open. [Threat model](THREAT_MODEL.md) · [Verification scope](../09-testing/REMEDIATION_VERIFICATION.md)
 
 | Area | Reviewed controls and observed evidence | Open assurance |

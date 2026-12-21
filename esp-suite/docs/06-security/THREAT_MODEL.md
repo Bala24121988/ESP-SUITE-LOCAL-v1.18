@@ -1,5 +1,12 @@
 # Threat model and defensive assessment
 
+The [ASVS requirement matrix](ASVS_5_0_MATRIX.csv) indexes all 345 requirements and their minimum levels from the [OWASP ASVS 5.0.0 English release](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv). Use the requirement ID to look up the normative text. Eight rows link selected local observations, and 337 await assessment. No row has a full conformance verdict. Evidence paths resolve from the application root. Official CSV SHA-256 is `98c8fe911b9edb403af8ee05d3ce8201ecac2659e313b053890a62847cdcf680`.
+
+
+ENG-022 adds specialized Bandit scanning and contextual review over all 34 runtime/core Python files (8,496 lines). Zero high; seven medium and 40 low findings retained with per-finding rationale and source hashes. Source or finding changes invalidate the review gate. Full ASVS, deployed vulnerability assessment and restricted service PATH/patch verification remain open. [Assessment and reproduction](../16-engineering-history/2026-12-18-security-accessibility.md)
+
+ENG-021 added real HTTP checks for foreign reads/IDs/media/exports, forged tenant fields, viewer/guest writes, stored editor resources, suspended workspaces and invalidated sessions. Denied mutations retained the exact logical database. Real commercial TLS/MFA, proxy-facing Host/Origin, secure headers and portal session separation passed. Full ASVS, specialized SAST and deployed controls remain unverified. [Evidence](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 | Record | Value |
 | --- | --- |
 | Document ID and revision | ESP-ENG-025 · rev. 1 |

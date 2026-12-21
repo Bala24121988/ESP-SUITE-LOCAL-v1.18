@@ -19,7 +19,7 @@ const python = process.env.ESP_BROWSER_PYTHON || 'python3';
 const chrome = process.env.ESP_BROWSER_CHROME || 'google-chrome';
 const temporaryRoot = await realpath(os.tmpdir());
 const profile = await mkdtemp(path.join(temporaryRoot, 'esp-chrome-'));
-const VIEWPORTS = {desktop: [1366, 900], wide: [1920, 1080], tablet: [768, 1024], mobile: [390, 844]};
+const VIEWPORTS = {desktop: [1366, 900], wide: [1920, 1080], tablet: [768, 1024], mobile: [390, 844], narrow: [320, 800]};
 // Routes captured at every viewport; all other routes are captured at desktop only.
 const RESPONSIVE = new Set(['/', '/tenants', '/queue', '/billing', '/contacts', '/campaigns', '/automation', '/templates/edit', '/access',
   '/pilot', '/client-plans', '/plans', '/request-workspace', '/signup']);
@@ -60,6 +60,8 @@ const AUDIT = `(() => {
     return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
   const name = el => (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') && document.getElementById(el.getAttribute('aria-labelledby'))?.textContent || el.textContent || el.title || el.value || '').trim();
   const issues = [];
+  if (!document.documentElement.lang) issues.push('document-language-missing');
+  if (!document.title.trim()) issues.push('document-title-missing');
   for (const el of document.querySelectorAll('input:not([type=hidden]), select, textarea')) {
     if (!visible(el) && !el.classList.contains('sr-only')) continue;
     const labelled = el.labels?.length || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.title;
@@ -202,7 +204,7 @@ try {
       if (tenant) routes.push(tenant);
     }
     for (const route of routes) {
-      const kinds = RESPONSIVE.has(route) ? ['desktop', 'wide', 'tablet', 'mobile'] : ['desktop'];
+      const kinds = RESPONSIVE.has(route) ? ['desktop', 'wide', 'tablet', 'mobile', 'narrow'] : ['desktop'];
       for (const kind of kinds) {
         await viewport(kind);
         await open(port, route);
@@ -219,6 +221,10 @@ try {
   await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
   interactions.firstTabIsSkipLink = await evaluate("document.activeElement.classList.contains('skip')");
+  interactions.skipLinkVisible = await evaluate("document.activeElement.getBoundingClientRect().top >= 0 && getComputedStyle(document.activeElement).outlineStyle !== 'none'");
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+  await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+  interactions.skipLinkTargetsMain = await evaluate("location.hash === '#main' && !!document.querySelector('main#main')");
   await open(adminPort, '/queue');
   const heldBefore = await evaluate("document.querySelectorAll('.confirm').length");
   interactions.confirmHiddenBeforeClick = await evaluate("getComputedStyle(document.querySelector('.confirm-pop button')).display === 'none' || !document.querySelector('.confirm').open");
@@ -233,12 +239,24 @@ try {
   interactions.manageRevealsForms = await evaluate("document.querySelectorAll('.row-manage[open] form').length");
   await open(customerPort, '/login');
   await login(customerPort, 'Customer owner');
+  await viewport('narrow');
+  await open(customerPort, '/contacts');
+  await evaluate("document.querySelector('.mobile-nav > summary').focus(); true");
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+  await delay(100);
+  interactions.mobileMenuKeyboardState = await evaluate("({open: document.querySelector('.mobile-nav').open, height: document.querySelector('.mobile-nav nav a').getBoundingClientRect().height, focused: document.activeElement.tagName})");
+  interactions.mobileMenuKeyboardOpens = interactions.mobileMenuKeyboardState.open && interactions.mobileMenuKeyboardState.height >= 24;
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+  interactions.mobileMenuKeyboardCloses = await evaluate("!document.querySelector('.mobile-nav').open");
+  await viewport('desktop');
   await open(customerPort, '/templates/edit');
   const collapsed = await evaluate("document.body.classList.contains('navigation-compact')");
   await evaluate("document.querySelector('#editor-nav-toggle').click(); true");
   interactions.editorRailExpands = collapsed && await evaluate("!document.body.classList.contains('navigation-compact') && document.querySelector('.desktop-nav .nav-label').getBoundingClientRect().width > 20");
   report.interactions = interactions;
-  assert(interactions.firstTabIsSkipLink && interactions.confirmHiddenBeforeClick && interactions.confirmVisibleAfterClick
+  assert(interactions.firstTabIsSkipLink && interactions.skipLinkVisible && interactions.skipLinkTargetsMain
+    && interactions.mobileMenuKeyboardOpens && interactions.mobileMenuKeyboardCloses
+    && interactions.confirmHiddenBeforeClick && interactions.confirmVisibleAfterClick
     && interactions.manageRevealsForms === 3 && interactions.editorRailExpands, JSON.stringify(interactions));
 
   // Pilot phase: registrations, plan catalog, public plans and client billing over the offline payment fixture.
@@ -251,7 +269,7 @@ try {
   await until(() => pilotStartup.includes('Customer Workspace at'));
   async function sweep(portal, port, routes) {
     for (const route of routes) {
-      const kinds = RESPONSIVE.has(route) ? ['desktop', 'wide', 'tablet', 'mobile'] : ['desktop'];
+      const kinds = RESPONSIVE.has(route) ? ['desktop', 'wide', 'tablet', 'mobile', 'narrow'] : ['desktop'];
       for (const kind of kinds) {
         await viewport(kind);
         await open(port, route);
@@ -325,6 +343,9 @@ try {
   await writeFile(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({label, browser: report.browser, captures: report.pages.length, interactions: report.interactions,
     consoleErrors: report.consoleErrors.length, pagesWithoutInter: report.pagesWithoutInter, issueTotals: totals}));
+  assert.equal(Object.keys(totals).length, 0, 'Rendered UI findings; see report.json');
+  assert.equal(report.consoleErrors.length, 0, 'Browser errors; see report.json');
+  assert.equal(report.pagesWithoutInter, 0, 'Portal font failed to load; see report.json');
 } finally {
   socket?.close();
   // Closing standard input lets the pilot launcher remove its temporary workspace before exiting.

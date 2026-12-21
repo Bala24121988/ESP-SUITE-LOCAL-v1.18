@@ -1,0 +1,48 @@
+PASS: 79 reviewed source and asset checksums
+PASS: shared tenant, scoped portal sign-in, API, campaign and automation holds, suppression, sandbox checkout, suspension, persistence and snapshot restore
+PASS: shared tenant, scoped portal sign-in, API, campaign and automation holds, suppression, sandbox checkout, suspension, persistence and snapshot restore
+PASS: foreign tenant reads/IDs/media, forged tenant scope, viewer and guest writes, team session invalidation and suspended workspace writes
+test_busy_database_returns_retryable_api_response_without_partial_write (__main__.Resilience.test_busy_database_returns_retryable_api_response_without_partial_write) ... ok
+test_concurrent_quota_rejection_and_replay_do_not_leak_reservations (__main__.Resilience.test_concurrent_quota_rejection_and_replay_do_not_leak_reservations) ... ok
+test_scheduler_batch_bound_and_restart_progress (__main__.Resilience.test_scheduler_batch_bound_and_restart_progress) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.465s
+
+OK
+PASS: scheduled holds, durable restart, policy rollback, revocation, pause/cancel, and v1 migration
+PASS: both TLS portals, certificate verification, same-origin forms, secure cookies, session invalidation, enforced MFA enrollment and recovery
+PASS: suite campaign one-click headers, HTTPS POST, GET safety, token replay, consent, and tenant isolation
+PASS: consent filters, contact tags, saved audiences, immutable snapshots, review and scheduler enforcement
+PASS: demo signup publication, explicit consent, confirmation replay, list enrollment, expiry and suppression
+PASS: scoped personalization, safe HTML, text fallback, pinned revisions, and stable MIME retry
+PASS: visual editor roles, stale writes, tenant images and blocks, accessible rendering and stable held inline MIME
+PASS: credit grants, retry and refund, mocked OpenAI request, ready-made sections, social links, SMS and WhatsApp consent, hold and cancellation
+PASS: suite Postal-shaped receipts, signed delivery and failure, late policy, scoped feedback and safe replay
+PASS: demo workspace request, approval and atomic duplicates, scoped UTC reports and CSV exports
+PASS: pilot invites, expiry, approval, tenant scope, secure proxy origin, sample-only held onboarding and idempotency
+PASS: schema migration, password-only pilot sign-in, MFA, invite registration, and session revocation
+PASS: open sign-up, exploring limits, approval request, platform review, decline, throttling, commercial sign-up and v16 migration
+PASS: commercial startup, MFA, organization approval, DNS ownership, held API/campaign/automation, and scoped reporting
+PASS: 25 commercial authenticated routes, real private admin TLS, proxy Host/Origin, password/MFA enrollment, approval, secure headers, portal separation and zero sample or sent messages
+PASS: scoped plans and receipts, durable signed payment intake, invoice and period verification, refunds, cancellation and replay
+test_ai_concurrent_last_credit (__main__.Remediation.test_ai_concurrent_last_credit) ... ok
+test_ai_expired_retry_commits_exactly_once (__main__.Remediation.test_ai_expired_retry_commits_exactly_once) ... ok
+test_ai_same_request_recovers_without_cross_tenant_credit (__main__.Remediation.test_ai_same_request_recovers_without_cross_tenant_credit) ... ok
+test_ai_timeout_and_rollback (__main__.Remediation.test_ai_timeout_and_rollback) ... ok
+test_local_workspace_labels_legacy_billing_and_sending_records (__main__.Remediation.test_local_workspace_labels_legacy_billing_and_sending_records) ... ok
+test_malformed_provider_snapshot_does_not_stop_reconciliation (__main__.Remediation.test_malformed_provider_snapshot_does_not_stop_reconciliation) ... ok
+test_portals_allocate_ids_and_keep_existing_references (__main__.Remediation.test_portals_allocate_ids_and_keep_existing_references) ... ok
+test_refund_before_charge_is_durable (__main__.Remediation.test_refund_before_charge_is_durable) ... ok
+test_refund_intake_and_application_rollback (__main__.Remediation.test_refund_intake_and_application_rollback) ... ok
+test_schema14_restore_carries_webhooks_and_usage (__main__.Remediation.test_schema14_restore_carries_webhooks_and_usage) ... ok
+test_usage_query_plan_and_time_window (__main__.Remediation.test_usage_query_plan_and_time_window) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 4.064s
+
+OK
+PASS: preview loopback, Host and Origin, CSRF, browser headers, session rotation and invalidation, credential secrecy, throttling
+PASS: isolated roles, review, limits, demo DNS, credentials, queue, suppression, billing, staff revocation, MFA, recovery and audit
+PASS: isolated customer roles, tenant separation, team, consent, templates, domain and key lifecycle, campaign simulation, late suppression, CSV list import, scheduled audience, transactional and workflow idempotence, analytics, usage, and billing
+PASS: integrated suite packaged acceptance checks

@@ -1,17 +1,14 @@
 # Next engineering tasks
 
-The next local work extends ENG-003 tenant-role and accessibility coverage, then covers representative stress and startup migration behavior. External work includes formal Postal release-pin approval, deployed HTTPS and real DNS verification, and hosted Razorpay Test Mode. A06 and A12 remain open. A11 is **CLOSED — OWNER-APPROVED RECOVERY EXCEPTION**. [Production handoff](docs/00-project-management/PRODUCTION_SERVER_HANDOFF.md) · [Readiness](PRODUCTION_READINESS.md)
+Current at 2026-12-18 09:43 UTC / 15:13 IST. The [checkpoint](CURRENT_CHECKPOINT.md) retains the accepted ENG-021 through ENG-024 history, including the three commercial browser journeys and bounded capacity measurement.
 
-| Record | Value |
+| Open task | Evidence needed for closure |
 | --- | --- |
-| Document ID and revision | ESP-ENG-004 · rev. 1 |
-| Application | v1.18 export label · SQLite schema 13 |
-| Created / updated | 2026-12-15 / 2026-12-15T14:22+05:30 |
-| Responsible role | ESP engineering |
-
-1. ENG-003. Expand rendered browser and accessibility checks and complete the tenant-role and resource matrix alongside the passing packaged results.
-2. ENG-005. Extend the passing 960-request mixed HTTPS workload to sustained reporting and held queue load, including backpressure and release rollback. Agree capacity acceptance targets.
-3. ENG-006 and ENG-007. Verify RC3 against the approved commercial HTTPS proxy, restricted operating account and DNS resolver. Use the separate hosted merchant sandbox and obtain the outstanding production records for A06 and A12. [Dependency order and acceptance evidence](docs/00-project-management/TASK_TRACKER.md)
-4. Public registration. Complete mailbox ownership verification using an approved verification-mail path before including public sign-up in commercial acceptance. [Known issue SIGNUP-0001](KNOWN_ISSUES.md)
+| ENG-003 accessibility | Execute the [assistive technology protocol](docs/09-testing/ASSISTIVE_TECH_ACCEPTANCE.md) with an actual reader and complete the WCAG assessment. |
+| ENG-003 security | Assess the applicable controls in the [ASVS matrix](docs/06-security/ASVS_5_0_MATRIX.csv), including controls specific to deployment. |
+| ENG-005 operations | Approved workload, soak duration and topology, deployed monitoring, backup and release-specific rollback evidence. Carry the A11 recovery exception into A12. |
+| ENG-006 commercial deployment | Approved staging HTTPS/proxy, restricted service account, real DNS ownership and hosted merchant Test Mode evidence against the candidate. |
+| ENG-007 commissioning | A06 requires authenticated asynchronous DSN, complaint and Yahoo routing confirmation, deployed one-click and delivered MIME evidence. Await Yahoo. A12 requires release/configuration pins and written owner acceptance. Preserve delivery holds. |
+| SIGNUP-0001 public registration | An approved verification-mail path and mailbox ownership checks before enabling public signup commercially. |
 
 [Scope, findings, dependencies, verification and revision record](docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](docs/00-project-management/TASK_TRACKER.md)

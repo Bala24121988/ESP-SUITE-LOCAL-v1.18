@@ -1,5 +1,13 @@
 # Test register and evidence index
 
+ENG-024: the bounded 16-client / 1.2M-contact workload exited 0 with 19,200 requests, 2,400 held reservations/replays, zero failures/dispatch and clean integrity/FKs. [Raw result and scope](../16-engineering-history/2026-12-18-capacity.md). The previous ENG-021 load, contention and recovery evidence remains credited at its original scope.
+
+ENG-023 adds three-engine actual commercial TLS/proxy browser journeys (65 audits each), three-role MFA, approval, consent/credentials, held/replayed API admission, MIME headers and recovery replay denial. Failed harness/fixture runs are retained. Actual AT speech remains unexecuted; deployment/provider evidence stays separate. [Reports and protocol](../16-engineering-history/2026-12-18-commercial-browser.md)
+
+ENG-022: Firefox/WebKit each passed 91 automated accessibility/state checks; final reports have zero violations, overflow, JS errors, external requests or unresolved reviews. Six accessibility fixes, 34-file SAST/context review, stale-review rejection and Windows baseline passed. Source manifest now has 76 entries; final artifact/recovery and Chrome regression evidence are recorded in [ENG-022](../16-engineering-history/2026-12-18-security-accessibility.md).
+
+ENG-021: 73 source pins and 24 packaged invocations passed, including new authorization, resilience (three cases) and commercial runtime (25 routes) verifiers. Windows baseline, 124-capture Chrome/Edge matrices, 11,520 HTTPS requests and archive-based recovery passed at their recorded scopes. [Commands, raw logs, failures, final artifact/keyboard evidence and limits](../16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 The current candidate is Commercial RC3 with schema 16. The [remediation verification record](REMEDIATION_VERIFICATION.md) holds the schema 15 results. The [production handoff](../00-project-management/PRODUCTION_SERVER_HANDOFF.md) records the subsequent isolated Postal signing pass.
 
 Commercial RC3 results supersede this v1.18 test run for the integrated checkout. See [RC3 verification](../16-engineering-history/2026-12-15-rc3-integration.md) for the 19 packaged checks, schema 14 upgrade, and commercial listener smoke.

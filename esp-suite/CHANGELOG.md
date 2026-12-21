@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-18 Independent browser accessibility and security scan (ENG-022)
+
+- Fix six shared accessibility findings, including keyboard access to scrolling tables and password-step labeling.
+- Add Firefox/WebKit axe and keyboard checks plus isolated Bandit scanning with source-pinned contextual review.
+- Keep previous artifact/failure evidence and external launch gates. [Evidence](docs/16-engineering-history/2026-12-18-security-accessibility.md)
+
+## 2026-12-18 Local commercial release assurance (ENG-021)
+
+- Return safe API 503 responses on SQLite failures; bound API busy waits and pending connections.
+- Wrap long panel addresses at 320 CSS pixels.
+- Add tenant/resource authorization, real commercial TLS/MFA and resilience verification, repeated HTTPS measurement and checksum-reviewed packaging/recovery tooling.
+- Local checks passed; A06/A12 and deployed acceptance remain open. [Evidence](docs/16-engineering-history/2026-12-18-local-commercial-readiness.md)
+
 ## 2026-12-16 Paid plan required for self-service approval (ENG-018)
 
 - New owners choose and pay for a plan before they can submit a workspace for approval. Super Admin rechecks payment when approving the workspace. Existing customers have a dedicated sign-in entry point.
