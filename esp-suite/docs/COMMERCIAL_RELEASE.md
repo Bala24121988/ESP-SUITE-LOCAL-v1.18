@@ -1,5 +1,12 @@
 # ESP Customer Workspace commercial release candidate
 
+## Verification email for hosted public signup
+
+ENG-026 requires mailbox verification for new public signups on commercial, TLS or proxy-origin portals. Configure the operator-approved transactional relay with ESP_SIGNUP_SMTP_HOST, ESP_SIGNUP_SMTP_FROM, ESP_SIGNUP_SMTP_USER and ESP_SIGNUP_SMTP_PASSWORD in the service environment. ESP_SIGNUP_SMTP_PORT defaults to 465 (implicit TLS). The configuration check validates local settings without sending mail. Test on the approved staging hostname with a controlled mailbox before publishing.
+
+Visitors request a code, enter it with their signup details, then sign in to choose a plan. A code expires after ten minutes. Duplicate requests during its lifetime reuse the outstanding message. Restarting the service expires pending codes. Existing accounts retain their current status. The plain loopback pilot supports synthetic signup without a relay. Verification mail uses a dedicated sender configured by the operator. Campaign delivery remains held.
+
+
 December 18 local release tooling: `python3 -B build_candidate.py OUTPUT.zip` packages checksum-reviewed source/assets and Markdown, excluding workspace data. The ZIP has PACKAGE_SHA256SUMS, BUILD_INFO.json and an archive SHA-256 sidecar. Rehearse exact previous/candidate archives with `verify_release_recovery.py` in the isolated environment. Local schema 15-to-16 upgrade/rollback passed. Keep public sign-up disabled for commercial launch until mailbox ownership verification has an approved mail path. [Release evidence and open gates](16-engineering-history/2026-12-18-local-commercial-readiness.md)
 
 This candidate provides Super Admin and Customer Workspace with separate email, password, and authenticator screens. The dedicated commercial profile requires MFA enrollment. Organizations can register by invitation or use the public sign-up flow when enabled. A self-registered owner must complete a paid plan checkout before submitting their workspace for Super Admin approval. The organization supplies its own sender domains, contacts and templates.

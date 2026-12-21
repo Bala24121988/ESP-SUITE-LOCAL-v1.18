@@ -1,6 +1,6 @@
 {
   "task": "ENG-022",
-  "reviewed_utc": "2026-12-18",
+  "reviewed_utc": "2026-12-21",
   "tool": "Bandit 1.9.4",
   "scope": "All application Python modules and core helpers; standalone verification/measurement/build tools excluded. Source hashes require fresh review when files change. Findings remain in raw evidence, with no nosec or global rule exclusions.",
   "source_sha256": {
@@ -18,10 +18,10 @@
     "core/postal_late_policy.py": "43d1538dc48173db4f17b17f05e79fb7b4901b3e5fffbdc4ce6082e975668486",
     "core/postal_receipt.py": "1f8e7adf07108b103984266d6c5cae4dc17a18213581f8723dd61e65fe676ba8",
     "customer.py": "69d8c666d899de52f82d1bb673bb9c814e1c7408906f694ba64fe4e12da8f91b",
-    "customer_views.py": "89335a0368c767a1ed08ddba1c534102abdae23c5693487a9c14ee0b8a90a17b",
+    "customer_views.py": "1c962df96719a02a248075926950ee7b7a6ecfc1e6d7b0e8b344da8a8420d799",
     "identity.py": "17163c1bbd83236e140d473909fbc3a0a97f60bd3c03414a8e116791de1a3d36",
     "model.py": "5b0134913a804cacf964b034342a90ec3afa695217684736cf226522e7cdcacf",
-    "suite.py": "a701f62037e801c0692a958272a209122d9acec88467fb72045734334c86d12b",
+    "suite.py": "665b66fd82094eca13e53242631f16730268d74e1e185b4583855b9486265040",
     "suite_ai.py": "bc56f5bf1409f734dbc02b5bd40dbebf8b788eb8f8ff6ca54c6b18712b30abf1",
     "suite_billing.py": "d15b82576c222ef6b11c50c992159c4aa91c0e34cf6c42f60e7f68f527b30020",
     "suite_campaigns.py": "760cd5df5d8d20548f6817b6d233744f194ff6a4511977eb1146e66ae24dd09e",
@@ -37,7 +37,8 @@
     "suite_scheduler.py": "1668d45518eb13071e511e9fe37936beb94fac1ede01c7db8d5bda4c3aab32f0",
     "suite_signup.py": "be93d61183298c3f840235eba757a323b3129ecd32a0e6b899536ba818117c8b",
     "suite_templates.py": "4be065df4210960df4e65c750ce779a341a1b3dc87e004b1a110cbcf65fac688",
-    "views.py": "3dc22912b3777a9b707616b8b80810265d349b71264b0fe593dc0bb96642c89d"
+    "views.py": "3dc22912b3777a9b707616b8b80810265d349b71264b0fe593dc0bb96642c89d",
+    "suite_mailbox.py": "a9e7624e1ef5d038588032ad4c3087e7672beb4b8bdb5387768d3ee4895c5984"
   },
   "findings": [
     {
@@ -340,7 +341,7 @@
     {
       "path": "customer_views.py",
       "test_id": "B608",
-      "line_number": 705,
+      "line_number": 712,
       "function": "delivery_report",
       "scanner_severity": "MEDIUM",
       "disposition": "context-reviewed",

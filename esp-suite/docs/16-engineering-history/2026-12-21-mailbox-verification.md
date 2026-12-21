@@ -1,0 +1,9 @@
+# ENG-026 hosted signup mailbox verification
+
+2026-12-21 05:06 UTC / 10:36 IST. Previous checkpoint ENG-025. Added suite_mailbox.py and updated suite.py and customer_views.py to verify the destination before public account creation. A single server process owns short-lived code digests and a bounded send window. Only configured implicit-TLS SMTP is used. The form does not expose or store passwords or codes in error pages. Workspace creation and consumption are serialized in the existing customer mutation path. Existing accounts and separate admin invitations retain their own flows.
+
+Updated verify_open_signup.py, verify_commercial.py, SOURCE_SHA256SUMS, BANDIT_REVIEW.json and the commercial runbook. Ran python3 -B verify_open_signup.py and python3 -B verify_commercial.py in a WSL loopback-only namespace. Both passed. The 35-file Bandit assessment passed with all 47 raw findings reviewed, no new findings and no scan errors. Mock SMTP verifies message construction and TLS options in the packaged tests. No external mail or payment was initiated.
+
+Owner identified Hostinger as the VPS provider. Read-only inventory using the configured hostinger-esp SSH alias stopped at public-key authentication. No remote command ran. Hosted DNS, sender authorization, merchant account status and deployed evidence are unresolved.
+
+ENG-026, 2026-12-21 05:08 UTC / 10:38 IST. Hosted public registration now verifies the mailbox before creating an account. New candidate SHA-256 `609351bb79820b119fa6a1ccb391dd4ae3caccb19437d1d3c09eb8555b2f17ce`. Extracted release suite passed in 61.272 s, 80 pins, upgrade and rollback passed. Staging SSH authentication, approved verification sender, hosted checkout and live billing remain outstanding. Ran verify_release_recovery.py with the previous schema-15 ZIP and ENG-026 ZIP, --report and --package-log in the loopback namespace (exit 0). [Artifact verification](../09-testing/evidence/eng026/final-artifact.json).

@@ -79,7 +79,7 @@ REGISTRATION_STATES = {'invited': ('Invited', 'neutral'), 'registered': ('Explor
                        'declined': ('Declined', 'danger'), 'revoked': ('Revoked', 'neutral')}
 
 
-def signup_form(message='', fields=None, *, commercial=False, done=False):
+def signup_form(message='', fields=None, *, commercial=False, done=False, verify_email=False):
     """Public sign-up for a personal or organization workspace that is reviewed before it can send."""
     if done:
         return '''<section class="login panel pilot-registration"><h1>Your workspace is ready to explore</h1>
@@ -88,13 +88,20 @@ def signup_form(message='', fields=None, *, commercial=False, done=False):
     fields = fields or {}
     sample_confirmation = '' if commercial else ('<label class="check-field"><input type="checkbox" '
                             'name="pilot_held" value="yes" required> I’ll use sample data in the pilot.</label>')
+    request_code = code_input = ''
+    if verify_email:
+        request_code = ('<form method="post" action="/signup/code"><label>Email for verification'
+                        '<input type="email" name="email" maxlength="254" autocomplete="email" required></label>'
+                        '<button>Send verification code</button></form>')
+        code_input = ('<label>Verification code<input name="verification_code" maxlength="32" required '
+                      'autocomplete="one-time-code" spellcheck="false"></label>')
     return f'''<section class="login panel pilot-registration"><h1>Create your workspace</h1>
-<p>Sign up for yourself or your organization. After signing in, choose a plan in Billing. Sending requires workspace approval.</p>{notice(message)}
+<p>Sign up for yourself or your organization. After signing in, choose a plan in Billing. Sending requires workspace approval.</p>{notice(message)}{request_code}
 <form method="post" action="/signup" class="pilot-registration-form">
 <label>Organization name (optional)<input name="name" maxlength="120" autocomplete="organization" value="{esc(fields.get('name', ''))}"></label>
 <label>Your name<input name="owner" maxlength="80" required autocomplete="name" value="{esc(fields.get('owner', ''))}"></label>
 <label>Email address<input type="email" name="email" maxlength="254" required autocomplete="email" value="{esc(fields.get('email', ''))}"></label>
-{views.password_inputs(confirm=True)}
+{code_input}{views.password_inputs(confirm=True)}
 {sample_confirmation}
 <button class="primary">Create workspace</button></form>
 <p>Already have an account? <a href="/login">Sign in</a> · <a href="/plans">Compare plans</a></p></section>'''

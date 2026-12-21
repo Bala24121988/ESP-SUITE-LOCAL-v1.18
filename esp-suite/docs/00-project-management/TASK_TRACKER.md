@@ -11,6 +11,7 @@ ENG-021 (December 18): local assurance increment implemented and tested: 24 pack
 
 | ID | Work and owner role | Dependencies | Status | Acceptance evidence |
 | --- | --- | --- | --- | --- |
+| ENG-026 | Hosted signup mailbox verification | ENG-025 | Local implementation and isolated tests | [Engineering record](../16-engineering-history/2026-12-21-mailbox-verification.md) |
 | ENG-025 | Public individual and organization signup, login and plan checkout | ENG-018, schema 16 | Local checkout verified | [Engineering record](../16-engineering-history/2026-12-18-personal-signup.md) |
 | ENG-023 | Actual commercial TLS/proxy browser journeys and AT protocol | ENG-022, isolated Playwright/axe, disposable TLS fixture | Three engines passed 65 audits each plus targeted QR checks; combined 24-invocation/79-pin archive passed. Actual reader blocked by desktop tooling. | [Evidence and exact limitations](../16-engineering-history/2026-12-18-commercial-browser.md) |
 | ENG-024 | Larger bounded local capacity measurement | Existing measured tool, synthetic contacts, held delivery | Local workload passed: 19,200 requests, no failures/dispatch, integrity/FKs clean | [Evidence and limits](../16-engineering-history/2026-12-18-capacity.md); production targets unaccepted. |

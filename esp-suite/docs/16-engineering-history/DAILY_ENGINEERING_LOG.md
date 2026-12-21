@@ -1,5 +1,7 @@
 # Daily engineering log
 
+ENG-026, 2026-12-21 05:08 UTC / 10:38 IST. Hosted public registration now verifies the mailbox before creating an account. New candidate SHA-256 `609351bb79820b119fa6a1ccb391dd4ae3caccb19437d1d3c09eb8555b2f17ce`. Extracted release suite passed in 61.272 s, 80 pins, upgrade and rollback passed. Staging SSH authentication, approved verification sender, hosted checkout and live billing remain outstanding.
+
 2026-12-18 09:43 UTC / 15:13 IST, ENG-003 following ENG-024. Reconciled NEXT_TASKS.md, indexed the official ASVS 5.0.0 English requirements in docs/06-security/ASVS_5_0_MATRIX.csv and linked the matrix from THREAT_MODEL.md. PowerShell invoked Python 3 with `py -3 -B -` to compare the archive SHA-256 to final-artifact.json, compare its SOURCE_SHA256SUMS to the checkout, and hash every pinned working file (79 matched, exit 0). Python csv.DictReader compared all 345 unique requirement IDs and levels with the tagged OWASP CSV (exit 0). Eight controls carry partial local observations. Full assessment and deployed acceptance remain open. No candidate bytes changed.
 
 

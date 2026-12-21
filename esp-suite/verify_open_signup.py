@@ -5,11 +5,14 @@ from http.client import HTTPConnection
 from pathlib import Path
 import re
 import socket
+import ssl
+from unittest.mock import patch
 import time
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
 from urllib.parse import urlencode
 
+import suite_mailbox
 import identity
 import model
 import suite
@@ -267,10 +270,60 @@ def exercise(path, admin_server, portal, closed, admin_codes):
     assert status == 429 and 'Too many sign-ups' in page and tenant_of(path, 'owner@late.example.test') is None
 
 
+def check_smtp_message():
+    env = {'ESP_SIGNUP_SMTP_HOST': 'smtp.example.test', 'ESP_SIGNUP_SMTP_FROM': 'signup@example.test',
+           'ESP_SIGNUP_SMTP_USER': 'fixture', 'ESP_SIGNUP_SMTP_PASSWORD': 'fixture'}
+    with patch('suite_mailbox.smtplib.SMTP_SSL') as transport:
+        mailbox = suite_mailbox.configured(env)
+        mailbox.request('synthetic@example.test')
+        args, options = transport.call_args
+        assert args == ('smtp.example.test', 465)
+        assert options['context'].check_hostname and options['context'].verify_mode == ssl.CERT_REQUIRED
+        client = transport.return_value.__enter__.return_value
+        client.login.assert_called_once_with('fixture', 'fixture')
+        (message,), envelope = client.send_message.call_args
+        assert envelope == {'from_addr': 'signup@example.test', 'to_addrs': ['synthetic@example.test']}
+        code = re.search(r'\b[a-f0-9]{32}\b', message.get_content())[0]
+        mailbox.check('synthetic@example.test', code)
+
+
+def check_verification(path, server, delivered, now):
+    client = Client(server)
+    email = 'verified@personal.example.test'
+    fields = {'owner': 'New Owner', 'email': email, 'password': PASSWORD, 'confirm': PASSWORD, 'pilot_held': 'yes'}
+    assert 'Send verification code' in client.page('/signup')
+    assert client.request('/signup', fields)[0] == 400
+    assert tenant_of(path, email) is None
+    assert client.request('/signup/code', {'email': email}, origin='https://other.test')[0] == 403
+    status, _, body = client.request('/signup/code', {'email': email.upper()})
+    assert status == 200 and len(delivered) == 1 and delivered[0][0] == email
+    code = delivered[0][1]
+    assert code not in body and client.request('/signup/code', {'email': email})[0] == 200 and len(delivered) == 1
+    assert client.request('/signup', fields | {'email': 'other@example.test', 'verification_code': code})[0] == 400
+    now[0] += server.mailbox.lifetime
+    assert client.request('/signup', fields | {'verification_code': code})[0] == 400
+    assert client.request('/signup/code', {'email': email})[0] == 200 and len(delivered) == 2
+    fields['verification_code'] = delivered[1][1]
+    assert client.request('/signup', fields | {'confirm': 'mismatch'})[0] == 400
+    assert client.request('/signup', fields)[0] == 201
+    assert 'current verification code' in client.request('/signup', fields)[2]
+    client.login(email, PASSWORD)
+    assert 'choose-plan' in client.page('/billing')
+    server.mailbox.send_limit = 1
+    assert client.request('/signup/code', {'email': 'new@example.test'})[0] == 400
+    now[0] += server.mailbox.lifetime
+    def unavailable(email, code):
+        raise OSError('Synthetic mail outage')
+    server.mailbox.deliver = unavailable
+    assert 'temporarily unavailable' in client.request('/signup/code', {'email': 'new@example.test'})[2]
+    assert 'new@example.test' not in server.mailbox.pending
+
+
 def main():
     assert __debug__ and [name for _, name in socket.if_nameindex()] == ['lo']
     with TemporaryDirectory(prefix='esp-open-signup-') as folder, ExitStack() as stack:
         root = Path(folder)
+        check_smtp_message()
         check_migration(root / 'migration')
         check_commercial(root / 'commercial')
         (root / 'suite').mkdir()
@@ -282,7 +335,11 @@ def main():
                                                          open_signup=open_signup))
                    for handler, open_signup in ((suite.SuiteAdminHandler, False), (suite.SuiteCustomerHandler, True),
                                                 (suite.SuiteCustomerHandler, False))]
-        for server in servers:
+        delivered, now = [], [1000]
+        mailbox = suite_mailbox.MailboxVerification(lambda email, code: delivered.append((email, code)), lambda: now[0])
+        verified = stack.enter_context(suite.SuiteServer(0, path, suite.SuiteCustomerHandler, lock, pilot=True,
+                                      password_auth=True, open_signup=True, mailbox=mailbox))
+        for server in [*servers, verified]:
             worker = Thread(target=server.serve_forever)
             worker.start()
             stack.callback(worker.join)
@@ -294,7 +351,8 @@ def main():
         else:
             raise AssertionError('Open sign-up started without the pilot portal.')
         exercise(path, *servers, admin_codes)
-    print('PASS: open sign-up, exploring limits, approval request, platform review, decline, throttling, commercial sign-up and v16 migration')
+        check_verification(path, verified, delivered, now)
+    print('PASS: mailbox verification, expiry, replay, outage, verified login and billing, open sign-up, exploring limits, approval request, platform review, decline, throttling, commercial sign-up and v16 migration')
 
 
 if __name__ == '__main__':

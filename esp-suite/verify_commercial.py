@@ -170,7 +170,13 @@ def main():
                                      'RAZORPAY_WEBHOOK_SECRET': 'synthetic test webhook secret',
                                      'RAZORPAY_PREVIOUS_WEBHOOK_SECRET': '',
                                      'ESP_RAZORPAY_PLAN_MAP': '{"growth.annual":"plan_testfixture01"}'}):
-            cli(*args, '--razorpay-test', '--open-signup', '--check-commercial')
+            with patch.dict(os.environ, {'ESP_SIGNUP_SMTP_HOST': ''}):
+                cli(*args, '--razorpay-test', '--open-signup', '--check-commercial', error='requires verification SMTP')
+            with patch.dict(os.environ, {'ESP_SIGNUP_SMTP_HOST': 'relay.example.test',
+                                         'ESP_SIGNUP_SMTP_FROM': 'signup@example.test',
+                                         'ESP_SIGNUP_SMTP_USER': 'fixture', 'ESP_SIGNUP_SMTP_PASSWORD': 'fixture',
+                                         'ESP_SIGNUP_SMTP_PORT': '465'}):
+                cli(*args, '--razorpay-test', '--open-signup', '--check-commercial')
         assert not data.exists()
         cli(*args, error='Initialize the commercial workspace')
         cli('--init-workspace', '--data-dir', data)

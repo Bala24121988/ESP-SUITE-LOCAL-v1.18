@@ -30,6 +30,7 @@ import suite_ai
 import suite_channels
 import suite_campaigns
 import suite_delivery_lab
+import suite_mailbox
 import suite_messages
 import suite_payment_inbox
 import suite_pilot
@@ -561,8 +562,20 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return super().render(page, session, status=status, message=message, result=result)
 
     def workspace_signup_page(self, message='', fields=None, *, status=HTTPStatus.OK, done=False):
-        content = customer_views.signup_form(message, fields, commercial=self.server.commercial, done=done)
+        content = customer_views.signup_form(message, fields, commercial=self.server.commercial, done=done,
+                                             verify_email=self.server.mailbox is not None)
         return self.reply(status, suite_customer_layout('Create your workspace', content))
+
+    def signup_code(self):
+        if not self.allowed_post_origin():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            email = self.read_form().get('email', '')
+            self.server.mailbox.request(email)
+        except ValueError as error:
+            return self.workspace_signup_page(str(error), status=HTTPStatus.BAD_REQUEST)
+        return self.workspace_signup_page('Check your inbox for a verification code. It expires in ten minutes.',
+                                          {'email': email})
 
     def signup_submit(self):
         if not self.allowed_post_origin():
@@ -578,7 +591,11 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         fields = {}
         try:
             fields = self.read_form()
+            if self.server.mailbox:
+                self.server.mailbox.check(fields.get('email', ''), fields.get('verification_code', ''))
             suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial)
+            if self.server.mailbox:
+                self.server.mailbox.consume(fields['email'])
         except (ValueError, sqlite3.IntegrityError) as error:
             message = 'The workspace could not be created.' if isinstance(error, sqlite3.IntegrityError) else str(error)
             kept = {key: fields.get(key, '') for key in ('name', 'owner', 'email')}
@@ -846,6 +863,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return super().apply_operation(page, tenant, session, form)
 
     def do_POST(self):
+        if self.path == '/signup/code' and self.server.open_signup and self.server.mailbox:
+            return self.signup_code()
         if self.path == '/billing/razorpay-webhook':
             return self.billing_webhook()
         if self.path == '/billing' and self.server.pilot:
@@ -1258,10 +1277,13 @@ class SuiteServer(app.Preview):
 
     def __init__(self, port, database, handler, mutations, *, tls=None, require_mfa=False, delivery_lab=None,
                  demo_signup=False, ai_mode='', ai_provider=None, pilot=False, pilot_origin='', payment_provider=None,
-                 pause_checkout=False, secure_staging=False, password_auth=False, commercial=False, open_signup=False):
+                 pause_checkout=False, secure_staging=False, password_auth=False, commercial=False, open_signup=False, mailbox=None):
         customer_portal = issubclass(handler, SuiteCustomerHandler)
         if open_signup and (not pilot or not customer_portal or not password_auth):
             raise ValueError('Open sign-up requires a pilot or commercial customer portal with password sign-in.')
+        if open_signup and (commercial or pilot_origin or tls) and mailbox is None:
+            raise ValueError('Hosted open signup requires mailbox verification.')
+        self.mailbox = mailbox
         self.open_signup = open_signup
         self.signups = deque()
         if pilot_origin and (not pilot or not customer_portal or tls is not None):
@@ -1483,6 +1505,8 @@ def main():
         ai_provider = partial(suite_ai.openai_draft, key, ai_model)
     try:
         tls = load_tls(args.tls_cert, args.tls_key) if args.tls_cert else None
+        mailbox = (suite_mailbox.configured(os.environ) if args.open_signup and
+                   (args.commercial or args.pilot_origin or tls) else None)
         if args.check_commercial:
             print('Commercial configuration parsed. Admin TLS loaded and customer HTTPS origin validated.')
             return
@@ -1537,7 +1561,7 @@ def main():
                                  demo_signup=args.demo, ai_mode=ai_mode, ai_provider=ai_provider,
                                  pilot=args.pilot, pilot_origin=args.pilot_origin or '', payment_provider=payment_provider,
                                  pause_checkout=args.pause_checkout, secure_staging=args.secure_staging,
-                                 password_auth=True, commercial=args.commercial, open_signup=args.open_signup) as portal:
+                                 password_auth=True, commercial=args.commercial, open_signup=args.open_signup, mailbox=mailbox) as portal:
                     management.pilot_customer_origin = portal.browser_origin
                     print(f'Super Admin at {management.scheme}://127.0.0.1:{management.server_port}/', flush=True)
                     print(f'Customer Workspace at {portal.browser_origin}/', flush=True)
