@@ -1,0 +1,11 @@
+[Unit]
+Description=Check GitHub Main for a new ESP release every minute
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=esp-autodeploy.service
+
+[Install]
+WantedBy=timers.target
