@@ -410,9 +410,9 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <input type="hidden" id="editor-library" value="{esc(json.dumps(library))}">
 <div class="editor-actions editor-toolbar" role="group" aria-label="Editor actions">
 <div class="editor-title"><a class="breadcrumb" href="/templates">Templates</a><h1>Email editor</h1>{context}</div>
-<div class="editor-history"><button class="quiet" type="button" id="editor-undo" disabled>Undo</button>
-<button class="quiet" type="button" id="editor-redo" disabled>Redo</button></div>
-<p id="editor-dirty" class="muted" role="status"></p><button type="submit" class="primary" id="editor-save" disabled>Save design</button>
+<div class="editor-history"><button class="quiet" type="button" id="editor-undo" disabled>{views.icon('undo')}Undo</button>
+<button class="quiet" type="button" id="editor-redo" disabled>{views.icon('redo')}Redo</button></div>
+<p id="editor-dirty" class="muted" role="status"></p><button type="submit" class="primary" id="editor-save" disabled>{views.icon('check')}Save design</button>
 </div>
 <nav class="editor-jump" aria-label="Editor sections"><a href="#editor-palette">Blocks</a><a href="#editor-design">Design</a><a href="#editor-live-preview">Preview</a></nav>
 <div class="editor-columns">
@@ -476,7 +476,8 @@ Use merge fields</label></div><p class="muted">Available fields <code>{{{{first_
 <section class="panel editor-panel editor-live-preview" id="editor-live-preview" aria-labelledby="preview-title" tabindex="-1"><div class="panel-head"><h2 id="preview-title">Email canvas</h2>
 <button type="button" class="quiet" id="canvas-mode" aria-pressed="false">Preview email</button><div class="preview-modes" role="group" aria-label="Preview width"><button class="quiet" type="button" data-width="desktop" aria-pressed="true">Desktop</button>
 <button class="quiet" type="button" data-width="mobile" aria-pressed="false">Mobile</button></div></div>
-<div class="preview-bed"><article id="editor-preview" class="editor-preview"><p id="preview-subject"></p><div id="editor-blocks" class="editor-blocks"></div><div id="editor-drop-end" class="editor-drop-end">
+<div class="preview-bed"><article id="editor-preview" class="editor-preview"><div class="inbox-header"><span class="inbox-avatar">{views.icon('mail')}</span>
+<div class="inbox-lines"><span class="inbox-label">Subject</span><p id="preview-subject"></p></div></div><div id="editor-blocks" class="editor-blocks"></div><div id="editor-drop-end" class="editor-drop-end">
 <div id="editor-empty"><strong>Start your email</strong><p>Drop a block here or start with a layout.</p>
 <button type="button" class="quiet" id="choose-layout">Choose a layout</button></div>
 <span id="editor-drop-label" hidden>Drop here to add at the end</span></div><div id="preview-blocks" hidden></div></article></div></section>

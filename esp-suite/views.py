@@ -67,6 +67,9 @@ ICONS = {
     'info': '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/>',
     'menu': '<path d="M4 7h16M4 12h16M4 17h16"/>',
     'circle': '<circle cx="12" cy="12" r="8.5"/>',
+    'undo': '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    'redo': '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    'check': '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 }
 NAV_ICONS = {
     '/': 'grid', '/tenants': 'building', '/pilot': 'inbox', '/contacts': 'users', '/forms': 'form', '/team': 'team',
