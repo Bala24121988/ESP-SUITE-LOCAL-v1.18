@@ -127,7 +127,7 @@ def save_profile(path, tenant, form, *, commercial=False):
         db.execute('BEGIN IMMEDIATE')
         if not db.execute('SELECT 1 FROM v18_consent WHERE tenant=? AND recipient=?', (tenant, recipient)).fetchone():
             raise ValueError('Contact unavailable.')
-        db.execute('''INSERT INTO suite_contact_profiles VALUES (?,?,?) ON CONFLICT(tenant,recipient)
+        db.execute('''INSERT INTO suite_contact_profiles(tenant,recipient,first_name) VALUES (?,?,?) ON CONFLICT(tenant,recipient)
                       DO UPDATE SET first_name=excluded.first_name''', (tenant, recipient, name))
         admin.audit(db, tenant, 'suite_contact_profile', 'updated')
 

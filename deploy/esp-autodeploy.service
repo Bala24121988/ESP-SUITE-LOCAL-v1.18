@@ -1,0 +1,11 @@
+[Unit]
+Description=Build, test and deploy the latest ESP Main merge
+After=network-online.target esp-commercial-workspace.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/sbin/esp-autodeploy.py
+ExecStopPost=/usr/bin/python3 -B /usr/local/sbin/esp-autodeploy.py --recover
+TimeoutStartSec=25min
+Environment=GIT_TERMINAL_PROMPT=0
