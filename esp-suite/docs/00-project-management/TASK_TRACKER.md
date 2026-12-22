@@ -1,5 +1,7 @@
 # Master task register
 
+ENG-SEND-DNS-002, 2026-12-22 15:49 UTC / 21:19 IST. Added first-time customer DNS setup instructions, zone-relative host examples, SPF merge guidance and official provider guides to customer_views.py. Updated SOURCE_SHA256SUMS. Isolated Python markup checks passed for four provider links, subdomains and pending records. build_candidate.py passed (208 files). Release through the existing Main deployment timer; rollback by reverting this presentation change.
+
 ENG-SEND-DNS-001, 2026-12-22 15:24 UTC / 20:54 IST. Added tenant-scoped public Postal ownership, DKIM and SPF records to customer Sending using customer_views.py and deploy/campaign-workers/sending_dns.{py,rb} plus a systemd timer/service. DNS snapshots are atomically replaced under /run/esp-sending-dns. Local rendering, disabled-domain, tenant isolation and stale-result checks passed; build_candidate.py verified the source manifest. Host systemd-analyze verify and first refresh succeeded, returning two domain snapshots. No mail sent. Workspace deployment tracked by esp-autodeploy/status.json.
 
 ENG-036, 2026-12-22 02:07 UTC / 07:37 IST. Production and billing staging run the verified schema-20 release in /opt/esp-workspace/eng036. Public signup and plans returned HTTP 200, private admin login returned 200 and the anonymous survey dashboard request redirected to login. Tenant surveys, brand kits and additional column layouts are deployed. The held transport adapter passed isolated reconciliation tests. Production billing and outbound sending remain pending.

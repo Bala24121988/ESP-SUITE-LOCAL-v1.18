@@ -52,6 +52,26 @@ def controls(title, content):
     return f'<section class="panel form-panel"><h2>{title}</h2>{content}</section>'
 
 
+def sending_dns_guide():
+    return controls('Connect your sending domain', '''
+<ol>
+<li><strong>Choose your domain.</strong> For an address like hello@example.com, enter example.com under Sending domains and select <strong>Create TXT challenge</strong>.</li>
+<li><strong>Open the DNS provider that hosts your domain’s nameservers.</strong> It may be different from the company where you bought the domain. Keep this workspace open while you edit DNS.</li>
+<li><strong>Verify ownership.</strong> Add a TXT record using the displayed _esp-verification name and value. Leave TTL at its default, save, then paste the value into <strong>Published TXT value</strong> here and select <strong>Verify DNS</strong>. Keep this record.</li>
+<li><strong>Set up email authentication.</strong> After ownership is verified, find your exact sending domain under <strong>Email authentication records</strong>. Use its own Postal ownership value and DKIM host and key. SPF uses the shared ESP include shown in the SPF row.</li>
+</ol>
+<details><summary>How to enter the Name / Host field</summary>
+<p>If the editor asks for a full DNS name, copy the whole name shown. If it automatically appends your zone, remove that suffix once. For the zone itself, use @ or the provider’s root-domain setting.</p>
+<p>For example, in the example.com zone, _esp-verification.example.com becomes <code>_esp-verification</code>. For a sender at news.example.com, the same zone uses <code>_esp-verification.news</code>.</p></details>
+<p><strong>DNS provider guides</strong></p>
+<ul>
+<li><a href="https://www.godaddy.com/help/add-a-txt-record-19232" target="_blank" rel="noopener noreferrer">GoDaddy — add a TXT record</a></li>
+<li><a href="https://www.hostinger.com/support/1583664-how-to-manage-txt-records-at-hostinger/" target="_blank" rel="noopener noreferrer">Hostinger — manage TXT records in hPanel</a></li>
+<li><a href="https://www.namecheap.com/support/knowledgebase/article.aspx/317/2237/how-do-i-add-txtspfdkimdmarc-records-for-my-domain/" target="_blank" rel="noopener noreferrer">Namecheap — add TXT, SPF and DKIM records</a></li>
+<li><a href="https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/" target="_blank" rel="noopener noreferrer">Cloudflare — create a DNS record</a></li>
+</ul>''')
+
+
 def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
     sections = []
     for domain in domains:
@@ -79,11 +99,13 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
         sections.append(f'<h3>{esc(name)}</h3>{details}')
     if not sections:
         return ''
-    return controls('Email authentication records', '<p>Publish these TXT records at your DNS provider. '
-        'If your provider appends the zone name, enter only the part before it. Use @ for the zone itself. '
-        'Keep your ESP ownership record. If you already have SPF, add the listed include before the final all '
-        'mechanism in your existing policy. Publish only one SPF record.</p>' + ''.join(sections)
-        + '<a href="/sending">Refresh DNS results</a>')
+    return controls('Email authentication records', '<p>Add Postal ownership and DKIM as separate TXT records. '
+        'Copy the entire DKIM value into one record. For SPF, look for a TXT value beginning with '
+        '<code>v=spf1</code> at the indicated host. If one exists, keep its existing senders and add the '
+        'listed <code>include:</code> before its final <code>all</code> mechanism. Otherwise, add the SPF '
+        'value shown as a new TXT record.</p>' + ''.join(sections)
+        + '<p>After saving, allow time for DNS changes to appear. ESP checks about every two minutes. '
+          'Refresh to see the latest result for each record.</p><a href="/sending">Refresh DNS results</a>')
 
 
 def pilot_registration(message='', *, fields=None, code=None, registered=False, password_auth=False, commercial=False):
@@ -1130,7 +1152,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
         key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
                      '<p>API key setup opens when your sending requirements are complete.</p>')
         records = sending_dns_panel(row['id'], domains) if commercial else ''
-        content = views.result_panel(result, commercial=commercial) + domain_panel + records + key_panel
+        guide = sending_dns_guide() if commercial else ''
+        content = views.result_panel(result, commercial=commercial) + guide + domain_panel + records + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
     elif path == '/forms':
