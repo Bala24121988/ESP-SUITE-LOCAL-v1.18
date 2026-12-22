@@ -153,3 +153,5 @@ The Windows runner verified 13 signed-in HTML responses across both portals. UI-
 Start the rendered review with sign-in, registration, contacts import, campaign composition and review, the editor, billing, and operator queue moderation. Each check should record viewport, role, state, input method and observed outcome. The [route inventory](../00-project-management/APPLICATION_INVENTORY.md) defines the coverage boundary.
 
 [Scope, findings, dependencies, verification and revision record](../../docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](../../docs/00-project-management/TASK_TRACKER.md)
+
+ENG-053 placed the message canvas between the block palette and email settings. Staff can edit text in the message, reorder blocks with drag or keyboard-accessible menu actions and toggle a clean preview. Verified starter selection, canvas editing, drag/drop, undo, clean preview and responsive layout in Chromium.

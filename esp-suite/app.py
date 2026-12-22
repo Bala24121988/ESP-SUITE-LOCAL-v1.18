@@ -135,7 +135,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
-              login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None):
+              login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None,
+              device_grant=None, device_challenge=None):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -173,6 +174,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LIFETIME if cookie else 0}{secure}')
         if survey_cookie:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_survey={survey_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure}')
+        for name, value, duration in (('grant',device_grant,3600),('challenge',device_challenge,300)):
+            if value is not None:
+                self.send_header('Set-Cookie',f'__Host-esp_device_{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={duration if value else 0}')
         if login_cookie is not None:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_signin={login_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_LIFETIME if login_cookie else 0}{secure}')
         self.end_headers()
@@ -328,6 +332,9 @@ class Handler(BaseHTTPRequestHandler):
             attempt = None
         return key, attempt
 
+    def end_session(self, session):
+        del self.server.sessions[session.account]
+
     def finish_sign_in(self, staff, *, login_cookie=None):
         session = self.server.sign_in(staff)
         return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session.enrollment_only else '/',
@@ -390,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
         if session is None or not csrf.isascii() or not hmac.compare_digest(csrf, session.csrf):
             return self.reply(HTTPStatus.FORBIDDEN)
         if self.path == '/logout':
-            del self.server.sessions[session.account]
+            self.end_session(session)
             return self.reply(HTTPStatus.SEE_OTHER, location='/login', cookie='')
         if self.path == '/account':
             return self.account_operation(form, session)

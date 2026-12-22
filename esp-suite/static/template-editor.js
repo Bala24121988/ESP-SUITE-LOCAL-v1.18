@@ -251,41 +251,50 @@ if (editor) {
     previewSubject.textContent = previewText(editor.elements.subject.value) || 'Subject preview';
     dirtyLabel.textContent = changed() ? 'Unsaved changes' : '';
     previewBlocks.replaceChildren();
-    for (const block of blocks) {
+    for (const [index, block] of blocks.entries()) {
+      const rendered = renderBlock(block);
+      canvas.children[index]?.querySelector('.visual-face')?.replaceChildren(rendered.cloneNode(true));
+      previewBlocks.append(rendered);
+    }
+    if (!blocks.length) previewBlocks.append(text('p', 'Your email preview will appear here.', 'preview-empty'));
+  }
+
+  function renderBlock(block) {
+    const output = document.createDocumentFragment();
       if (block.type === 'divider') {
-        previewBlocks.append(document.createElement('hr'));
+        output.append(document.createElement('hr'));
       } else if (block.type === 'heading') {
-        previewBlocks.append(text('h3', previewText(block.text) || 'Heading'));
+        output.append(text('h3', previewText(block.text) || 'Heading'));
       } else if (block.type === 'text') {
-        previewBlocks.append(text('p', previewText(block.text) || 'Text block', 'preview-paragraph'));
+        output.append(text('p', previewText(block.text) || 'Text block', 'preview-paragraph'));
       } else if (block.type === 'list' || block.type === 'numbered') {
         const list = document.createElement(block.type === 'list' ? 'ul' : 'ol');
         for (const line of (previewText(block.text) || 'List item').split('\n')) {
           if (line.trim()) list.append(text('li', line));
         }
-        previewBlocks.append(list);
+        output.append(list);
       } else if (block.type === 'quote') {
-        previewBlocks.append(text('blockquote', previewText(block.text) || 'Quote', 'preview-quote'));
+        output.append(text('blockquote', previewText(block.text) || 'Quote', 'preview-quote'));
       } else if (block.type === 'link') {
-        previewBlocks.append(text('p', previewText(block.text) || 'Text link', 'preview-link'));
+        output.append(text('p', previewText(block.text) || 'Text link', 'preview-link'));
       } else if (block.type === 'spacer') {
-        previewBlocks.append(text('div', '', 'preview-spacer'));
+        output.append(text('div', '', 'preview-spacer'));
       } else if (block.type === 'image' || block.type === 'linked-image') {
-        previewBlocks.append(previewImage(block.image, block.alt));
+        output.append(previewImage(block.image, block.alt));
       } else if (sectionTypes.includes(block.type)) {
         const section = text('div', '', 'preview-section preview-' + block.type);
         section.append(text('h3', previewText(block.title) || blockTypes[block.type].label),
           text('p', previewText(block.text), 'preview-paragraph'));
         if (block.url) section.append(text('span', 'Read more', 'preview-link'));
-        previewBlocks.append(section);
+        output.append(section);
       } else if (block.type === 'social') {
-        previewBlocks.append(text('p', networks.filter(name => block[name]).join(' · ') || 'Social links', 'preview-link'));
+        output.append(text('p', networks.filter(name => block[name]).join(' · ') || 'Social links', 'preview-link'));
       } else if (blockTypes[block.type].count) {
         const container = text('div', '', 'preview-columns preview-' + block.type);
         for (let i = 1; i <= blockTypes[block.type].count; i++) {
           container.append(text('p', previewText(block[i === 1 ? 'text' : 'text' + i]) || 'Column ' + i, 'preview-paragraph'));
         }
-        previewBlocks.append(container);
+        output.append(container);
       } else if (['image-pair', 'image-text', 'columns'].includes(block.type)) {
         const columns = text('div', '', 'preview-columns');
         const first = block.type === 'columns' ? text('p', previewText(block.text) || 'First column', 'preview-paragraph')
@@ -293,12 +302,11 @@ if (editor) {
         const second = block.type === 'image-pair' ? previewImage(block.image2, block.alt2)
           : text('p', previewText(block.type === 'columns' ? block.text2 : block.text) || 'Second column', 'preview-paragraph');
         columns.append(first, second);
-        previewBlocks.append(columns);
+        output.append(columns);
       } else {
-        previewBlocks.append(text('span', previewText(block.text) || 'Button', 'preview-button'));
+        output.append(text('span', previewText(block.text) || 'Button', 'preview-button'));
       }
-    }
-    if (!blocks.length) previewBlocks.append(text('p', 'Your email preview will appear here.', 'preview-empty'));
+      return output;
   }
 
   function previewImage(id, alt) {
@@ -479,6 +487,7 @@ if (editor) {
   }
 
   function changeBlocks(change) {
+    setPreviewMode(false);
     syncHistory();
     change();
     buildCanvas();
@@ -595,7 +604,7 @@ if (editor) {
     dropTarget = null;
     dragging = null;
     canvas.classList.remove('is-inserting');
-    dropEnd.hidden = blocks.length >= 12;
+    dropEnd.hidden = editor.classList.contains('clean-preview') || blocks.length >= 12;
   }
 
   function startDrag(event, item) {
@@ -681,7 +690,41 @@ if (editor) {
       );
       options.append(summary, actions);
       titleRow.append(handle, identity, options);
-      card.append(titleRow);
+      const face = text('div', '', 'visual-face');
+      card.append(titleRow, face);
+      if (editable) {
+        face.addEventListener('click', () => {
+          if (face.querySelector('.inline-copy')) return;
+          selectBlock(block);
+          const source = fields.querySelector('input, textarea, select');
+          if (!['heading', 'text', 'quote'].includes(block.type) || !source) {
+            source?.focus();
+            return;
+          }
+          const inline = document.createElement(block.type === 'heading' ? 'input' : 'textarea');
+          inline.className = 'inline-copy inline-' + block.type;
+          inline.setAttribute('aria-label', 'Edit ' + label + ' on canvas');
+          inline.value = block.text;
+          inline.maxLength = source.maxLength;
+          if (inline.tagName === 'TEXTAREA') inline.rows = Math.min(12, Math.max(3, block.text.split('\n').length));
+          card.classList.add('is-inline');
+          face.replaceChildren(inline);
+          inline.focus();
+          inline.addEventListener('input', () => {
+            source.value = block.text = inline.value;
+            state.value = JSON.stringify(blocks);
+            updateCaption(block);
+            dirtyLabel.textContent = changed() ? 'Unsaved changes' : '';
+          });
+          inline.addEventListener('blur', () => { card.classList.remove('is-inline'); syncHistory(); refreshPreview(); }, {once:true});
+          inline.addEventListener('keydown', event => {
+            if (event.key === 'Escape' || (event.key === 'Enter' && block.type === 'heading')) {
+              event.preventDefault();
+              identity.focus();
+            }
+          });
+        });
+      }
       for (const [position, label] of (spec.images ?? []).entries()) {
         const suffix = position ? '2' : '';
         fields.append(imageField(block, 'image' + suffix, label), field(block, 'alt' + suffix, 'input', label + ' alt text', 160));
@@ -703,13 +746,65 @@ if (editor) {
       button.draggable = !button.disabled;
     }
     selectBlock(activeBlock);
-    dropEnd.hidden = blocks.length >= 12;
+    dropEnd.hidden = editor.classList.contains('clean-preview') || blocks.length >= 12;
     designAdd.disabled = blocks.length >= 12;
     emptyDesign.hidden = blocks.length > 0;
     dropLabel.hidden = blocks.length === 0;
     dropEnd.classList.toggle('is-empty', blocks.length === 0);
     showLibrary();
     refreshPreview();
+  }
+
+  // Small line drawings show the structure of each content block.
+  const tilePaths = {
+    heading:'M4 5v14M14 5v14M4 12h10M18 8l3-2v13',
+    text:'M3 5h18M3 10h15M3 15h18M3 20h11',
+    image:'M3 3h18v18H3z M4 18l6-7 4 4 3-3 4 5 M15 7h2',
+    button:'M3 7h18v10H3z M8 12h8',
+    list:'M3 6h2M8 6h13M3 12h2M8 12h13M3 18h2M8 18h13',
+    divider:'M2 12h20', spacer:'M4 3h16M4 21h16M12 6v12M9 9l3-3 3 3M9 15l3 3 3-3',
+    quote:'M3 7h7v8l-4 4M14 7h7v8l-4 4',
+    numbered:'M3 4h1v5M8 7h13M2 13h4l-4 5h4M8 16h13',
+    link:'M9 7l2-2a5 5 0 017 7l-2 2M15 17l-2 2a5 5 0 01-7-7l2-2M8 16l8-8',
+    header:'M3 4h18v5H3z M4 14h12M4 18h8', footer:'M3 15h18v5H3z M4 5h14M4 10h10',
+    callout:'M3 4h18v13h-9l-5 4v-4H3z M7 9h10M7 13h6',
+    article:'M3 3h18v18H3z M6 7h12M6 11h5v6H6z M14 11h4M14 15h4',
+    social:'M4 11l13-7M4 11l13 8M2 9h4v4H2zM16 2h4v4h-4zM16 17h4v4h-4z',
+    'linked-image':'M3 4h14v12H3z M4 14l5-6 5 5 M13 20l8-8 M16 12h5v5',
+    'image-pair':'M2 5h9v14H2z M13 5h9v14h-9z M3 15l3-5 4 5 M14 15l3-5 4 5',
+    'image-text':'M2 5h10v14H2z M3 16l4-6 4 5 M15 7h7M15 12h7M15 17h5'
+  };
+  for (const tile of editor.querySelectorAll('[data-add]')) {
+    const type = tile.dataset.add;
+    const symbol = text('span', '', 'palette-symbol');
+    symbol.setAttribute('aria-hidden','true');
+    if (type.startsWith('columns')) {
+      for (const weight of (tile.dataset.weights || '1 1').split(' ')) symbol.append(text('i','', 'column-weight-' + weight));
+    } else {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      const line = document.createElementNS(svg.namespaceURI,'path');
+      line.setAttribute('d',tilePaths[type]);
+      svg.append(line);
+      symbol.append(svg);
+    }
+    tile.prepend(symbol);
+  }
+
+  const mode = editor.querySelector('#canvas-mode');
+  function setPreviewMode(clean) {
+    editor.classList.toggle('clean-preview', clean);
+    canvas.hidden = clean;
+    previewBlocks.hidden = !clean;
+    dropEnd.hidden = clean || blocks.length >= 12;
+    mode.setAttribute('aria-pressed', String(clean));
+    mode.textContent = clean ? 'Resume editing' : 'Preview email';
+  }
+  mode.addEventListener('click', () => setPreviewMode(previewBlocks.hidden));
+  for (const button of editor.querySelectorAll('[data-starter]')) {
+    const sample = button.querySelector('.layout-sample');
+    if (!sample) continue;
+    for (const item of starterLayouts[button.dataset.starter].blocks) sample.append(renderBlock(item));
   }
 
   canvas.addEventListener('keydown', event => {
@@ -891,6 +986,7 @@ if (editor) {
     }
     const invalid = [...editor.elements].find(input => input.willValidate && !input.validity.valid);
     if (invalid) {
+      setPreviewMode(false);
       event.preventDefault();
       const card = invalid.closest('.editor-block');
       if (card) selectBlock(blocks[[...canvas.children].indexOf(card)]);
@@ -903,6 +999,7 @@ if (editor) {
     const missingImage = blocks.findIndex(block => blockTypes[block.type].images?.some((_, index) =>
       !block[index ? 'image2' : 'image']));
     if (missingImage >= 0) {
+      setPreviewMode(false);
       event.preventDefault();
       selectBlock(blocks[missingImage]);
       canvas.children[missingImage].querySelector('input[type="file"]').focus();
@@ -931,5 +1028,8 @@ if (editor) {
   save.disabled = false;
   const params = new URLSearchParams(location.search);
   if (!params.has('template') && params.get('start') === 'gallery') selectTab(tabs[1], true);
+  const startingLayout = params.get('start');
+  if (!params.has('template') && Object.hasOwn(starterLayouts, startingLayout))
+    editor.querySelector('[data-starter="' + startingLayout + '"]').click();
   if (!params.has('template') && params.get('start') === 'basic') editor.querySelector('[data-starter="welcome"]').click();
 }

@@ -54,6 +54,8 @@ def change(db, actor, form):
         if db.execute('DELETE FROM admin_network_approvals WHERE kind=? AND value=?',
                       (kind,value)).rowcount != 1:
             raise ValueError('Approval no longer exists.')
+        if kind == 'ip':
+            db.execute('DELETE FROM admin_browser_grants WHERE peer=?',(value,))
         identity.audit(db,actor,value,'revoke-admin-'+kind)
         return
     if form.get('operation') != 'approve':

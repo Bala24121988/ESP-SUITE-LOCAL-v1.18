@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import app
 import admin_network
+import staff_device
 import billing
 import customer
 import customer_views
@@ -51,7 +52,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -145,6 +146,9 @@ def upgrade_db(db, version):
             db.execute(statement)
     if version < 21:
         db.execute(admin_network.SCHEMA)
+    if version < 22:
+        for statement in staff_device.SCHEMA:
+            db.execute(statement)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -273,6 +277,7 @@ class SuiteAdminHandler(app.Handler):
     def parse_request(self):
         if not super().parse_request():
             return False
+        self.device_peer = self.device_account = self.grant_digest = None
         host = getattr(self.server, 'public_admin_host', None)
         headers = self.headers
         if host and headers.get_all('Host') == [host]:
@@ -281,18 +286,61 @@ class SuiteAdminHandler(app.Handler):
                 return values[0] if len(values) == 1 else ''
             secret = single('X-ESP-Gateway')
             try:
-                allowed = (secret.isascii() and secrets.compare_digest(secret, self.server.gateway_secret)
-                           and admin_network.admitted(self.server.database, single('X-ESP-Peer-IP'),
-                                                      single('X-ESP-PC')))
-            except sqlite3.Error:
-                allowed = False
-            if allowed:
-                return True
+                if secret.isascii() and secrets.compare_digest(secret,self.server.gateway_secret):
+                    peer = admin_network.public_ip(single('X-ESP-Peer-IP'))
+                    if admin_network.admitted(self.server.database,peer,single('X-ESP-PC')):
+                        if self.path not in staff_device.ROUTES:
+                            return True
+                    if getattr(self.server,'browser_devices',False):
+                        self.device_peer = peer
+                        if self.path in staff_device.ROUTES[1:] or urlsplit(self.path).path in ('/static/admin.css','/static/inter.woff2'):
+                            return True
+                        token = self.auth_cookie('__Host-esp_device_grant')
+                        with closing(model.admin.connect(self.server.database)) as db:
+                            if self.path == '/device' and staff_device.has_ip(db,peer):
+                                return True
+                            self.device_account = staff_device.grant_account(db,token,peer)
+                            if self.device_account:
+                                self.grant_digest = staff_device.digest(token)
+                                return True
+                            if self.command == 'GET' and self.path in ('/','/login') and staff_device.has_ip(db,peer):
+                                self.reply(303,location='/device')
+                                return False
+            except (ValueError,sqlite3.Error):
+                pass
         elif not any(key in headers for key in ('X-ESP-Gateway','X-ESP-Peer-IP','X-ESP-PC')):
             return True
         self.send_error(HTTPStatus.FORBIDDEN)
         self.close_connection = True
         return False
+
+    def session(self):
+        session = super().session()
+        if session:
+            binding = getattr(self.server,'browser_bindings',{}).get(session.account)
+            if self.device_account and self.device_account != session.account:
+                return None
+            if binding and binding[0] == session.token:
+                return session if binding[1] == self.grant_digest else None
+            if self.device_account:
+                return None
+        return session
+
+    def end_session(self, session):
+        if self.grant_digest:
+            with closing(model.admin.connect(self.server.database)) as db, db:
+                db.execute('DELETE FROM admin_browser_grants WHERE token=?',(self.grant_digest,))
+        super().end_session(session)
+
+    def finish_sign_in(self, staff, *, login_cookie=None):
+        if not self.device_account:
+            return super().finish_sign_in(staff,login_cookie=login_cookie)
+        if self.device_account != staff['id']:
+            return self.reply(403,self.login_view('Use the staff account assigned to this device.'))
+        session = self.server.sign_in(staff)
+        self.server.browser_bindings[session.account] = (session.token,self.grant_digest)
+        return self.reply(303,location='/account' if session.enrollment_only else '/',
+                          cookie=session.token,login_cookie=login_cookie)
 
     def network_access(self, post=False, download=False):
         if not self.server.commercial or not self.allowed_host():
@@ -307,6 +355,8 @@ class SuiteAdminHandler(app.Handler):
             return self.reply(HTTPStatus.OK, Path(__file__).with_name(name).read_bytes(),
                               media='application/octet-stream', download=name)
         status, message = HTTPStatus.OK, ''
+        invitation = None
+        browser_enabled = getattr(self.server,'browser_devices',False)
         if post:
             if not self.allowed_post_origin():
                 return self.reply(HTTPStatus.FORBIDDEN)
@@ -316,12 +366,19 @@ class SuiteAdminHandler(app.Handler):
                 if not csrf.isascii() or not secrets.compare_digest(csrf, session.csrf):
                     return self.reply(HTTPStatus.FORBIDDEN)
                 with closing(model.admin.connect(self.server.database)) as db, db:
-                    admin_network.change(db, session.account, form)
-                return self.reply(HTTPStatus.SEE_OTHER, location='/access/network')
+                    if browser_enabled and form.get('operation','').startswith('browser-'):
+                        invitation = staff_device.manage(db,session.account,form)
+                    else:
+                        admin_network.change(db, session.account, form)
+                if not invitation:
+                    return self.reply(HTTPStatus.SEE_OTHER, location='/access/network')
             except (ValueError, sqlite3.IntegrityError) as error:
                 status = HTTPStatus.BAD_REQUEST
                 message = 'This approval already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         body = admin_network.page(self.server.database, session, message)
+        if browser_enabled:
+            with closing(model.admin.connect(self.server.database)) as db:
+                body += staff_device.manager(db,session,self.server.public_admin_host,invitation)
         return self.reply(status, views.shell('Network access', body, active='/access', session=session,
                                               menu=pilot_admin_menu(session, commercial=True)))
 
@@ -424,6 +481,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_POST(self):
         with self.server.mutations:
+            if self.device_peer and self.path in staff_device.ROUTES:
+                return staff_device.handle(self)
             if self.path == '/access/network':
                 return self.network_access(post=True)
             if self.path == '/client-plans':
@@ -434,6 +493,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.device_peer and self.path in staff_device.ROUTES:
+            return staff_device.handle(self)
         if url.path == '/access/network/enrollment.exe':
             return self.network_access(download=True)
         if url.path == '/access/network':
@@ -1676,6 +1737,9 @@ class SuiteServer(app.Preview):
                 self.gateway_secret = os.environ.get('ESP_ADMIN_GATEWAY_SECRET', '')
                 if self.server_port == 443 or not re.fullmatch(r'[a-f0-9]{64}', self.gateway_secret) or not tls:
                     raise ValueError('Admin gateway requires TLS, a private backend port and a configured gateway secret.')
+                self.browser_devices = os.environ.get('ESP_BROWSER_DEVICES') == '1'
+                self.device_challenges = {}
+                self.browser_bindings = {}
                 self.public_admin_host = admin_host
                 self.allowed_hosts.add(admin_host)
             self.allowed_hosts.add(authority)
