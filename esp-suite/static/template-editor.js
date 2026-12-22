@@ -58,6 +58,9 @@ if (editor) {
     social: {label: 'Social links'},
     footer: {label: 'Contact footer', limit: 1200, defaults: {title: 'Your organization', text: 'Add your mailing address and contact details.'}},
   };
+  for (const button of editor.querySelectorAll('[data-weights]')) {
+    blockTypes[button.dataset.add] = {label: button.textContent, limit: 1200, count: button.dataset.weights.split(' ').length};
+  }
   const starterLayouts = {
     welcome: {label: 'Welcome', theme: 'forest', subject: 'Welcome to our list', blocks: [
       {type: 'heading', text: 'Welcome aboard'},
@@ -88,6 +91,16 @@ if (editor) {
       {type: 'button', text: 'Register', url: ''},
       {type: 'footer', title: 'Your organization', text: 'Add your mailing address and contact details.'},
     ]},
+    feedback: {label: 'Customer feedback', theme: 'forest', subject: 'How was your experience?', blocks: [
+      {type: 'heading', text: 'How did we do?'},
+      {type: 'text', text: 'What worked for you, and what should we improve? We read every response.'},
+      {type: 'button', text: 'Give feedback', url: ''},
+    ]},
+    poll: {label: 'Reader poll', theme: 'indigo', subject: 'What should we cover next?', blocks: [
+      {type: 'heading', text: 'Help choose our next topic'},
+      {type: 'text', text: 'Vote for a topic or suggest an idea for a future edition.'},
+      {type: 'button', text: 'Open the poll', url: ''},
+    ]},
     digest: {label: 'Editorial digest', theme: 'ink', subject: 'The latest from our team', blocks: [
       {type: 'header', title: 'The latest from our team', text: 'Introduce this edition.'},
       {type: 'article', title: 'Top story', text: 'Add a short summary.', url: ''},
@@ -96,7 +109,7 @@ if (editor) {
     ]},
   };
   const mergeExamples = {first_name: 'Alex', email: 'preview@recipient.example.test'};
-  const settings = ['name', 'subject', 'theme', 'personalize'];
+  const settings = ['name', 'subject', 'theme', 'font', 'personalize'];
   const history = [];
   let historyIndex = -1;
   let blocks = [];
@@ -145,6 +158,7 @@ if (editor) {
     if (spec.limit) entry.text = String(block.text ?? '');
     if (sectionTypes.includes(block.type)) entry.title = String(block.title ?? '');
     if (block.type === 'social') for (const name of networks) entry[name] = String(block[name] ?? '');
+    for (let i = 2; i <= (spec.count || 0); i++) entry['text' + i] = String(block['text' + i] ?? '');
     if (block.type === 'columns') entry.text2 = String(block.text2 ?? '');
     if (block.type === 'button' || block.type === 'link' || spec.link) entry.url = String(block.url ?? '');
     for (const [index] of (spec.images ?? []).entries()) {
@@ -232,6 +246,7 @@ if (editor) {
 
   function refreshPreview() {
     state.value = JSON.stringify(blocks);
+    preview.dataset.font = editor.elements.font.value;
     preview.dataset.theme = editor.elements.theme.value;
     previewSubject.textContent = previewText(editor.elements.subject.value) || 'Subject preview';
     dirtyLabel.textContent = changed() ? 'Unsaved changes' : '';
@@ -265,6 +280,12 @@ if (editor) {
         previewBlocks.append(section);
       } else if (block.type === 'social') {
         previewBlocks.append(text('p', networks.filter(name => block[name]).join(' · ') || 'Social links', 'preview-link'));
+      } else if (blockTypes[block.type].count) {
+        const container = text('div', '', 'preview-columns preview-' + block.type);
+        for (let i = 1; i <= blockTypes[block.type].count; i++) {
+          container.append(text('p', previewText(block[i === 1 ? 'text' : 'text' + i]) || 'Column ' + i, 'preview-paragraph'));
+        }
+        previewBlocks.append(container);
       } else if (['image-pair', 'image-text', 'columns'].includes(block.type)) {
         const columns = text('div', '', 'preview-columns');
         const first = block.type === 'columns' ? text('p', previewText(block.text) || 'First column', 'preview-paragraph')
@@ -671,6 +692,7 @@ if (editor) {
         const label = ['list', 'numbered'].includes(block.type) ? 'List items, one per line' : block.type === 'columns' ? 'First column' : spec.label + ' content';
         fields.append(field(block, 'text', spec.limit === 1200 ? 'textarea' : 'input', label, spec.limit));
       }
+      for (let i = 2; i <= (spec.count || 0); i++) fields.append(field(block, 'text' + i, 'textarea', 'Column ' + i, 1200));
       if (block.type === 'columns') fields.append(field(block, 'text2', 'textarea', 'Second column', 1200));
       if (block.type === 'button' || block.type === 'link' || spec.link) fields.append(field(block, 'url', 'input', spec.label + ' URL', 500));
       if (editable) card.append(fields);
@@ -907,4 +929,7 @@ if (editor) {
   buildCanvas();
   syncHistory();
   save.disabled = false;
+  const params = new URLSearchParams(location.search);
+  if (!params.has('template') && params.get('start') === 'gallery') selectTab(tabs[1], true);
+  if (!params.has('template') && params.get('start') === 'basic') editor.querySelector('[data-starter="welcome"]').click();
 }

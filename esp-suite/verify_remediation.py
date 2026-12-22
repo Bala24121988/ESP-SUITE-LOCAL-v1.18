@@ -86,7 +86,7 @@ class Remediation(unittest.TestCase):
                                (self.tenant, self.form['request'])).fetchone()
             return (state['state'] if state else None), suite_ai.balance(db, self.tenant)
 
-    def billing_setup(self):
+    def billing_setup(self, *, live=False):
         email = 'owner@billing.example.test'
         invite = suite_pilot.issue(self.path, 'workspace-admin', email)
         suite_pilot.register(self.path, {'email': email, 'invite': invite, 'name': 'Fixture Organization',
@@ -95,8 +95,121 @@ class Remediation(unittest.TestCase):
         suite_pilot.review(self.path, 'workspace-admin', registration['id'], 'approve')
         self.tenant = registration['tenant']
         self.provider = Provider()
+        if live:
+            gateway = suite.suite_razorpay.RazorpayLive('rzp_live_fixture', 'synthetic-api-secret',
+                SECRET, self.provider.mapping, account_id=ACCOUNT)
+            fixture = self.provider
+            fixture.invoice_period = self.now + 3600
+            transport = patch.object(gateway, 'request', side_effect=fixture.request)
+            transport.start()
+            self.addCleanup(transport.stop)
+            self.provider = gateway
+            with closing(admin.connect(self.path)) as db, db:
+                suite_plans.check_live_workspace(db, gateway)
         suite_plans.start(self.path, self.tenant, 'growth', 'annual', self.provider)
+        if live:
+            self.provider.subscription = fixture.subscription
         self.provider.subscription.update(status='active', current_end=self.now + 3600)
+
+    def test_server_side_plan_publication(self):
+        gateway = suite.suite_razorpay.RazorpayLive('rzp_live_fixture', 'synthetic-api-secret',
+                                                   SECRET, {}, account_id=ACCOUNT)
+        publish = suite.suite_plan_publish.publish
+        lookup = suite.suite_plan_publish.mapping
+        inventory = []
+        calls = []
+        def transport(method, route, data=None):
+            calls.append((method, route))
+            if method == 'POST':
+                plan = dict(data, id='plan_fixture123')
+                inventory.append(plan)
+                raise suite.suite_razorpay.ProviderError('Lost response')
+            if '?' in route:
+                return {'items': list(inventory)}
+            return next(item for item in inventory if route.endswith(item['id']))
+        with patch.object(gateway, 'request', side_effect=transport):
+            with self.assertRaisesRegex(ValueError, 'price changed'):
+                publish(self.path,'workspace-admin','starter','monthly','99900',gateway)
+            with self.assertRaisesRegex(ValueError, 'Lost response'):
+                publish(self.path,'workspace-admin','starter','monthly','1000',gateway)
+            self.assertEqual(lookup(self.path,gateway), {})
+            self.assertEqual(publish(self.path,'workspace-admin','starter','monthly','1000',gateway),'plan_fixture123')
+            self.assertEqual(publish(self.path,'workspace-admin','starter','monthly','1000',gateway),'plan_fixture123')
+            self.assertEqual(calls.count(('POST','/plans')),1)
+            self.assertEqual(lookup(self.path,gateway)['starter.monthly'],'plan_fixture123')
+            with closing(admin.connect(self.path)) as db,db:
+                db.execute("UPDATE client_plans SET monthly=1100 WHERE id='starter'")
+            self.assertEqual(lookup(self.path,gateway), {})
+            inventory.append(dict(id='plan_manual123',period='monthly',interval=1,notes=[],
+                                  item={'currency':'INR','amount':1100,'name':'Starter Monthly'}))
+            self.assertEqual(publish(self.path,'workspace-admin','starter','monthly','1100',gateway),'plan_manual123')
+            self.assertEqual(calls.count(('POST','/plans')),1)
+
+    def test_live_billing_merchant_and_paid_period(self):
+        self.billing_setup(live=True)
+        with closing(admin.connect(self.path)) as db:
+            for provider in (None, Provider()):
+                with self.assertRaisesRegex(ValueError, 'pinned live merchant'):
+                    suite_plans.check_live_workspace(db, provider)
+            with patch.object(self.provider, 'account_id', 'acc_othermerchant'):
+                with self.assertRaisesRegex(ValueError, 'pinned live merchant'):
+                    suite_plans.check_live_workspace(db, self.provider)
+            with self.assertRaisesRegex(ValueError, 'captured live'):
+                suite_plans.enforce(db, self.tenant, self.now)
+        self.event('live-fixture-charge', 'subscription.charged')
+        self.assertTrue(inbox.process_one(self.path, self.provider, self.now + 1))
+        with closing(admin.connect(self.path)) as db:
+            self.assertEqual(suite_plans.paid_plan(db, self.tenant, self.now)['mode'], 'razorpay-live')
+            suite_plans.enforce(db, self.tenant, self.now)
+        receipt = suite_plans.receipt(self.path, self.tenant, PAYMENT)
+        self.assertIn('Razorpay Live Mode', suite.suite_pricing_views.receipt(receipt))
+        self.assertNotIn('Test payment receipt', suite.suite_pricing_views.receipt(receipt))
+        self.event('live-fixture-refund', 'refund.processed')
+        with closing(admin.connect(self.path)) as db:
+            with self.assertRaisesRegex(ValueError, 'captured live'):
+                suite_plans.enforce(db, self.tenant, self.now)
+
+    def test_held_transport_reconciliation(self):
+        import workspace_broker
+        self.billing_setup(live=True)
+        self.event('bridge-charge','subscription.charged')
+        self.assertTrue(inbox.process_one(self.path,self.provider,self.now+1))
+        with closing(admin.connect(self.path)) as db:
+            key=admin.issue_key(db,self.tenant,'api')
+        model.manage_credential(self.path,self.tenant,'credential-activate',credential=key['credential_id'])
+        policy=self.root/'broker.sqlite'
+        suite.copy_workspace(self.path,policy)
+        domain=suite_pilot.sample_domain(self.tenant)
+        fields=dict(request_id='bridge',sender='sender@'+domain,recipient='reader@'+domain,subject='Held',body='Fixture')
+        record,_=suite.suite_messages.reserve(self.path,key['secret'],fields)
+        ident=record['id']
+        calls=[]
+        def accept(secret,payload):
+            calls.append(payload['id'])
+            import base64
+            with closing(admin.connect(policy)) as db,db:
+                db.execute("""INSERT INTO v18_submissions(id,tenant,state,created_at,credential,channel,sender,recipient,content_hash)
+                    VALUES(?,?,'reserved',1,?,'api',?,?,?)""",(ident,self.tenant,key['credential_id'],payload['sender'],
+                    payload['recipient'],sha256(base64.b64decode(payload['message'])).hexdigest()))
+                db.execute("INSERT INTO v18_dispatch(submission,state,created_at,updated_at) VALUES(?,'held',1,1)",(ident,))
+        args=(self.path,policy,self.tenant,ident,key['secret'])
+        with self.assertRaisesRegex(ValueError,'credential'):
+            workspace_broker.admit(*args[:-1],'invalid',submit=accept)
+        self.assertEqual(workspace_broker.admit(*args,submit=accept),'matched held reservation')
+        self.assertEqual(workspace_broker.admit(*args,submit=accept),'already held by transport')
+        self.assertEqual(calls,[ident])
+        with closing(admin.connect(self.path)) as db,db:
+            db.execute("UPDATE v18_consent SET status='revoked' WHERE tenant=?",(self.tenant,))
+        with self.assertRaisesRegex(ValueError,'eligible'):
+            workspace_broker.admit(*args,submit=accept)
+
+    def test_existing_test_ledger_cannot_become_live(self):
+        self.billing_setup()
+        gateway = suite.suite_razorpay.RazorpayLive('rzp_live_fixture', 'synthetic-api-secret',
+            SECRET, self.provider.mapping, account_id=ACCOUNT)
+        with closing(admin.connect(self.path)) as db:
+            with self.assertRaisesRegex(ValueError, 'prior billing transactions'):
+                suite_plans.check_live_workspace(db, gateway)
 
     def event(self, ident, kind, *, payment=PAYMENT):
         if kind == 'refund.processed':
@@ -348,6 +461,13 @@ class Remediation(unittest.TestCase):
             db.execute('INSERT INTO client_webhook_inbox SELECT * FROM fixture_v15')
             db.execute('DROP TABLE fixture_v15')
             db.execute('DROP INDEX v18_usage_tenant_ts_recipients')
+            db.execute('DROP TABLE IF EXISTS workspace_design_fonts')
+            db.execute('DROP TABLE IF EXISTS workspace_brands')
+            db.execute('DROP TABLE IF EXISTS workspace_survey_answers')
+            db.execute('DROP TABLE IF EXISTS workspace_surveys')
+            db.execute('DROP TABLE IF EXISTS client_plan_publications')
+            db.execute('DROP TABLE IF EXISTS workspace_onboarding')
+            db.execute('DROP TABLE IF EXISTS client_live_merchant')
             db.execute('PRAGMA user_version=14')
             expected = [tuple(row) for row in db.execute('SELECT * FROM v18_usage ORDER BY rowid')]
         restored = self.root / 'restored'

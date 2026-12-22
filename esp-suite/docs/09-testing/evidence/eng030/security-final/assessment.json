@@ -1,0 +1,17 @@
+{
+  "timestamp_utc": "2026-12-21T17:20:10.801590+00:00",
+  "bandit_exit_code": 1,
+  "source_files": 35,
+  "lines": 8860,
+  "scanner_errors": [],
+  "severity_counts": {
+    "LOW": 40,
+    "MEDIUM": 7
+  },
+  "reviewed_findings": 47,
+  "unreviewed_findings": [],
+  "stale_review_entries": 0,
+  "review_sha256": "c8a53e96ec14d89e5a297161e08dfb515d2d429d3db32842ec309a39a9a1f5c4",
+  "scope": "local Python SAST with contextual review; not a full ASVS or deployed vulnerability assessment",
+  "passed": true
+}

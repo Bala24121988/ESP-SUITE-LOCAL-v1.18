@@ -170,6 +170,10 @@ def main():
                                      'RAZORPAY_WEBHOOK_SECRET': 'synthetic test webhook secret',
                                      'RAZORPAY_PREVIOUS_WEBHOOK_SECRET': '',
                                      'ESP_RAZORPAY_PLAN_MAP': '{"growth.annual":"plan_testfixture01"}'}):
+            cli(*args, '--razorpay-live', '--check-commercial', error='matching the selected billing mode')
+            with patch.dict(os.environ, {'RAZORPAY_KEY_ID': 'rzp_live_fixture'}):
+                cli(*args, '--razorpay-live', '--check-commercial')
+                cli(*args, '--razorpay-test', '--check-commercial', error='matching the selected billing mode')
             with patch.dict(os.environ, {'ESP_SIGNUP_SMTP_HOST': ''}):
                 cli(*args, '--razorpay-test', '--open-signup', '--check-commercial', error='requires verification SMTP')
             with patch.dict(os.environ, {'ESP_SIGNUP_SMTP_HOST': 'relay.example.test',

@@ -4,6 +4,7 @@ import views
 import json
 from urllib.parse import quote, urlencode
 
+import suite_onboarding
 import suite_reports
 from billing import plan_display_name
 from model import new_id
@@ -83,7 +84,7 @@ def signup_form(message='', fields=None, *, commercial=False, done=False, verify
     """Public sign-up for a personal or organization workspace that is reviewed before it can send."""
     if done:
         return '''<section class="login panel pilot-registration"><h1>Your workspace is ready to explore</h1>
-<p>Sign in with your email and password. Choose and pay for a plan, then request approval from your workspace overview. Sending and API keys unlock after approval.</p>
+<p>Sign in with your email and password to explore your workspace. Open Billing when you are ready to subscribe. You can request sending approval from your overview.</p>
 <a class="button primary" href="/login">Sign in</a></section>'''
     fields = fields or {}
     sample_confirmation = '' if commercial else ('<label class="check-field"><input type="checkbox" '
@@ -344,7 +345,7 @@ def templates(rows, session, integrated=False):
     content = f'<section class="panel">{listing}</section>'
     if session.can_manage:
         if integrated:
-            content = '<div class="template-toolbar"><a class="button primary" href="/templates/edit">Design an email</a></div>' + content
+            content = '<div class="panel form-panel"><h2>Design an email</h2><div class="action-row"><a class="button primary" href="/templates/edit">Blank canvas</a><a class="button" href="/templates/edit?start=basic">Basic layout</a><a class="button" href="/templates/edit?start=gallery">Template gallery</a><a class="button" href="/brand">Brand kit</a><a class="button" href="/surveys">Manage surveys</a></div></div>' + content
         fields = template_select(rows, 'Save to', field='id', new_option='New template') if rows else ''
         fields += input_field('Template name', 'name', 80)
         fields += input_field('Subject', 'subject', 120)
@@ -365,6 +366,8 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     revision = design.get('revision')
     context = f'<span class="editor-revision">Revision {revision}</span>' if revision else ''
     checked = ' checked' if design.get('personalize') else ''
+    fonts = ''.join(f'<option value="{key}" {"selected" if design.get("font","arial")==key else ""}>{key.title()}</option>'
+                    for key in ('arial','georgia','verdana'))
     chosen_theme = design.get('theme', 'indigo')
     themes = ''.join(f'<option value="{name}"{" selected" if name == chosen_theme else ""}>{name.capitalize()}</option>'
                      for name in ('indigo', 'forest', 'berry', 'ink'))
@@ -373,8 +376,14 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <strong>{label}</strong><span>{description}</span></button>''' for key, label, description in (
         ('welcome', 'Welcome', 'Introduce your list'), ('newsletter', 'Newsletter', 'Share several updates'),
         ('announcement', 'Announcement', 'Highlight one next step'), ('product', 'Product launch', 'Introduce a product'),
+        ('feedback', 'Customer feedback', 'Link to your feedback survey'), ('poll', 'Reader poll', 'Invite readers to vote'),
         ('event', 'Event invitation', 'Share the date and invite readers'), ('digest', 'Editorial digest', 'Curate recent stories'),
     ))
+    column_buttons = ''.join(f'<button type="button" class="quiet" data-add="{kind}" data-weights="{weights}">{label}</button>'
+                             for kind,weights,label in (
+        ('columns-3','1 1 1','Three text columns'),('columns-4','1 1 1 1','Four text columns'),
+        ('columns-1-2','1 2','Columns 1:2'),('columns-2-1','2 1','Columns 2:1'),
+        ('columns-1-3','1 3','Columns 1:3'),('columns-3-1','3 1','Columns 3:1')))
     ai_writer = ''
     if ai_mode:
         mode = ('The local writer generates sample copy.' if ai_mode == 'demo'
@@ -420,7 +429,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <details class="palette-more" id="more-blocks"><summary>More blocks</summary>
 <div class="palette-group"><h3>Layouts and links</h3><div>
 <button type="button" class="quiet" data-add="linked-image">Clickable image</button>
-<button type="button" class="quiet" data-add="columns">Two text columns</button></div></div>
+<button type="button" class="quiet" data-add="columns">Two text columns</button>{column_buttons}</div></div>
 <div class="palette-group"><h3>Text and spacing</h3><div>
 <button type="button" class="quiet" data-add="numbered">Numbered list</button>
 <button type="button" class="quiet" data-add="quote">Quote</button>
@@ -451,7 +460,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <label>Template name<input name="name" maxlength="80" required value="{esc(design.get('name', ''))}"></label>
 <label>Subject<input name="subject" maxlength="120" required value="{esc(design.get('subject', ''))}"></label></div>
 <details class="editor-advanced"><summary>Settings</summary><div class="form-grid">
-<label>Accent color<select name="theme">{themes}</select></label>
+<label>Font<select name="font">{fonts}</select></label><label>Accent color<select name="theme">{themes}</select></label>
 <label class="check-field"><input type="checkbox" name="personalize" value="yes"{checked}>
 Use merge fields</label></div><p class="muted">Available fields <code>{{{{first_name}}}}</code> and <code>{{{{email}}}}</code></p></details></div>
 <div class="design-content-bar"><h3>Content</h3><button type="button" class="quiet" id="design-add">Add block</button></div>
@@ -798,13 +807,43 @@ def signup_forms(data, session):
 
 
 def page(path, tenant, session, payload, *, message='', result=None, layout_view=layout, integrated=False,
-         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None):
+         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None, sending_setup=None):
     title = dict(MENU + (('/messages', 'Messages'), ('/forms', 'Signup forms')))[path]
     if path == '/':
         content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None))
+        suggestions = {'audience': ('/contacts','Add your first contacts'), 'brand': ('/templates/edit','Design a branded email'),
+                       'sales': ('/campaigns','Draft a sales campaign'), 'return': ('/campaigns','Draft a re-engagement campaign'),
+                       'connect': ('/developers','Explore the API'), 'send': ('/templates/edit','Prepare your first email')}
+        if setup_goal in suggestions:
+            href, label = suggestions[setup_goal]
+            content = controls('Your next step', f'<a class="button primary" href="{href}">{label}</a>') + content
         if payload.get('pilot'):
             content = pilot_welcome(session, *payload['pilot']) + content
-        if approval is not None:
+        if sending_setup is not None:
+            items = [('identity', 'Verify your email and set up two-step authentication', '/account'),
+                     ('profile', 'Provide a company mailing address and accept the terms', '/account'),
+                     ('domain', 'Verify your sending domain', '/sending'),
+                     ('payment', 'Activate a paid plan', '/billing')]
+            checklist = []
+            for key, label, href in items:
+                if sending_setup[key]:
+                    checklist.append(f'<li>{esc(label)} &middot; Complete</li>')
+                elif key == 'profile':
+                    checklist.append('<li>Complete your company mailing address below.</li>' if session.can_manage
+                                     else '<li>Ask your workspace owner to complete the company mailing address.</li>')
+                else:
+                    checklist.append(f'<li><a href="{href}">{esc(label)}</a></li>')
+            address_form = ''
+            if not sending_setup['profile'] and session.can_manage:
+                fields = ''.join(f'<label>{esc(suite_onboarding.COMPANY[k])}<input name="{k}" required maxlength="160"></label>'
+                                 for k in suite_onboarding.REQUIRED_ADDRESS)
+                fields += (f'<label><input type="checkbox" required name="agreement" value="{suite_onboarding.VERSION}"> '
+                           'I accept the <a href="/terms" target="_blank" rel="noopener">Terms</a> and acknowledge the '
+                           '<a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</label>')
+                address_form = form('/sending-profile', session, fields, '<button class="primary">Save mailing address</button>')
+            content = controls('Sending setup', '<p>Your workspace is open. Sending eligibility is checked automatically.</p><ul>'
+                               + ''.join(checklist) + '</ul>' + address_form) + content
+        elif approval is not None:
             content = approval_panel(session, approval, paid_plan, volumes or {}) + content
     elif path == '/team':
         content = team(payload, session, result, password_auth=password_auth)
@@ -819,7 +858,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif path == '/sending':
         row, domains, _, keys = payload
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
-        key_panel = views.credential_panel(row['id'], keys, session, '/sending')
+        key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
+                     '<p>API key setup opens when your sending requirements are complete.</p>')
         content = views.result_panel(result, commercial=commercial) + domain_panel + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
@@ -851,7 +891,9 @@ on a verified .test domain and a synthetic contact with recorded consent.</p>
 <p>The simulation checks the credential, consent, suppression and quota, then records one synthetic usage unit.
 Use the campaign draft to try the workflow.</p></section>'''
     workspace_status = ''
-    if approval is not None:
+    if sending_setup is not None:
+        workspace_status = '' if path == '/' else '<p><a href="/">View sending setup</a></p>'
+    elif approval is not None:
         workspace_status = trial_status(approval, path)
     elif integrated and not tenant['active']:
         workspace_status = notice('Workspace inactive' if tenant['approved'] else 'Awaiting platform approval', 'warning')

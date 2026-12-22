@@ -1,5 +1,7 @@
 # Next engineering tasks
 
+ENG-036 supersedes the December 18 staging and deployment status below. See [current checkpoint](CURRENT_CHECKPOINT.md) and [operator handoff](HANDOFF.md). Remaining acceptance includes the hosted payment and signed webhook, merchant and Google settings, an approved tenant and broker identity, production feedback and one-click evidence, assistive technology assessment, operational load and recovery evidence, and the final A12 release decision.
+
 Current at 2026-12-18 09:43 UTC / 15:13 IST. The [checkpoint](CURRENT_CHECKPOINT.md) retains the accepted ENG-021 through ENG-024 history, including the three commercial browser journeys and bounded capacity measurement.
 
 | Open task | Evidence needed for closure |

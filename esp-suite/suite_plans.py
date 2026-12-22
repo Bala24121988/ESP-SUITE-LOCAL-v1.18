@@ -1,4 +1,4 @@
-"""Subscription catalog, held-pilot entitlements and test payment reconciliation."""
+"""Subscription catalog, subscriber entitlements and payment reconciliation."""
 
 from calendar import monthrange
 from contextlib import closing
@@ -8,6 +8,7 @@ import secrets
 import time
 
 import identity
+import suite_plan_publish
 from model import admin, new_id
 from suite_razorpay import SUBSCRIPTION_ID, ProviderError, checkout_url
 
@@ -38,11 +39,44 @@ SCHEMA = (
 )
 DEFAULTS = (
     ('free', 'Free', 'Try the email editor and held campaigns.', 0, 0, 2500, 1),
-    ('starter', 'Starter', 'For a small mailing list and a regular newsletter.', 99900, 999000, 10000, 1),
+    ('starter', 'Starter', 'For a small mailing list and a regular newsletter.', 1000, 999000, 10000, 1),
     ('growth', 'Growth', 'More room for segments, campaigns and automations.', 249900, 2499000, 50000, 1),
     ('business', 'Business', 'Higher recipient capacity for larger teams.', 499900, 4999000, 150000, 1),
 )
 CADENCES = {'monthly', 'annual'}
+
+
+def migrate_v17(db):
+    """Rebuild the billing table with a distinct live mode, preserving legacy ledger links."""
+    db.execute(SCHEMA[1].replace('TABLE client_subscriptions', 'TABLE client_subscriptions_v17')
+               .replace("'simulation','razorpay-test'", "'simulation','razorpay-test','razorpay-live'"))
+    db.execute('INSERT INTO client_subscriptions_v17 SELECT * FROM client_subscriptions')
+    db.execute('DROP TABLE client_subscriptions')
+    db.execute('ALTER TABLE client_subscriptions_v17 RENAME TO client_subscriptions')
+    db.execute(SCHEMA[2])
+    db.execute("UPDATE client_plans SET monthly=1000 WHERE id='starter' AND monthly=99900")
+    db.execute("""CREATE TABLE client_live_merchant (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1), account TEXT NOT NULL)""")
+
+
+def require_merchant(db, provider):
+    pin = db.execute('SELECT account FROM client_live_merchant').fetchone()
+    live = provider and provider.mode == 'razorpay-live'
+    if (pin or live) and not (pin and live and pin[0] == provider.account_id):
+        raise ValueError('This workspace requires its pinned live merchant.')
+
+
+def check_live_workspace(db, provider):
+    """Bind live mode once; future starts must supply the same live merchant."""
+    if provider and provider.mode == 'razorpay-live' and not db.execute('SELECT 1 FROM client_live_merchant').fetchone():
+        occupied = db.execute("""SELECT EXISTS(SELECT 1 FROM client_subscriptions)
+            OR EXISTS(SELECT 1 FROM client_payments) OR EXISTS(SELECT 1 FROM client_webhooks)
+            OR EXISTS(SELECT 1 FROM client_webhook_inbox)""").fetchone()[0]
+        if occupied:
+            raise ValueError('Live billing requires a workspace without prior billing transactions.')
+        db.execute('INSERT INTO client_live_merchant VALUES (1,?)', (provider.account_id,))
+    require_merchant(db, provider)
+
 CHECKOUT_SECONDS = 1800
 REFERENCE = re.compile(r'[a-f0-9]{32}')
 PROVIDER_STATES = {'created': 'pending', 'authenticated': 'pending', 'active': 'active', 'pending': 'past_due',
@@ -104,7 +138,8 @@ def checkout_allowed(db, tenant):
 def paid_plan(db, tenant, now, *, require_provider=False):
     return db.execute('''SELECT s.plan,s.name,s.recipients,s.period_end,s.cancel_at_end,s.mode,s.cadence
                          FROM client_subscriptions s WHERE s.tenant=? AND s.state='active' AND s.period_end>?
-                         AND (?=0 OR s.mode='razorpay-test')
+                         AND (?=0 OR s.mode IN ('razorpay-test','razorpay-live'))
+                         AND ((s.mode='razorpay-live')=EXISTS(SELECT 1 FROM client_live_merchant))
                          AND EXISTS (SELECT 1 FROM client_payments p
                              WHERE p.subscription=s.id AND p.amount=s.amount AND p.amount_refunded=0
                              AND (s.mode='simulation' OR (p.period_end=s.period_end AND p.provider_invoice IS NOT NULL))
@@ -122,6 +157,9 @@ def effective(db, tenant, now):
 
 def enforce(db, tenant, now):
     registration = active_tenant(db, tenant)
+    if db.execute('SELECT 1 FROM client_live_merchant').fetchone():
+        if not registration or not paid_plan(db, tenant, now, require_provider=True):
+            raise ValueError('An approved workspace and captured live subscription payment are required.')
     if not registration:
         return
     plan = effective(db, tenant, now)
@@ -183,17 +221,22 @@ def receipt(path, tenant, payment_id):
 def start(path, tenant, plan, cadence, provider):
     if cadence not in CADENCES or plan == 'free':
         raise ValueError('Choose a paid plan and billing interval.')
-    mode = 'razorpay-test' if provider else 'simulation'
+    mode = provider.mode if provider else 'simulation'
     provider_plan = None
     if provider:
         with closing(admin.connect(path)) as db:
+            require_merchant(db, provider)
             row = db.execute('SELECT * FROM client_plans WHERE id=? AND listed=1', (plan,)).fetchone()
         if row is None:
             raise ValueError('That plan is unavailable.')
-        provider_plan = provider.checked_plan(plan, cadence, row[cadence])
+        binding = suite_plan_publish.mapping(path,provider).get(f'{plan}.{cadence}')
+        if not binding:
+            raise ValueError('Checkout is unavailable for this plan and billing interval.')
+        provider_plan = provider.checked_plan(plan, cadence, row[cadence], ident=binding)
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        require_merchant(db, provider)
         if not checkout_allowed(db, tenant):
             raise ValueError('Checkout is unavailable for this workspace.')
         expire_local(db, tenant, now)
@@ -216,7 +259,7 @@ def start(path, tenant, plan, cadence, provider):
     if provider:
         try:
             result = provider.create(provider_plan, reference, cadence, expiry)
-            update_remote(path, reference, result)
+            update_remote(path, reference, result, mode=mode)
         except ProviderError as error:
             if error.rejected:
                 with closing(admin.connect(path)) as db, db:
@@ -277,14 +320,14 @@ def cancel(path, tenant, reference, provider, *, end_simulation=False):
                 expire_local(db, tenant, now)
             admin.audit(db, tenant, 'client_subscription_cancel', 'simulation')
             return
-        if not provider or not row['provider_id']:
-            raise ValueError('Ask the operator to reconcile your test checkout.')
+        if not provider or row['mode'] != provider.mode or not row['provider_id']:
+            raise ValueError('Ask the operator to reconcile your checkout.')
     at_end = row['state'] == 'active' and row['period_end'] > now
     remote = provider.cancel(row['provider_id'], at_end=at_end)
-    update_remote(path, reference, remote, cancel_at_end=at_end)
+    update_remote(path, reference, remote, cancel_at_end=at_end, mode=provider.mode)
 
 
-def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, payment=None):
+def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, payment=None, mode='razorpay-test'):
     ident = payload.get('id', '')
     status = payload.get('status')
     state = PROVIDER_STATES.get(status) if isinstance(status, str) else None
@@ -293,22 +336,22 @@ def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, 
     if (not isinstance(ident, str) or not SUBSCRIPTION_ID.fullmatch(ident) or not state
             or payload.get('quantity') != 1 or not isinstance(notes, dict) or notes.get('esp_reference') != reference
             or (state == 'active' and (type(end) is not int or end <= 0))):
-        raise ValueError('Razorpay test subscription details could not be verified.')
+        raise ValueError('Razorpay subscription details could not be verified.')
     url = checkout_url(payload.get('short_url'))
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute("SELECT * FROM client_subscriptions WHERE id=? AND mode='razorpay-test'", (reference,)).fetchone()
+        row = db.execute("SELECT * FROM client_subscriptions WHERE id=? AND mode=?", (reference, mode)).fetchone()
         if row is None or (row['provider_id'] and row['provider_id'] != ident) or payload.get('plan_id') != row['provider_plan']:
-            raise ValueError('Razorpay test subscription does not match the local checkout.')
+            raise ValueError('Razorpay subscription does not match the local checkout.')
         if state == 'pending' and not (url or row['checkout_url']):
-            raise ValueError('The test checkout link needs operator reconciliation.')
+            raise ValueError('The checkout link needs operator reconciliation.')
         if event and not record_event(db, *event, now):
             return
         if payment:
             payment_id, amount = payment['id'], payment['amount']
             if amount != row['amount']:
-                raise ValueError('The Razorpay test charge does not match the agreed price.')
+                raise ValueError('The Razorpay charge does not match the agreed price.')
             db.execute('''INSERT INTO client_payments
                 (id,subscription,amount,recorded_at,period_end,provider_invoice,amount_refunded)
                 VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period_end=excluded.period_end,
@@ -335,6 +378,9 @@ def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, 
                    (ident, url or None, state, period, int(cancel_at_end or row['cancel_at_end']), reference))
         expire_local(db, row['tenant'], now)
         admin.audit(db, row['tenant'], 'client_subscription_sync', state)
+        if mode == 'razorpay-live' and state == 'active':
+            from suite_pilot import enable_eligible_signup
+            enable_eligible_signup(db, row['tenant'], now)
 
 
 def record_event(db, event_id, fingerprint, now):
@@ -347,39 +393,39 @@ def record_event(db, event_id, fingerprint, now):
     return True
 
 
-def apply_refund(path, reference, payment, event, now):
+def apply_refund(path, reference, payment, event, now, *, mode='razorpay-test'):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         record = db.execute('''SELECT p.amount,p.amount_refunded,p.provider_invoice,s.tenant
             FROM client_payments p JOIN client_subscriptions s ON s.id=p.subscription
-            WHERE p.id=? AND p.subscription=? AND s.mode='razorpay-test' ''', (payment['id'], reference)).fetchone()
+            WHERE p.id=? AND p.subscription=? AND s.mode=?''', (payment['id'], reference, mode)).fetchone()
         if (record is None or payment.get('currency') != 'INR' or payment.get('amount') != record['amount']
                 or record['provider_invoice'] != payment.get('invoice_id')):
-            raise ValueError('The refund does not match the recorded test payment.')
+            raise ValueError('The refund does not match the recorded payment.')
         refunded = payment.get('amount_refunded')
         if type(refunded) is not int or refunded < 0 or refunded > record['amount']:
-            raise ValueError('Invalid Razorpay test refund amount.')
+            raise ValueError('Invalid Razorpay refund amount.')
         if not refunded:
             raise ProviderError('The refund is not yet reflected in Razorpay.')
         if record_event(db, *event, now):
             db.execute('UPDATE client_payments SET amount_refunded=MAX(amount_refunded,?) WHERE id=?',
                        (refunded, payment['id']))
             expire_local(db, record['tenant'], now)
-            admin.audit(db, record['tenant'], 'client_refund_sync', 'verified_test')
+            admin.audit(db, record['tenant'], 'client_refund_sync', mode)
 
 
 def sync(path, tenant, reference, provider):
     with closing(admin.connect(path)) as db:
         row = current(db, tenant)
-    if not provider or not row or row['id'] != reference or not row['provider_id']:
-        raise ValueError('No linked Razorpay test subscription is available to refresh.')
-    update_remote(path, reference, provider.read(row['provider_id']))
+    if not provider or not row or row['mode'] != provider.mode or row['id'] != reference or not row['provider_id']:
+        raise ValueError('No linked Razorpay subscription is available to refresh.')
+    update_remote(path, reference, provider.read(row['provider_id']), mode=provider.mode)
 
 
 def recover(path, reference, ident, provider):
     if not provider or not REFERENCE.fullmatch(reference):
-        raise ValueError('Enter a valid local checkout reference and configure Razorpay test mode.')
-    update_remote(path, reference, provider.read(ident))
+        raise ValueError('Enter a valid local checkout reference and configure Razorpay checkout.')
+    update_remote(path, reference, provider.read(ident), mode=provider.mode)
 
 
 def admin_overview(path, *, awaiting_link=False):
@@ -388,5 +434,5 @@ def admin_overview(path, *, awaiting_link=False):
                    JOIN v18_tenants t ON t.id=s.tenant'''
         order = ' ORDER BY s.created_at DESC,s.id DESC'
         if awaiting_link:
-            return db.execute(query + " WHERE s.mode='razorpay-test' AND s.provider_id IS NULL" + order).fetchall()
+            return db.execute(query + " WHERE s.mode IN ('razorpay-test','razorpay-live') AND s.provider_id IS NULL" + order).fetchall()
         return db.execute(query + order + ' LIMIT 100').fetchall()

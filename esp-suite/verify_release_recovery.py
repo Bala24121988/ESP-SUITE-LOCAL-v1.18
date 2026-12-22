@@ -37,20 +37,27 @@ def logical(path):
 if phase == 'prepare':
     workspace.mkdir()
     path, codes = suite.open_workspace(workspace, demo=True)
-    assert suite.SCHEMA_VERSION == 15, 'Use the recorded previous schema 15 source'
+    assert suite.SCHEMA_VERSION == 20, 'Use the previous schema 20 release'
     suite_pilot.issue(path, 'workspace-admin', 'recovery@fixture.example.test')
+    with closing(model.admin.connect(path)) as db, db:
+        db.execute("""INSERT INTO client_subscriptions
+            (id,tenant,plan,name,cadence,amount,recipients,mode,state,created_at,expires_at)
+            VALUES ('old-sub','northstar','starter','Starter','monthly',99900,10000,'razorpay-test','ended',1,2)""")
+        db.execute("""INSERT INTO client_payments
+            (id,subscription,amount,recorded_at,period_end,provider_invoice)
+            VALUES ('old-payment','old-sub',99900,1,2,'old-invoice')""")
     suite.copy_workspace(path, root / 'before.sqlite')
     (root / 'fixture.json').write_text(json.dumps({'codes': codes, 'logical': logical(path)}))
 elif phase == 'upgrade':
     path = workspace / suite.DATABASE
     prior = json.loads((root / 'fixture.json').read_text())
-    # Fail after schema DDL has executed; reopening must see the untouched v15 state.
-    migrate = suite_pilot.migrate_v16
-    def interrupted(db):
-        migrate(db)
+    # Fail after schema DDL has executed; reopening must see the untouched v20 state.
+    migrate = suite.upgrade_db
+    def interrupted(db, version):
+        migrate(db, version)
         raise sqlite3.OperationalError('injected migration interruption')
     try:
-        with patch.object(suite_pilot, 'migrate_v16', side_effect=interrupted):
+        with patch.object(suite, 'upgrade_db', side_effect=interrupted):
             suite.open_workspace(workspace)
     except sqlite3.OperationalError:
         pass
@@ -59,7 +66,10 @@ elif phase == 'upgrade':
     assert logical(path) == prior['logical'], 'Failed migration left partial schema/data'
     assert suite.open_workspace(workspace) == (path, None)
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 16
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 21
+        assert db.execute("""SELECT s.mode,p.provider_invoice,p.amount FROM client_subscriptions s
+            JOIN client_payments p ON p.subscription=s.id WHERE p.id='old-payment'""").fetchone()[:] == ('razorpay-test','old-invoice',99900)
+        assert db.execute("SELECT monthly FROM client_plans WHERE id='starter'").fetchone()[0] == 1000
         assert db.execute("SELECT source FROM suite_pilot_requests WHERE email='recovery@fixture.example.test'").fetchone()[0] == 'invite'
     logical(path)
     with running_portal(suite.SuiteCustomerHandler, path) as port:
@@ -74,11 +84,11 @@ elif phase == 'rollback':
     workspace.mkdir()
     suite.copy_workspace(root / 'before.sqlite', workspace / suite.DATABASE)
     path, codes = suite.open_workspace(workspace)
-    assert codes is None and suite.SCHEMA_VERSION == 15
+    assert codes is None and suite.SCHEMA_VERSION == 20
     assert logical(path) == prior['logical']
     with closing(model.admin.connect(path)) as db:
         assert db.execute("SELECT 1 FROM v18_consent WHERE recipient='after@upgrade.example.test'").fetchone() is None
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 15
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 20
     with running_portal(suite.SuiteCustomerHandler, path) as port:
         owner = Browser(port)
         owner.login(prior['codes'][2])
@@ -131,7 +141,7 @@ def main():
     report = {'started_utc': datetime.now(timezone.utc).isoformat(), 'phases': {},
               'previous_sha256': sha256(args.previous.read_bytes()).hexdigest(),
               'candidate_sha256': sha256(args.candidate.read_bytes()).hexdigest(),
-              'scope': 'synthetic local schema 15 to 16 upgrade and exact source/snapshot rollback; no production RTO/RPO'}
+              'scope': 'synthetic local schema 20 to 21 upgrade and exact source/snapshot rollback; no production RTO/RPO'}
     with TemporaryDirectory(prefix='esp-release-recovery-') as folder:
         root = Path(folder)
         previous, candidate = root / 'previous', root / 'candidate'

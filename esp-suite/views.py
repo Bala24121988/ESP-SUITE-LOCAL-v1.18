@@ -161,7 +161,7 @@ def shell(title, content, *, active=None, session=None, menu=None, product="Supe
     if session and session.enrollment_only:
         paths = (('/account', 'Account'),)
     groups = (
-        ('Workspace', {'/', '/tenants', '/pilot', '/contacts', '/forms', '/team'}),
+        ('Workspace', {'/', '/tenants', '/pilot', '/contacts', '/forms', '/surveys', '/team'}),
         ('Communications', {'/templates', '/campaigns', '/automation', '/sending', '/messages', '/channels', '/queue', '/abuse'}),
         ('Management', {'/analytics', '/billing', '/client-plans', '/audit', '/developers', '/account', '/access'}),
     )
@@ -247,13 +247,16 @@ autocomplete="username" aria-label="Work email" tabindex="-1" readonly>
 <button class="primary">{button}</button></form><p><a href="/login">Use a different email</a></p>'''))
 
 
-def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False, open_signup=False):
+def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False, open_signup=False, google=False):
     if pilot:
         invitation = 'Have an invitation?' if commercial else 'Have a pilot invitation?'
         link = (f'<p class="pilot-signup-link">{invitation} <a href="/request-workspace">Register your organization</a></p>'
                 '<p><a href="/plans">Compare plans</a></p>')
         if open_signup:
-            link = '<p class="pilot-signup-link">New to MS Sketch? <a href="/signup">Create a workspace</a></p>' + link
+            link = ('<p class="pilot-signup-link">New to MS Sketch? <a href="/signup">Create a workspace</a></p>'
+                    '<p><a href="/plans">Compare plans</a></p>')
+        if google:
+            link += '<p><a class="button" href="/auth/google">Continue with Google</a></p>'
         help_text = 'Enter the access code you saved when registering.'
     else:
         link = '<p><a href="/request-workspace">Request a workspace</a></p>' if signup else ''
@@ -488,11 +491,13 @@ def audit(rows, staff_events, session):
 
 
 def account(staff, session, message='', *, secret=None, recovery=None, layout=shell,
-            password_auth=False, authenticator_host=''):
+            password_auth=False, authenticator_host='', workspace_link=False):
     content = ''
     if recovery:
         items = ''.join(f'<li><code>{esc(value)}</code></li>' for value in recovery)
         content = f'<div class="notice warning"><strong>Save your one-time recovery codes</strong><ul>{items}</ul></div>'
+        if workspace_link:
+            content += '<p><a class="button primary" href="/">Open workspace</a></p>'
     elif secret:
         issuer = 'MS Sketch ESP'
         account_label = f"{staff['id']} ({authenticator_host})" if authenticator_host else staff['id']
@@ -543,7 +548,7 @@ def password_inputs(*, email=False, confirm=False, required=True):
     return ''.join(fields)
 
 
-def access(accounts, session, message='', *, issued=None, password_auth=False):
+def access(accounts, session, message='', *, issued=None, password_auth=False, network=False):
     entries = []
     for row in accounts:
         state = badge('Active', 'good') if row['active'] else badge('Suspended', 'danger')
@@ -569,7 +574,8 @@ def access(accounts, session, message='', *, issued=None, password_auth=False):
     issued_panel = ''
     if issued:
         issued_panel = f'<div class="notice warning"><strong>Access code for {esc(issued[0])} · shown once</strong><code id="issued-access-code">{esc(issued[1])}</code></div>'
-    return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{notice(message)}{issued_panel}
+    network_link = '<p><a href="/access/network">Approved PCs and IP addresses</a></p>' if network else ''
+    return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{network_link}{notice(message)}{issued_panel}
 <section class="panel"><div class="panel-head"><h2>Accounts</h2></div>{table_region('Accounts')}<table><thead><tr>
 <th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th>
 <th scope="col">MFA</th><th scope="col">Actions</th></tr></thead><tbody>{''.join(entries)}</tbody></table></div></section>

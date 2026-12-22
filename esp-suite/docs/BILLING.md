@@ -1,11 +1,28 @@
 # Client plans and Razorpay test billing
 
+## Publish recurring prices from ESP
+
+Use Super Admin ? Plan catalog to create or edit the offer in ESP. Save its monthly and annual prices, recipient allowance and visibility. Publish each paid interval you intend to offer. ESP finds a matching plan in the configured merchant account or asks the gateway to create its billing reference. The server stores that reference in SQLite. An uncertain creation is reconciled on retry. New checkouts verify the published price and interval before starting a subscription. Earlier subscriptions retain their agreed prices. Editing a price requires publishing its new version.
+
+Live Mode accepts an empty plan map. Configure the merchant API credentials, account ID and webhook signing secret privately. Earlier environment-based mappings remain supported until ESP takes over that interval. Publishing a price creates no subscription or charge. Checkout can remain paused while an operator publishes prices.
+
+ENG-031, December 21, 2026 at 17:27 UTC / 22:57 IST. The owner revised Starter Monthly to INR 10. One replacement Razorpay Test Mode plan was verified against the staging catalog (1,000 paise, monthly, interval one). The existing billing-test service loaded the new mapping. A single synthetic staging tenant opened a 12-cycle hosted subscription; the provider returned created and the staging application recorded pending. Authorization and payment evidence are pending. Annual pricing, allowances and earlier subscription snapshots retain their original values.
+
+## ENG-030 paid billing candidate
+
+December 21, 2026, 17:19 UTC / 22:49 IST. Staging Starter Monthly was created and read back from Razorpay Test Mode at INR 999 per month. The billing-test service loaded the plan mapping and returned HTTP 200 at /login. The other five paid catalog intervals have no verified staging mapping.
+
+Schema 17 introduces a separate live subscription mode and pins a clean billing ledger to one merchant. Production remains on ENG-029 schema 16 with delivery held. Live credentials, plan mapping, webhook reconciliation and a controlled delivery through the tenant's Postal route still require production acceptance. An owner-reported active merchant account alone cannot activate sending.
+
+Rollback requires the exact previous application and pre-upgrade SQLite snapshot. Preserve the post-upgrade database separately and reconcile any subsequent billing events before resuming service.
+
+
 Start the persistent suite with `--pilot`. The public Customer Workspace **Plans** page is at `/plans`. **Plan catalog** in Super Admin manages the listed offers and their thirty-day recipient allowances. A plan can be added, hidden or edited. Each checkout saves the name, interval, price and allowance at the time it starts.
 
 | Default pilot plan | Monthly price | Annual price | Held recipients in 30 days |
 | --- | --- | --- | --- |
 | Free | ₹0 | ₹0 | 2,500 |
-| Starter | ₹999 | ₹9,990 | 10,000 |
+| Starter | ₹10 | ₹9,990 | 10,000 |
 | Growth | ₹2,499 | ₹24,990 | 50,000 |
 | Business | ₹4,999 | ₹49,990 | 150,000 |
 

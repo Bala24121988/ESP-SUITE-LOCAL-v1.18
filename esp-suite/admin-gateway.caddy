@@ -1,0 +1,16 @@
+admin.mssketch.com {
+    tls {
+        client_auth {
+            mode require
+        }
+    }
+    reverse_proxy https://127.0.0.1:8890 {
+        header_up Host admin.mssketch.com
+        header_up X-ESP-Gateway {$ESP_ADMIN_GATEWAY_SECRET}
+        header_up X-ESP-Peer-IP {http.request.remote.host}
+        header_up X-ESP-PC {http.request.tls.client.fingerprint}
+        transport http {
+            tls_server_name admin.mssketch.com
+        }
+    }
+}

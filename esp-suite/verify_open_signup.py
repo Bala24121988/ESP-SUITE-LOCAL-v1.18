@@ -87,10 +87,17 @@ def check_migration(root):
         db.execute(suite_pilot.SCHEMA_V10)
         db.execute(f'INSERT INTO suite_pilot_requests SELECT {suite_pilot.V10_COLUMNS} FROM fixture_v16')
         db.execute('DROP TABLE fixture_v16')
+        db.execute('DROP TABLE IF EXISTS workspace_design_fonts')
+        db.execute('DROP TABLE IF EXISTS workspace_brands')
+        db.execute('DROP TABLE IF EXISTS workspace_survey_answers')
+        db.execute('DROP TABLE IF EXISTS workspace_surveys')
+        db.execute('DROP TABLE IF EXISTS client_plan_publications')
+        db.execute('DROP TABLE IF EXISTS workspace_onboarding')
+        db.execute('DROP TABLE IF EXISTS client_live_merchant')
         db.execute('PRAGMA user_version=15')
     assert suite.open_workspace(root) == (path, None)
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 16
+        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 21
         after = [tuple(row) for row in db.execute(f'SELECT {suite_pilot.V10_COLUMNS} FROM suite_pilot_requests ORDER BY id')]
         assert after == before and len(after) == 2
         assert {row[0] for row in db.execute('SELECT DISTINCT source FROM suite_pilot_requests')} == {'invite'}
@@ -237,6 +244,22 @@ def exercise(path, admin_server, portal, closed, admin_codes):
     assert 'Test subscription active' in owner.page('/billing')
     assert 'awaiting approval' not in platform.page('/')
 
+    assert owner.post('/surveys',operation='create',question='What should we cover?',choices='A\nB')[0]==303
+    surveys=owner.page('/surveys')
+    ident=re.search(r'name="survey" value="([0-9a-f]{32})"',surveys)[1]
+    assert owner.post('/surveys',operation='publish',survey=ident)[0]==303
+    visitor=Client(portal)
+    url='/survey/'+ident
+    assert 'What should we cover?' in visitor.page(url)
+    assert visitor.request(url,{'choice':'1'},origin='https://other.test')[0]==403
+    assert visitor.request(url,{'choice':'1'})[0]==200
+    assert visitor.request(url,{'choice':'0'})[0]==200
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute('SELECT choice FROM workspace_survey_answers WHERE survey=?',(ident,)).fetchall()[0][0]==1
+        assert db.execute('SELECT COUNT(*) FROM workspace_survey_answers WHERE survey=?',(ident,)).fetchone()[0]==1
+    assert owner.post('/surveys',operation='close',survey=ident)[0]==303
+    assert visitor.request(url)[0]==404
+
     # Declined paid workspaces retain receipts and can cancel their existing subscription.
     assert signup(guest, 'owner@spam.example.test', 'Spam Co')[0] == 201
     spam = Client(portal)
@@ -358,6 +381,103 @@ def main():
             raise AssertionError('Open sign-up started without the pilot portal.')
         exercise(path, *servers, admin_codes)
         check_verification(path, verified, delivered, now)
+        verified.commercial = True
+        verified.mailbox.send_limit = 20
+        verified.mailbox.deliver = lambda email, code: delivered.append((email, code))
+        client = Client(verified)
+        email = 'commercial-setup@example.test'
+        status, _, page = client.request('/signup/code', {'email': email})
+        assert status == 200 and all(text in page for text in ('/terms','/privacy','Your marketing channels',
+                    'Choose your first goal','Company details','email audience','Choose a starting plan'))
+        fields = dict(first_name='Lee',name='Fixture Co',email=email,password=PASSWORD,confirm=PASSWORD,
+                      verification_code=delivered[-1][1],channel_email='yes',goal='send',city='Pune',
+                      contact_range='1 to 500',plan_interest='starter')
+        assert client.request('/signup',fields)[0] == 400 and tenant_of(path,email) is None
+        fields['agreement'] = suite.suite_onboarding.VERSION
+        assert client.request('/signup/check',fields)[0] == 400
+        assert client.request('/signup',fields)[0] == 400
+        fields['phone'] = '+1 (202) 555-0119'
+        assert client.request('/signup/check',fields | {'verification_code':'wrong'})[0] == 400
+        assert client.request('/signup/check',fields)[0] == 204
+        address = dict(street='10 Example Road', city='Pune', postcode='411001', country='India')
+        fields.update(address)
+        for key in address:
+            status, _, page = client.request('/signup', fields | {key: '   '})
+            assert status == 400 and suite.suite_onboarding.COMPANY[key] + ' is required.' in page
+        assert client.request('/signup',fields | {'plan_interest':'unknown'})[0] == 400
+        verified.require_mfa = True
+        status, headers, _ = client.request('/signup',fields)
+        assert (status, headers['Location']) == (303, '/account')
+        assert client.request('/')[1]['Location'] == '/account'
+        assert 'Set up authenticator' in client.page('/account')
+        status, _, account = client.post('/account', operation='mfa-start')
+        assert status == 200
+        secret = re.search('id="mfa-setup-key">([^<]+)', account)[1]
+        status, _, recovery = client.post('/account', operation='mfa-confirm', factor=identity.otp(secret, int(time.time()) // 30))
+        assert status == 200 and 'Open workspace' in recovery and 'one-time recovery codes' in recovery
+        assert 'Fixture Co' in client.page('/')
+        with closing(model.admin.connect(path)) as db:
+            row = db.execute('SELECT o.*,p.preferred_plan FROM workspace_onboarding o JOIN suite_pilot_requests p USING(tenant) WHERE p.email=?',(email,)).fetchone()
+            assert row['goal']=='send' and row['contact_range']=='1 to 500' and row['preferred_plan']=='starter'
+            assert row['policy_version']==fields['agreement'] and row['email_updates']==0 and row['phone_updates']==0
+            assert 'Pune' in row['company'] and 'email' in row['channels']
+        tenant = row['tenant']
+        dashboard = client.page('/')
+        assert 'Sending setup' in dashboard and 'Request approval' not in dashboard
+        assert client.post('/approval')[1]['Location'] == '/'
+        with closing(model.admin.connect(path)) as db, db:
+            db.execute("UPDATE workspace_onboarding SET company='{}' WHERE tenant=?", (tenant,))
+        assert 'Save mailing address' in client.page('/')
+        token = re.search(r'name="csrf" value="([^"]+)',client.page('/'))[1]
+        assert client.request('/sending-profile', address | {'csrf':token})[0] == 400
+        assert client.request('/sending-profile', address | {'csrf':token,'agreement':suite.suite_onboarding.VERSION})[0] == 303
+        assert 'Save mailing address' not in client.page('/')
+        status, _, challenge = client.post('/sending', operation='domain-challenge', domain='example.org')
+        assert status == 200 and 'esp-verification=' in challenge
+        with closing(model.admin.connect(path)) as db, db:
+            db.execute("INSERT INTO v18_domains VALUES (?,?,?, ?,1)", (tenant,'example.org','fixture-proof',int(time.time())))
+        for mode in ('razorpay-test', 'razorpay-live'):
+            with patch.object(suite.suite_plans, 'paid_plan', return_value={'mode': mode}):
+                client.page('/')
+            assert suite_pilot.status(path, tenant)['state'] == ('approved' if mode == 'razorpay-live' else 'registered')
+        with closing(model.admin.connect(path)) as db, db:
+            assert db.execute('SELECT required FROM suite_campaign_policy WHERE tenant=?',(tenant,)).fetchone()[0]
+            db.execute('UPDATE v18_tenants SET active=0 WHERE id=?',(tenant,))
+            suite_pilot.enable_eligible_signup(db, tenant, int(time.time()))
+            assert not db.execute('SELECT active FROM v18_tenants WHERE id=?',(tenant,)).fetchone()[0]
+        from unittest.mock import Mock
+        verify = Mock()
+        verified.google = suite.suite_google.GoogleSignIn('fixture.apps.googleusercontent.com',verify)
+        assert 'Continue with Google' in client.page('/login')
+        page = client.page('/auth/google')
+        nonce = re.search(r'data-nonce="([^"]+)"',page)[1]
+        client.cookies = {'g_state': '{"i_l":0}', **client.cookies}
+        verify.return_value = dict(nonce=nonce,sub='fixture-google-sub',email_verified=True,
+                                   iss='https://accounts.google.com',aud=verified.google.client_id,
+                                   email='google-fixture@gmail.com',given_name='Ali')
+        assert client.request('/auth/google',{'credential':'fixture'},origin='https://other.test')[0] == 403
+        status, headers, setup = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 200 and headers.get('Location') is None
+        assert 'id="workspace-onboarding"' in setup and 'Your organization' in setup
+        assert 'value="google-fixture@gmail.com"' in setup and 'name="verification_code"' not in setup
+        assert 'id="workspace-onboarding"' in client.page('/signup')
+        google_fields = dict(address, first_name='Ali', phone='+12025550119', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
+        assert client.request('/signup',google_fields)[0] == 400
+        google_fields.update(password=PASSWORD, confirm=PASSWORD)
+        status, headers, _ = client.request('/signup',google_fields)
+        assert (status, headers['Location']) == (303, '/account')
+        assert 'Set up authenticator' in client.page('/account')
+        page = client.page('/auth/google')
+        status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 400 and 'did not match this sign-in session' in error_page
+        status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 400 and 'session has expired' in error_page and 'Start Google sign-in again' in error_page
+        page = client.page('/auth/google')
+        client.cookies['g_state'] = client.cookies.pop('g_state')
+        verify.return_value['nonce'] = re.search(r'data-nonce="([^"]+)"',page)[1]
+        assert client.request('/auth/google',{'credential':'fixture'})[0] == 303
+        assert client.request('/')[1]['Location'] == '/account'
+        assert '/signup' in client.page('/privacy') and '/signup' in client.page('/terms')
     print('PASS: mailbox verification, expiry, replay, outage, verified login and billing, open sign-up, exploring limits, approval request, platform review, decline, throttling, commercial sign-up and v16 migration')
 
 

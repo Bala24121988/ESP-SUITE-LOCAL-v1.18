@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
-              login_cookie=None, download=None, script=False, cache='no-store', etag=None):
+              login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -145,14 +145,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('ETag', etag)
         self.send_header('X-Content-Type-Options', 'nosniff')
         # Keep the origin on local browser form posts without sending a referrer to other sites.
-        self.send_header('Referrer-Policy', 'same-origin')
+        google_button = self.path == '/auth/google' and self.command == 'GET' and script
+        self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin' if google_button else 'same-origin')
         if getattr(self.server, 'hsts', False) and self.server.scheme == 'https' and self.allowed_host():
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
         policy = "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         if script:
             policy += "; script-src 'self'; connect-src 'self'"
+        if google_button:
+            policy = policy.replace("script-src 'self'", "script-src 'self' https://accounts.google.com")
+            policy = policy.replace("connect-src 'self'", "connect-src 'self' https://accounts.google.com")
+            policy = policy.replace("style-src 'self'", "style-src 'self' 'unsafe-inline' https://accounts.google.com")
+            policy += "; frame-src https://accounts.google.com"
         if self.workspace_images:
             policy += "; img-src 'self'"
+            if google_button:
+                policy += " data:"
+            if script and (self.path in ('/signup', '/signup/code') or (self.path == '/auth/google' and self.command == 'POST')):
+                policy += " https://www.google.com https://*.gstatic.com"
         self.send_header('Content-Security-Policy', policy)
         if location:
             self.send_header('Location', location)
@@ -161,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
         secure = '; Secure' if self.server.scheme == 'https' else ''
         if cookie is not None:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LIFETIME if cookie else 0}{secure}')
+        if survey_cookie:
+            self.send_header('Set-Cookie', f'{self.session_cookie_name}_survey={survey_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure}')
         if login_cookie is not None:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_signin={login_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_LIFETIME if login_cookie else 0}{secure}')
         self.end_headers()
@@ -190,13 +202,21 @@ class Handler(BaseHTTPRequestHandler):
             f"{self.server.scheme}://{self.headers['Host']}"
         ]
 
+    def auth_cookie(self, name):
+        # Identity providers may set JSON-valued cookies alongside our opaque tokens.
+        matches = []
+        for header in self.headers.get_all('Cookie') or []:
+            for pair in header.split(';'):
+                key, separator, value = pair.strip().partition('=')
+                if separator and key == name:
+                    matches.append(value)
+        if len(matches) == 1 and re.fullmatch(r'[A-Za-z0-9_-]{43}', matches[0]):
+            return matches[0]
+        return None
+
     def session(self):
-        try:
-            cookies = SimpleCookie(self.headers.get('Cookie', ''))
-            value = cookies[self.session_cookie_name].value
-        except (CookieError, KeyError):
-            return None
-        if value.isascii() and len(value) == 43:
+        value = self.auth_cookie(self.session_cookie_name)
+        if value:
             now = time.monotonic()
             for session in self.server.sessions.values():
                 if hmac.compare_digest(value, session.token) and now < session.expires:
@@ -254,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/access':
             if not session.can_manage:
                 return self.reply(HTTPStatus.FORBIDDEN)
-            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, password_auth=self.server.password_auth))
+            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, network=getattr(self.server, 'commercial', False), password_auth=self.server.password_auth))
         if url.path == '/queue':
             state = parse_qs(url.query).get('state', [''])[0]
             if state and state not in model.QUEUE_STATES:
@@ -273,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         return self.reply(HTTPStatus.NOT_FOUND, 'Page unavailable', media='text/plain; charset=utf-8')
 
-    def read_form(self, *, limit=None):
+    def read_form(self, *, limit=None, max_fields=12):
         limit = self.form_limit if limit is None else limit
         lengths = self.headers.get_all('Content-Length') or []
         if (self.headers.get('Transfer-Encoding') or len(lengths) != 1 or not lengths[0].isdigit()
@@ -285,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(size)
         if len(body) != size:
             raise ValueError('Incomplete form')
-        form = parse_qs(body.decode('utf-8'), strict_parsing=True, keep_blank_values=True, max_num_fields=12)
+        form = parse_qs(body.decode('utf-8'), strict_parsing=True, keep_blank_values=True, max_num_fields=max_fields)
         if any(len(values) != 1 for values in form.values()):
             raise ValueError('Invalid form')
         return {name: values[0] for name, values in form.items()}
@@ -301,10 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.finish_sign_in(staff)
 
     def login_attempt(self):
-        try:
-            key = SimpleCookie(self.headers.get('Cookie', ''))[f'{self.session_cookie_name}_signin'].value
-        except (CookieError, KeyError):
-            return None, None
+        key = self.auth_cookie(f'{self.session_cookie_name}_signin')
         attempt = self.server.login_attempts.get(key)
         if attempt and attempt.expires <= time.monotonic():
             self.server.login_attempts.pop(key, None)

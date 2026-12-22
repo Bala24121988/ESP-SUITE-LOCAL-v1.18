@@ -1,0 +1,83 @@
+"""Commission a single workspace reservation against the existing held production edge."""
+import argparse
+from base64 import b64encode
+from contextlib import closing
+from hashlib import sha256
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import re
+import sqlite3
+import time
+
+import suite_plans
+from model import admin
+from postal_late_policy import allowed
+
+
+def readonly(path):
+    db=sqlite3.connect(path.resolve(strict=True).as_uri()+'?mode=ro',uri=True)
+    db.row_factory=sqlite3.Row
+    return db
+
+
+def edge_request(key, fields):
+    with closing(HTTPConnection('127.0.0.1',18764,timeout=18)) as client:
+        client.request('POST','/v1/submit',json.dumps(fields),
+                       {'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+        with client.getresponse() as reply:
+            if reply.status != 200:
+                raise ValueError(f'Transport admission returned HTTP {reply.status}. Reconcile the reservation before retrying.')
+            data=json.loads(reply.read(2048))
+    if (data.get('id')!=fields['id'] or data.get('state')!='reserved' or data.get('delivery')!='disabled'
+            or data.get('queued') is not False or data.get('encrypted_storage') is not True):
+        raise ValueError('Unexpected admission result. Verify both ledgers.')
+
+
+def admit(workspace, policy, tenant, ident, key, submit=edge_request):
+    if not re.fullmatch('[a-f0-9]{32}',ident):
+        raise ValueError('Use an exact workspace submission ID.')
+    with closing(readonly(workspace)) as db, closing(readonly(policy)) as transport:
+        job=db.execute("""SELECT s.*,s.id AS submission,m.message FROM v18_submissions s
+            JOIN suite_message_data m ON m.submission=s.id JOIN v18_dispatch d ON d.submission=s.id
+            WHERE s.tenant=? AND s.id=? AND s.state='reserved' AND d.state='held'
+            AND NOT EXISTS(SELECT 1 FROM suite_lab_rehearsals r WHERE r.submission=s.id)""",(tenant,ident)).fetchone()
+        if not job or not allowed(db,job):
+            raise ValueError('An eligible held workspace reservation is required.')
+        paid=suite_plans.paid_plan(db,tenant,int(time.time()),require_provider=True)
+        if not paid or paid['mode']!='razorpay-live' or not suite_plans.active_tenant(db,tenant):
+            raise ValueError('Verified live payment and an approved workspace are required.')
+        binding=admin.authenticate(transport,key,'api')
+        if not binding or binding['tenant']!=tenant:
+            raise ValueError('The transport credential must belong to the same approved tenant.')
+        if sha256(job['message']).hexdigest()!=job['content_hash']:
+            raise ValueError('Stored message digest does not match.')
+        def reconciled():
+            record=transport.execute("""SELECT s.tenant,s.credential,s.channel,s.sender,s.recipient,s.content_hash,d.state
+                FROM v18_submissions s LEFT JOIN v18_dispatch d ON d.submission=s.id WHERE s.id=?""",(ident,)).fetchone()
+            if record is None:
+                return False
+            expected=(tenant,binding['id'],'api',job['sender'],job['recipient'],job['content_hash'],'held')
+            if tuple(record)!=expected:
+                raise ValueError('Transport reservation differs from the held workspace record.')
+            return True
+        if reconciled():
+            return 'already held by transport'
+        submit(key,dict(id=ident,sender=job['sender'],recipient=job['recipient'],message=b64encode(job['message']).decode()))
+        if not reconciled():
+            raise ValueError('Transport acknowledgement needs ledger reconciliation.')
+        return 'matched held reservation'
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--workspace',type=Path,required=True)
+    parser.add_argument('--policy',type=Path,required=True)
+    parser.add_argument('--tenant',required=True)
+    parser.add_argument('--submission',required=True)
+    parser.add_argument('--credential-file',type=Path,required=True)
+    args=parser.parse_args()
+    stat=args.credential_file.lstat()
+    if args.credential_file.is_symlink() or not args.credential_file.is_file() or stat.st_mode & 0o077:
+        parser.error('Use a private credential file.')
+    print(admit(args.workspace,args.policy,args.tenant,args.submission,args.credential_file.read_text().strip()))

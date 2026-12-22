@@ -3,6 +3,7 @@
 from contextlib import closing
 from datetime import timedelta
 from hashlib import sha256
+import json
 import re
 import secrets
 import time
@@ -143,7 +144,7 @@ def exploring(row):
     return bool(row) and row['source'] == 'signup' and row['state'] in ('registered', 'pending')
 
 
-def signup(path, fields, *, commercial=False, mailbox_verified=False):
+def signup(path, fields, *, commercial=False, mailbox_verified=False, onboarding=None, google_subject=None):
     """Create a personal or organization workspace and its owner login without an invitation."""
     email = work_email(fields.get('email', ''))
     owner_name = display_name(fields.get('owner', ''), 'display name', 80)
@@ -166,9 +167,18 @@ def signup(path, fields, *, commercial=False, mailbox_verified=False):
                       VALUES (?,?,?,'registered',?,?,'signup')""", (ident, email, now, tenant, owner))
         if not commercial:
             initialize_sample_workspace(db, tenant, now)
+        if onboarding is not None:
+            selected = fields.get('plan_interest', 'free')
+            if not db.execute('SELECT 1 FROM client_plans WHERE listed=1 AND id=?',(selected,)).fetchone():
+                raise ValueError('The selected plan is no longer available. Choose another plan.')
+            db.execute('UPDATE suite_pilot_requests SET preferred_plan=? WHERE id=?',(selected, ident))
+            website, phone, version, *answers = onboarding
+            db.execute('INSERT INTO workspace_onboarding VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (tenant, website, phone, version, now, *answers, google_subject))
         admin.audit(db, tenant, 'workspace_signed_up', 'registered')
         if mailbox_verified:
             identity.audit(db, owner, ident, 'signup-mailbox-verified')
+    return owner
 
 
 def activate_registration(db, tenant, ident, actor, now):
@@ -179,6 +189,40 @@ def activate_registration(db, tenant, ident, actor, now):
                (now, actor, ident))
     admin.audit(db, tenant, 'workspace_rule_approval', 'preauthorized')
     identity.audit(db, actor, ident, 'onboarding-rule-applied')
+
+
+def sending_setup(db, tenant, now):
+    """Commercial self-service eligibility, independent of delivery commissioning."""
+    row = db.execute("""SELECT o.company, o.policy_version, o.agreed_at, s.secret IS NOT NULL AND s.active AS mfa,
+        EXISTS(SELECT 1 FROM staff_audit a WHERE a.actor=p.owner AND a.target=p.id
+               AND a.action='signup-mailbox-verified') AS mailbox
+        FROM suite_pilot_requests p JOIN staff s ON s.id=p.owner
+        LEFT JOIN workspace_onboarding o USING(tenant) WHERE p.tenant=? AND p.source='signup'""", (tenant,)).fetchone()
+    company = json.loads(row['company']) if row and row['company'] else {}
+    plan = suite_plans.paid_plan(db, tenant, now, require_provider=True)
+    return {
+        'identity': bool(row and row['mfa'] and row['mailbox']),
+        'profile': bool(row and row['policy_version'] and row['agreed_at'] and
+                        all(company.get(k, '').strip() for k in ('street', 'city', 'postcode', 'country'))),
+        'domain': bool(db.execute("""SELECT 1 FROM v18_domains WHERE tenant=? AND active=1
+                     AND verified_at IS NOT NULL AND verification_hash IS NOT NULL""", (tenant,)).fetchone()),
+        'payment': bool(plan and plan['mode'] == 'razorpay-live'),
+    }
+
+
+def enable_eligible_signup(db, tenant, now):
+    """Apply once inside the caller's write transaction; suspended and declined accounts stay closed."""
+    eligible = db.execute("""SELECT p.id FROM suite_pilot_requests p JOIN v18_tenants t ON t.id=p.tenant
+        WHERE p.tenant=? AND p.source='signup' AND p.state IN ('registered','pending') AND t.active=0
+        AND NOT EXISTS(SELECT 1 FROM tenant_approvals WHERE tenant=p.tenant)""", (tenant,)).fetchone()
+    if not eligible or not all(sending_setup(db, tenant, now).values()):
+        return
+    db.execute("""UPDATE suite_pilot_requests SET state='approved',requested_at=COALESCE(requested_at,?),
+               reviewed_at=?,reviewed_by=NULL WHERE id=?""", (now, now, eligible['id']))
+    db.execute('INSERT INTO tenant_approvals VALUES (?,?)', (tenant, now))
+    db.execute('UPDATE v18_tenants SET active=1 WHERE id=?', (tenant,))
+    db.execute('INSERT INTO suite_campaign_policy VALUES (?,1) ON CONFLICT(tenant) DO UPDATE SET required=1', (tenant,))
+    admin.audit(db, tenant, 'workspace_rule_approval', 'verified-commercial-setup')
 
 
 def request_approval(path, tenant, fields, *, commercial=False):

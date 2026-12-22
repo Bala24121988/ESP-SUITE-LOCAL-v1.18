@@ -114,7 +114,7 @@ def exercise(path, admin_server, customer_server, gateway_server, proxy, provide
     with closing(model.admin.connect(path)) as db:
         row = suite.suite_plans.current(db, tenant)
         reference = row['id']
-        assert row['amount'] == 99900 and row['recipients'] == 10000
+        assert row['amount'] == 1000 and row['recipients'] == 10000
 
     edit = {'id': 'starter', 'name': 'Starter', 'description': 'Small lists', 'monthly': '1299',
             'annual': '12990', 'recipients': '12000', 'listed': 'yes'}
@@ -126,7 +126,7 @@ def exercise(path, admin_server, customer_server, gateway_server, proxy, provide
     assert owner.post('/billing', 'confirm-subscription', subscription=reference)[0] == 303
     code, markup = owner.request('/billing')
     assert code == 200 and 'Starter plan' in markup and 'of 10,000 held recipients' in markup
-    assert '₹999' in markup and 'test-' + reference not in rival.request('/billing')[1]
+    assert '₹10' in markup and 'test-' + reference not in rival.request('/billing')[1]
     receipt = '/billing/receipt?id=test-' + reference
     assert 'Test payment receipt' in owner.request(receipt)[1] and rival.request(receipt)[0] == 404
     assert owner.post('/billing', 'cancel-subscription', subscription=reference)[0] == 303
