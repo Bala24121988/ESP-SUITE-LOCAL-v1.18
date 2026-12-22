@@ -1450,3 +1450,29 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
   .copy-row button { align-self: stretch; }
   .export-list { left: auto; right: 0; }
 }
+
+.account-picker.login {
+  width: min(100%, 424px);
+  padding: clamp(20px, 5vw, 32px);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px -16px rgb(27 31 55 / .22);
+}
+.account-picker .account-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 22px;
+  font-weight: 600;
+}
+.account-brand .brand-mark { width: 28px; height: 28px; font-size: 15px; }
+.account-picker header p { color: var(--text-muted); margin-bottom: 20px; }
+.account-picker #google-auth { min-width: 0; }
+.account-picker #google-load-status { color: var(--text-muted); margin: 0; }
+.account-picker .auth-divider { margin-block: 14px !important; }
+.account-picker .account-email {
+  width: 100%;
+  min-height: 44px;
+  gap: 8px;
+  margin: 0;
+  border-radius: 8px;
+}

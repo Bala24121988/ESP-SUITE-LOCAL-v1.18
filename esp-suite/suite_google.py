@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 
-from views import esc
+from views import esc, icon
 
 
 def verify(credential, client_id):
@@ -65,7 +65,13 @@ class GoogleSignIn:
                 'authoritative': bool(claims.get('hd')) or claims['email'].lower().endswith('@gmail.com')}
 
     def page(self, nonce):
-        return f"""<section class="login panel"><h1>Continue with Google</h1>
+        return f"""<section class="login panel account-picker" aria-labelledby="account-picker-title">
+<header><div class="account-brand"><span class="brand-mark" aria-hidden="true">M</span>MS Sketch Workspace</div>
+<h1 id="account-picker-title">Continue with Google</h1>
+<p>Choose the Google account you use for your workspace.</p></header>
 <div id="google-auth" data-client="{esc(self.client_id)}" data-nonce="{esc(nonce)}"></div>
-<form id="google-response" method="post" action="/auth/google"><input type="hidden" name="credential"></form>
-<p><a href="/signup">Use email instead</a></p></section>"""
+<p id="google-load-status" role="status" hidden></p>
+<noscript>Enable JavaScript to continue with Google, or use email below.</noscript>
+<form hidden id="google-response" method="post" action="/auth/google"><input type="hidden" name="credential"></form>
+<div class="auth-divider" aria-hidden="true">or</div>
+<a class="button account-email" href="/signup">{icon('mail')}Use email instead</a></section>"""
