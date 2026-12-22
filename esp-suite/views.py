@@ -548,6 +548,17 @@ def password_inputs(*, email=False, confirm=False, required=True):
     return ''.join(fields)
 
 
+def access_header(current, network):
+    links = []
+    if network:
+        for path, name, glyph in (('/access', 'Staff accounts', 'users'),
+                                  ('/access/network', 'PC &amp; IP approvals', 'key')):
+            selected = ' aria-current="page"' if path == current else ''
+            links.append(f'<a href="{path}"{selected}>{icon(glyph)}{name}</a>')
+    nav = '<nav class="access-switch" aria-label="Staff access sections">' + ''.join(links) + '</nav>' if links else ''
+    return f'<header class="access-head"><h1>Staff access</h1>{nav}</header>'
+
+
 def access(accounts, session, message='', *, issued=None, password_auth=False, network=False):
     entries = []
     for row in accounts:
@@ -569,22 +580,24 @@ def access(accounts, session, message='', *, issued=None, password_auth=False, n
 {reset_fields}{operation_button('staff-reset', reset_label)}</form>
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
 {operation_button(toggle, toggle_label + ' account')}</form></div></details>'''
-        entries.append(f'''<tr><th scope="row">{esc(row['name'])}<small>{esc(row['id'])}</small></th>
-<td>{esc(row['role'].capitalize())}</td><td>{state}</td><td>{mfa}</td><td>{controls}</td></tr>''')
+        initials = ''.join(word[0] for word in row['name'].split()[:2]).upper()
+        entries.append(f'''<li class="staff-person"><div class="staff-person-head">
+<span class="staff-avatar" aria-hidden="true">{esc(initials)}</span><div><strong>{esc(row['name'])}</strong>
+<small>{esc(row['id'])}</small></div>{state}</div>
+<div class="staff-meta"><span>{esc(row['role'].capitalize())}</span><span>MFA {mfa}</span></div>
+<div class="staff-actions">{controls}</div></li>''')
     issued_panel = ''
     if issued:
         issued_panel = f'<div class="notice warning"><strong>Access code for {esc(issued[0])} · shown once</strong><code id="issued-access-code">{esc(issued[1])}</code></div>'
-    network_link = '<p><a href="/access/network">Approved PCs and IP addresses</a></p>' if network else ''
-    return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{network_link}{notice(message)}{issued_panel}
-<section class="panel"><div class="panel-head"><h2>Accounts</h2></div>{table_region('Accounts')}<table><thead><tr>
-<th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th>
-<th scope="col">MFA</th><th scope="col">Actions</th></tr></thead><tbody>{''.join(entries)}</tbody></table></div></section>
-<section class="panel form-panel"><h2>Create staff account</h2>
-<form class="operation" method="post" action="/access">{token(session.csrf)}
+    return shell('Access', f'''<div class="access-workspace">{access_header('/access',network)}{notice(message)}{issued_panel}
+<div class="access-columns"><section class="access-card"><header><h2>Staff directory</h2><span class="access-count">{len(entries)}</span></header>
+<ul class="staff-list">{''.join(entries)}</ul></section>
+<section class="access-card access-create"><header>{icon('team')}<h2>Create staff account</h2></header>
+<form class="access-form" method="post" action="/access">{token(session.csrf)}
 <input type="hidden" name="operation" value="staff-create">
 <label>Display name<input name="name" required maxlength="80"></label>
 {password_inputs(email=True) if password_auth else ''}
-<label>Role<select name="role">{role_options()}</select></label><button class="primary">Create account</button></form></section>''',
+<label>Role<select name="role">{role_options()}</select></label><button class="primary">Create account</button></form></section></div></div>''',
                  active='/access', session=session)
 
 
