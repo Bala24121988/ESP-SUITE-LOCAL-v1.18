@@ -52,7 +52,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -151,6 +151,8 @@ def upgrade_db(db, version):
             db.execute(statement)
     if version < 23 and 'last_name' not in {row[1] for row in db.execute('PRAGMA table_info(suite_contact_profiles)')}:
         db.execute(suite_campaigns.LAST_NAME_COLUMN)
+    if version < 24:
+        suite_surveys.upgrade(db)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -1226,14 +1228,14 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         url = urlsplit(self.path)
         if self.path == '/brand':
             return self.brand_page()
-        if self.path == '/surveys' or self.path.startswith('/survey/'):
+        if url.path in ('/surveys', '/surveys/new', '/surveys/preview', '/surveys/export') or self.path.startswith('/survey/'):
             return self.surveys()
         if url.path == '/auth/google':
             return self.google_auth()
         if url.path in ('/terms', '/privacy') and self.allowed_host():
             title, content = suite_onboarding.policy(url.path)
             return self.reply(HTTPStatus.OK, suite_customer_layout(title, content))
-        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js') and self.allowed_host():
+        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js','/static/survey-builder.js') and self.allowed_host():
             script = Path(__file__).resolve().parent / 'static' / url.path.rsplit('/',1)[-1]
             return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path == '/plans' and self.server.pilot:
@@ -1377,24 +1379,49 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if not self.allowed_host() or (post and not self.allowed_post_origin()):
             return self.reply(HTTPStatus.FORBIDDEN)
         path = self.server.database
-        if self.path == '/surveys':
+        url = urlsplit(self.path)
+        if url.path.startswith('/surveys'):
             session = self.session()
             if not session:
                 return self.reply(HTTPStatus.SEE_OTHER, location='/login')
             workspace = customer.scope(path,session.account)
             if session.enrollment_only or not self.usable(workspace):
                 return self.reply(HTTPStatus.FORBIDDEN)
+            tenant = workspace['id']
+            ident = parse_qs(url.query).get('survey', [''])[0]
+            if url.path in ('/surveys/new', '/surveys/preview', '/surveys/export'):
+                if not session.can_manage:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                if url.path == '/surveys/export':
+                    content = suite_surveys.export(path, tenant, ident) if suite_surveys.ID.fullmatch(ident) else None
+                    if content is None:
+                        return self.reply(HTTPStatus.NOT_FOUND)
+                    return self.reply(HTTPStatus.OK, content, media='text/csv; charset=utf-8', download='survey-responses.csv')
+                if url.path == '/surveys/preview':
+                    content = suite_surveys.preview(path, tenant, ident) if suite_surveys.ID.fullmatch(ident) else None
+                    if content is None:
+                        return self.reply(HTTPStatus.NOT_FOUND)
+                    return self.reply(HTTPStatus.OK, suite_customer_layout('Survey preview', content, active='/surveys', session=session))
+                values = None
+                if ident:
+                    values = suite_surveys.draft(path, tenant, ident) if suite_surveys.ID.fullmatch(ident) else None
+                    if values is None:
+                        return self.reply(HTTPStatus.NOT_FOUND)
+                return self.survey_builder(session, values)
             message = ''
+            fields = {}
             if post:
                 try:
-                    owner, fields = self.owner_form()
+                    owner, fields = self.owner_form(limit=suite_surveys.BUILDER_LIMIT)
                     if not owner:
                         return self.reply(HTTPStatus.FORBIDDEN)
-                    suite_surveys.manage(path,workspace['id'],fields)
+                    suite_surveys.manage(path,tenant,fields)
                     return self.reply(HTTPStatus.SEE_OTHER,location='/surveys')
                 except ValueError as error:
                     message = str(error)
-            content = views.notice(message) + suite_surveys.dashboard(path,workspace['id'],session,self.server.browser_origin)
+                if fields and fields.get('operation') in ('save-form', 'update-form'):
+                    return self.survey_builder(session, fields, message, status=HTTPStatus.BAD_REQUEST)
+            content = views.notice(message) + suite_surveys.dashboard(path,tenant,session,self.server.browser_origin)
             return self.reply(HTTPStatus.BAD_REQUEST if message else HTTPStatus.OK,
                               suite_customer_layout('Surveys',content,active='/surveys',session=session))
         ident = self.path.removeprefix('/survey/')
@@ -1408,14 +1435,21 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if not re.fullmatch('[a-f0-9]{48}',browser):
             browser = ''
         try:
-            answer = self.read_form().get('choice','') if post else None
-            content = suite_surveys.respond(path,ident,browser,answer)
+            answers = (self.read_form(limit=suite_surveys.RESPONSE_LIMIT, max_fields=suite_surveys.RESPONSE_FIELDS)
+                       if post else None)
+            content = suite_surveys.respond(path,ident,browser,answers)
         except ValueError as error:
             return self.reply(HTTPStatus.BAD_REQUEST,suite_customer_layout('Survey',views.notice(str(error))))
         if content is None:
             return self.reply(HTTPStatus.NOT_FOUND)
         return self.reply(HTTPStatus.OK,suite_customer_layout('Survey',content),
                           survey_cookie=secrets.token_hex(24) if not browser else None)
+
+    def survey_builder(self, session, values=None, message='', *, status=HTTPStatus.OK):
+        keep = {key: values.get(key, '') for key in ('survey', 'title', 'description', 'questions')} if values else None
+        content = suite_surveys.builder(session, keep, message)
+        return self.reply(status, suite_customer_layout('Surveys', content, active='/surveys', session=session,
+                                                        script='/static/survey-builder.js'), script=True)
 
     def template_editor(self, query):
         if not self.allowed_host():
