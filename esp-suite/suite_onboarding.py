@@ -82,23 +82,28 @@ def registration(message, fields, plans, *, google=False, proof=None):
                            f'value="{esc(p["id"])}" {"checked" if p["id"] == fields.get("plan_interest", "free") else ""}>'
                            f'<strong>{esc(p["name"])}</strong> &middot; &#8377;{p["monthly"]/100:,.2f} per month'
                            f'<br>{p["recipients"]:,} recipients per 30 days<br>{esc(p["description"])}</label>' for p in plans)
-    return f"""<section class="panel form-panel workspace-setup"><h1>Create your workspace</h1>{notice(message)}
+    return f"""<section class="panel form-panel workspace-setup">
+<header class="setup-header"><h1>Create your workspace</h1>
+<div id="setup-meter" hidden><span id="setup-step"></span><progress aria-label="Workspace setup progress" max="6" value="1"></progress></div></header>
+{notice(message)}
 <form method="post" action="/signup" id="workspace-onboarding">
 <fieldset>{heading('Your organization')}
+<div class="setup-fields">
 {entry('first_name','First name','required maxlength="40" autocomplete="given-name"')}
 {entry('last_name','Last name','maxlength="39" autocomplete="family-name"')}
-{entry('name','Business or organization name (optional)','maxlength="120" autocomplete="organization"')}
-{entry('website','Website (leave blank if you have none)','type="url" maxlength="200" autocomplete="url"')}
+{entry('name','Organization name (optional)','maxlength="120" autocomplete="organization"')}
+{entry('website','Website (optional)','type="url" maxlength="200" autocomplete="url"')}
 {entry('phone','Phone number (optional)','type="tel" maxlength="31" autocomplete="tel"')}
 {entry('email','Email address','type="email" required readonly autocomplete="email"')}
-<a href="/signup">Use another email or request a new code</a>
+</div>
+<a class="setup-account-link" href="{'/auth/google' if proof else '/signup'}">{'Choose another Google account' if proof else 'Change email or request a new code'}</a>
 {verification}
 {password}
-<label class="check-field"><input type="checkbox" name="agreement" value="{VERSION}" required> I agree to the
+<div class="setup-consent"><label class="check-field"><input type="checkbox" name="agreement" value="{VERSION}" required><span>I agree to the
 <a href="/terms" target="_blank" rel="noopener">Terms and Conditions</a> and acknowledge the
-<a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</label>
+<a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
 <label class="check-field"><input type="checkbox" name="email_updates" value="yes"> Email me product updates (optional)</label>
-<label class="check-field"><input type="checkbox" name="phone_updates" value="yes"> Contact me by phone or text about products (optional)</label>
+<label class="check-field"><input type="checkbox" name="phone_updates" value="yes"> Contact me by phone or text about products (optional)</label></div>
 {button('next','Next')}</fieldset>
 <fieldset>{heading('Your marketing channels')}<p>Select any channels you plan to use.</p>
 {choices(CHANNELS,'checkbox','channel_',fields)}

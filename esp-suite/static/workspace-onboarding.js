@@ -2,7 +2,11 @@ const form = document.querySelector('#workspace-onboarding');
 if (form) {
   const steps = Array.from(form.children).filter(el => el.tagName === 'FIELDSET');
   let index = 0;
-  function show(step) {
+  const meter = document.querySelector('#setup-meter');
+  meter.hidden = false;
+  const progress = meter.querySelector('progress');
+  progress.max = steps.length;
+  function show(step, moveFocus = true) {
     index = step;
     if (step === 2 || step === 3) {
       const icon = form.querySelector('#brand-icon');
@@ -19,7 +23,9 @@ if (form) {
       icon.dataset.domain = domain;
     }
     steps.forEach((el, i) => { el.hidden = i !== step; });
-    steps[step].querySelector('h2').focus();
+    progress.value = step + 1;
+    meter.querySelector('#setup-step').textContent = `Step ${step + 1} of ${steps.length}`;
+    if (moveFocus) steps[step].querySelector('h2').focus();
   }
   function advance() {
     for (const field of steps[index].querySelectorAll('input')) {
@@ -47,5 +53,5 @@ if (form) {
     form.setAttribute('aria-busy', 'true');
     form.querySelector('[type=submit]').disabled = true;
   });
-  show(0);
+  show(0, false);
 }
