@@ -24,11 +24,18 @@ def launch():
             r'/var/lib/esp-commercial-workspace-eng\d+',str(data)):
         raise ValueError('Unexpected workspace location')
     failed=False
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from campaign_transport import sync
     for key in keys:
         info=key.lstat()
         if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_mode & 0o077==0
                 and re.fullmatch(r'[a-z0-9][a-z0-9_-]{2,63}',key.stem)):
             raise ValueError('Invalid tenant credential file')
+        try:
+            sync(data,key.stem,key)
+        except (OSError,ValueError,subprocess.SubprocessError):
+            failed=True
+            continue
         cmd=['systemd-run','--wait','--pipe','--collect','--quiet',
              '-p','User=esp-workspace','-p','RootDirectory=/usr/local/lib/esp-v18-e5/jail',
              '-p',f'BindReadOnlyPaths=/usr {release}:/release /var/lib/private/esp-commercial-stage:/transport',
