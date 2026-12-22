@@ -1,8 +1,11 @@
 """Customer preview pages over synthetic, tenant-scoped records."""
 
 import views
+import hashlib
 import json
 import re
+import time
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 import suite_onboarding
@@ -47,6 +50,40 @@ def table(columns, rows, empty, *, stack=True):
 
 def controls(title, content):
     return f'<section class="panel form-panel"><h2>{title}</h2>{content}</section>'
+
+
+def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
+    sections = []
+    for domain in domains:
+        if not domain['active'] or not domain['verified_at']:
+            continue
+        name = domain['domain']
+        key = hashlib.sha256((tenant + '\0' + name).encode()).hexdigest()
+        try:
+            snapshot = json.loads((directory / key).read_text(encoding='utf-8'))
+            if snapshot['domain'] != name:
+                raise ValueError('Domain mismatch')
+            rows = []
+            for purpose, host, value, status in snapshot['records']:
+                status = 'Verified' if status == 'OK' else status
+                rows.append((esc(purpose), 'TXT', f'<code>{esc(host)}</code>',
+                             f'<textarea rows="2" readonly aria-label="{esc(purpose)} TXT value">{esc(value)}</textarea>',
+                             views.badge(esc(status), 'good' if status == 'Verified' else 'warning')))
+            checked = snapshot['checked']
+            stamp = 'Last checked ' + date(checked)
+            if time.time() - checked > 900:
+                stamp += ' · Refresh delayed. These are the last recorded results.'
+            details = table(('Purpose', 'Type', 'Full DNS name', 'Value', 'Last result'), rows, '') + f'<p>{stamp}</p>'
+        except (OSError, ValueError, KeyError, TypeError):
+            details = '<p>Preparing DNS instructions. Refresh in a few minutes.</p>'
+        sections.append(f'<h3>{esc(name)}</h3>{details}')
+    if not sections:
+        return ''
+    return controls('Email authentication records', '<p>Publish these TXT records at your DNS provider. '
+        'If your provider appends the zone name, enter only the part before it. Use @ for the zone itself. '
+        'Keep your ESP ownership record. If you already have SPF, add the listed include before the final all '
+        'mechanism in your existing policy. Publish only one SPF record.</p>' + ''.join(sections)
+        + '<a href="/sending">Refresh DNS results</a>')
 
 
 def pilot_registration(message='', *, fields=None, code=None, registered=False, password_auth=False, commercial=False):
@@ -1092,7 +1129,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
         key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
                      '<p>API key setup opens when your sending requirements are complete.</p>')
-        content = views.result_panel(result, commercial=commercial) + domain_panel + key_panel
+        records = sending_dns_panel(row['id'], domains) if commercial else ''
+        content = views.result_panel(result, commercial=commercial) + domain_panel + records + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
     elif path == '/forms':
