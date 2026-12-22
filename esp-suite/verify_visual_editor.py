@@ -56,12 +56,21 @@ def exercise(path, portal, codes):
             page = response.read().decode()
             assert 'editor-workspace navigation-compact' in page
             assert page.index('id="editor-palette"') < page.index('id="editor-design"') < page.index('id="editor-live-preview"')
-            assert page.count('data-add=') == 19
+            assert page.count('data-add=') == 25
             assert page.count('role="tab"') == 3 and 'name="blocks" value="[]"' in page
         conn.request('GET', '/campaigns', headers={'Cookie': owner.cookie})
         with conn.getresponse() as response:
             assert response.status == 200 and 'script-src' not in response.getheader('Content-Security-Policy')
             response.read()
+
+    assert owner.post('/brand','save',name='Fixture Brand',theme='forest',font='georgia',logo='')[0]==303
+    assert 'Fixture Brand' in owner.request(ROUTE+'?start=brand')[1]
+    assert viewer.request('/brand')[0]==403
+    for kind,weights in suite.suite_templates.COLUMN_LAYOUTS.items():
+        block={'type':kind,**{('text' if i==0 else f'text{i+1}'):f'Column {i+1}' for i in range(len(weights))}}
+        validated=suite.suite_templates.design_blocks(json.dumps([block]))
+        plain,markup=suite.suite_templates.render_layout(validated,str,'forest',font='georgia')
+        assert 'Georgia' in markup and all(f'Column {i+1}' in plain for i in range(len(weights)))
 
     blocks = [{'type': 'heading', 'text': 'Hello {{first_name}}'},
               {'type': 'divider'},

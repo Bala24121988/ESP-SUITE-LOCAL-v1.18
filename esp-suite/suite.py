@@ -34,19 +34,23 @@ import suite_mailbox
 import suite_messages
 import suite_payment_inbox
 import suite_pilot
+import suite_google
+import suite_onboarding
 import suite_plans
+import suite_plan_publish
 import suite_pricing_views
 import suite_razorpay
 import suite_reports
 import suite_scheduler
 import suite_signup
+import suite_surveys
 import suite_templates
 import views
 
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 20
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -129,6 +133,17 @@ def upgrade_db(db, version):
         db.execute('CREATE INDEX IF NOT EXISTS v18_usage_tenant_ts_recipients ON v18_usage(tenant,ts,recipients)')
     if version < 16:
         suite_pilot.migrate_v16(db)
+    if version < 17:
+        suite_plans.migrate_v17(db)
+    if version < 18:
+        db.execute(suite_onboarding.SCHEMA)
+    if version < 19:
+        db.execute(suite_plan_publish.SCHEMA)
+    if version < 20:
+        for statement in (*suite_surveys.SCHEMA,*suite_templates.BRAND_SCHEMA):
+            db.execute(statement)
+    if db.execute('PRAGMA foreign_key_check').fetchone():
+        raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
 
 
@@ -142,6 +157,7 @@ def open_workspace(directory, *, demo=False):
         with closing(model.admin.connect(path)) as db, db:
             version = validate_database(db)
             if version != SCHEMA_VERSION:
+                db.execute('PRAGMA foreign_keys=OFF')
                 db.execute('BEGIN IMMEDIATE')
                 upgrade_db(db, version)
         return path, None
@@ -152,6 +168,7 @@ def open_workspace(directory, *, demo=False):
         identity.initialize(staged, *codes)
         with closing(model.admin.connect(staged)) as db, db:
             db.executescript(customer.SCHEMA + suite_messages.SCHEMA)
+            db.execute('PRAGMA foreign_keys=OFF')
             db.execute('BEGIN IMMEDIATE')
             db.execute(f'PRAGMA application_id={APPLICATION_ID}')
             upgrade_db(db, 1)
@@ -288,6 +305,9 @@ class SuiteAdminHandler(app.Handler):
                     return self.reply(HTTPStatus.FORBIDDEN)
                 if form.get('operation') == 'save-plan':
                     suite_plans.save_plan(path, session.account, form)
+                elif form.get('operation') == 'publish-price':
+                    suite_plan_publish.publish(path,session.account,form.get('id',''),form.get('cadence',''),
+                                               form.get('amount',''),provider)
                 elif form.get('operation') == 'recover':
                     suite_plans.recover(path, form.get('reference', ''), form.get('provider_id', ''), provider)
                 elif form.get('operation') == 'retry-event':
@@ -302,6 +322,7 @@ class SuiteAdminHandler(app.Handler):
                 message = 'The plan change could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = suite_pricing_views.operator(suite_plans.catalog(path, public=False), suite_plans.admin_overview(path),
                                               session, provider=bool(provider), message=message,
+                                              publication=suite_plan_publish.mapping(path,provider),
                                               events=suite_payment_inbox.recent(path),
                                               awaiting_link=suite_plans.admin_overview(path, awaiting_link=True)
                                               if provider and session.can_manage else ())
@@ -493,7 +514,7 @@ class SuiteAdminHandler(app.Handler):
 
 
 def suite_customer_layout(title, content, **kwargs):
-    menu = customer_views.MENU[:2] + (('/forms', 'Signup forms'),) + customer_views.MENU[2:5] + (('/messages', 'Messages'), ('/channels', 'SMS & WhatsApp')) + customer_views.MENU[5:]
+    menu = customer_views.MENU[:2] + (('/forms', 'Signup forms'),('/surveys','Surveys')) + customer_views.MENU[2:5] + (('/messages', 'Messages'), ('/channels', 'SMS & WhatsApp')) + customer_views.MENU[5:]
     return views.shell(title, content, menu=menu, product='Workspace', roles=('Owner', 'Viewer'), **kwargs)
 
 
@@ -518,7 +539,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
                            password_auth=self.server.password_auth, commercial=self.server.commercial,
-                           open_signup=self.server.open_signup)
+                           open_signup=self.server.open_signup, google=bool(self.server.google))
 
     def login_step_view(self, attempt, **kwargs):
         return views.login_step(attempt, layout=suite_customer_layout, **kwargs)
@@ -540,7 +561,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return {}
         with closing(model.admin.connect(self.server.database)) as db:
             plan = suite_plans.paid_plan(db, workspace['id'], int(time.time()), require_provider=self.server.commercial)
-        return {'approval': pilot, 'paid_plan': plan, 'volumes': suite_pilot.VOLUMES}
+            setup = db.execute('SELECT goal FROM workspace_onboarding WHERE tenant=?',(workspace['id'],)).fetchone()
+        return {'approval': pilot, 'paid_plan': plan, 'volumes': suite_pilot.VOLUMES,
+                'setup_goal': setup['goal'] if setup else ''}
 
     def edit_blocked(self, workspace, page, form):
         if self.exploring(workspace):
@@ -566,9 +589,58 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return super().render(page, session, status=status, message=message, result=result)
 
     def workspace_signup_page(self, message='', fields=None, *, status=HTTPStatus.OK, done=False):
+        if self.server.commercial and not done:
+            proof = self.google_proof()
+            fields = ({k:proof[k] for k in ('first_name','last_name')} if proof else {}) | (fields or {}) | ({'email': proof['email']} if proof else {})
+            content = suite_onboarding.registration(message, fields, suite_plans.catalog(self.server.database),
+                                                     google=bool(self.server.google), proof=proof)
+            return self.reply(status, suite_customer_layout('Create your workspace', content,
+                              script='/static/workspace-onboarding.js'), script=True)
         content = customer_views.signup_form(message, fields, commercial=self.server.commercial, done=done,
                                              verify_email=self.server.mailbox is not None)
         return self.reply(status, suite_customer_layout('Create your workspace', content))
+
+    def google_proof(self):
+        if self.server.google:
+            proof = self.server.google.get(self.login_attempt()[0])
+            if 'sub' in proof:
+                return proof
+        return None
+
+    def google_auth(self, *, post=False):
+        gateway = self.server.google
+        if not gateway or not self.allowed_host() or (post and not self.allowed_post_origin()):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            if not post:
+                nonce = secrets.token_urlsafe(32)
+                key = gateway.issue({'nonce': nonce})
+                content = suite_customer_layout('Sign in with Google', gateway.page(nonce),
+                                                script='/static/workspace-google.js')
+                return self.reply(HTTPStatus.OK, content, login_cookie=key, script=True)
+            claims = gateway.identify(self.login_attempt()[0], self.read_form(limit=16000).get('credential',''))
+            email = suite_pilot.work_email(claims['email'])
+            with closing(model.admin.connect(self.server.database)) as db:
+                staff = db.execute("""SELECT s.id,s.active,s.revision,s.secret IS NOT NULL AS mfa
+                    FROM workspace_onboarding o JOIN suite_pilot_requests p USING(tenant)
+                    JOIN staff s ON s.id=p.owner WHERE google_subject=? AND s.surface='customer'""",
+                    (claims['sub'],)).fetchone()
+            if staff:
+                if not staff['active']:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                if staff['mfa']:
+                    key = self.server.start_login_attempt(email,account=staff['id'],revision=staff['revision'])
+                    return self.reply(HTTPStatus.SEE_OTHER, location=app.LOGIN_PATHS[2],login_cookie=key)
+                verified = identity.complete_password_login(self.server.database,staff['id'],staff['revision'],'',surface='customer')
+                if not verified:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                return self.finish_sign_in(verified,login_cookie='')
+            if not claims['authoritative']:
+                self.server.mailbox.request(email)
+            key = gateway.issue(claims)
+            return self.reply(HTTPStatus.SEE_OTHER, location='/signup', login_cookie=key)
+        except (ValueError, ImportError):
+            return self.reply(HTTPStatus.BAD_REQUEST,self.login_view('Google sign-in is unavailable. Retry or use email.'))
 
     def signup_code(self):
         if not self.allowed_post_origin():
@@ -594,16 +666,29 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         self.server.signups.append(now)
         fields = {}
         try:
-            fields = self.read_form()
-            if self.server.mailbox:
+            fields = self.read_form(limit=16000, max_fields=45)
+            profile = None
+            if self.server.commercial:
+                profile = suite_onboarding.profile(fields)
+                first = suite_pilot.display_name(fields.get('first_name', ''), 'first name', 40)
+                fields['owner'] = (first + ' ' + fields.get('last_name', '').strip()).strip()
+            proof = self.google_proof()
+            if proof:
+                if proof['email'] != fields.get('email','').strip().lower():
+                    raise ValueError('Restart Google sign-in with the correct account.')
+                fields['password'] = fields['confirm'] = secrets.token_urlsafe(48)
+            if self.server.mailbox and not (proof and proof['authoritative']):
                 self.server.mailbox.check(fields.get('email', ''), fields.get('verification_code', ''))
             suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial,
-                              mailbox_verified=bool(self.server.mailbox))
-            if self.server.mailbox:
+                              mailbox_verified=bool(self.server.mailbox), onboarding=profile,
+                              google_subject=proof['sub'] if proof else None)
+            if proof:
+                self.server.google.pending.pop(self.login_attempt()[0], None)
+            if self.server.mailbox and not (proof and proof['authoritative']):
                 self.server.mailbox.consume(fields['email'])
         except (ValueError, sqlite3.IntegrityError) as error:
             message = 'The workspace could not be created.' if isinstance(error, sqlite3.IntegrityError) else str(error)
-            kept = {key: fields.get(key, '') for key in ('name', 'owner', 'email')}
+            kept = {k: v for k, v in fields.items() if k not in ('password','confirm','verification_code')}
             return self.workspace_signup_page(message, kept, status=HTTPStatus.BAD_REQUEST)
         return self.workspace_signup_page(status=HTTPStatus.CREATED, done=True)
 
@@ -689,7 +774,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             row = suite_plans.receipt(path, tenant, receipt_id)
             if row is None:
                 return self.reply(HTTPStatus.NOT_FOUND)
-            return self.reply(HTTPStatus.OK, suite_customer_layout('Test payment receipt', suite_pricing_views.receipt(row),
+            return self.reply(HTTPStatus.OK, suite_customer_layout('Payment receipt', suite_pricing_views.receipt(row),
                                                                   active='/billing', session=session))
         status, message = HTTPStatus.OK, ''
         if post:
@@ -723,6 +808,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 message = 'The subscription could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = suite_pricing_views.workspace_billing(suite_plans.catalog(path), suite_plans.workspace(path, tenant),
                                                        session, provider, message, paused=self.server.pause_checkout,
+                                                       enabled=suite_plan_publish.mapping(path,provider),
                                                        awaiting_approval=exploring, declined=declined)
         return self.reply(status, suite_customer_layout('Billing', content, active='/billing', session=session))
 
@@ -871,6 +957,12 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return super().apply_operation(page, tenant, session, form)
 
     def do_POST(self):
+        if self.path == '/brand':
+            return self.brand_page(post=True)
+        if self.path == '/surveys' or self.path.startswith('/survey/'):
+            return self.surveys(post=True)
+        if self.path == '/auth/google':
+            return self.google_auth(post=True)
         if self.path == '/signup/code' and self.server.open_signup and self.server.mailbox:
             return self.signup_code()
         if self.path == '/billing/razorpay-webhook':
@@ -914,13 +1006,26 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.path == '/brand':
+            return self.brand_page()
+        if self.path == '/surveys' or self.path.startswith('/survey/'):
+            return self.surveys()
+        if url.path == '/auth/google':
+            return self.google_auth()
+        if url.path in ('/terms', '/privacy') and self.allowed_host():
+            title, content = suite_onboarding.policy(url.path)
+            return self.reply(HTTPStatus.OK, suite_customer_layout(title, content))
+        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js') and self.allowed_host():
+            script = Path(__file__).resolve().parent / 'static' / url.path.rsplit('/',1)[-1]
+            return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path == '/plans' and self.server.pilot:
             if not self.allowed_host():
                 return self.reply(HTTPStatus.FORBIDDEN)
             content = suite_pricing_views.public_plans(suite_plans.catalog(self.server.database),
                                                        commercial=self.server.commercial,
                                                        open_signup=self.server.open_signup,
-                                                       test_checkout=bool(self.server.payment_provider) and not self.server.pause_checkout)
+                                                       test_checkout=bool(self.server.payment_provider and self.server.payment_provider.mode == 'razorpay-test' and not self.server.pause_checkout),
+                                                       live_checkout=bool(self.server.payment_provider and self.server.payment_provider.mode == 'razorpay-live' and not self.server.pause_checkout))
             return self.reply(HTTPStatus.OK, suite_customer_layout('Plans', content))
         if url.path == '/billing' and self.server.pilot:
             return self.client_billing()
@@ -1000,6 +1105,84 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.json_reply(HTTPStatus.NOT_FOUND, {'error': 'Submission unavailable.'})
         return self.json_reply(HTTPStatus.OK, result)
 
+    def brand_page(self, *, post=False):
+        if not self.allowed_host():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        session = self.session()
+        if not session:
+            return self.reply(HTTPStatus.SEE_OTHER,location='/login')
+        path = self.server.database
+        workspace = customer.scope(path,session.account)
+        if session.enrollment_only or not session.can_manage or not self.usable(workspace):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        tenant = workspace['id']
+        message = ''
+        if post:
+            try:
+                owner,fields=self.owner_form()
+                if not owner:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                suite_templates.save_brand(path,tenant,fields)
+                return self.reply(HTTPStatus.SEE_OTHER,location='/brand')
+            except ValueError as error:
+                message=str(error)
+        brand=suite_templates.brand(path,tenant)
+        def options(values,selected):
+            return ''.join(f'<option value="{views.esc(key)}" {"selected" if key==selected else ""}>{views.esc(label)}</option>'
+                           for key,label in values)
+        images=[('','No logo')] + [(r['id'],r['name'] or r['id'][:10]) for r in suite_templates.image_library(path,tenant)]
+        fields=f'<label>Brand name<input required maxlength="80" name="name" value="{views.esc(brand.get("name",workspace["name"]))}"></label>'
+        fields+=f'<label>Logo from your image library<select name="logo">{options(images,brand.get("logo"))}</select></label>'
+        fields+=f'<label>Accent color<select name="theme">{options([(k,k.title()) for k in suite_templates.THEMES],brand.get("theme"))}</select></label>'
+        fields+=f'<label>Font<select name="font">{options([(k,k.title()) for k in suite_templates.FONTS],brand.get("font"))}</select></label>'
+        content='<h1>Brand kit</h1>'+views.notice(message)+customer_views.form('/brand',session,fields,'<button class="primary">Save brand</button>')
+        content+='<p>Upload logo images from the <a href="/templates/edit">email editor</a>. <a href="/templates/edit?start=brand">Start a branded email</a></p>'
+        return self.reply(HTTPStatus.BAD_REQUEST if message else HTTPStatus.OK,suite_customer_layout('Brand kit',content,session=session,active='/templates'))
+
+    def surveys(self, *, post=False):
+        if not self.allowed_host() or (post and not self.allowed_post_origin()):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        path = self.server.database
+        if self.path == '/surveys':
+            session = self.session()
+            if not session:
+                return self.reply(HTTPStatus.SEE_OTHER, location='/login')
+            workspace = customer.scope(path,session.account)
+            if session.enrollment_only or not self.usable(workspace):
+                return self.reply(HTTPStatus.FORBIDDEN)
+            message = ''
+            if post:
+                try:
+                    owner, fields = self.owner_form()
+                    if not owner:
+                        return self.reply(HTTPStatus.FORBIDDEN)
+                    suite_surveys.manage(path,workspace['id'],fields)
+                    return self.reply(HTTPStatus.SEE_OTHER,location='/surveys')
+                except ValueError as error:
+                    message = str(error)
+            content = views.notice(message) + suite_surveys.dashboard(path,workspace['id'],session,self.server.browser_origin)
+            return self.reply(HTTPStatus.BAD_REQUEST if message else HTTPStatus.OK,
+                              suite_customer_layout('Surveys',content,active='/surveys',session=session))
+        ident = self.path.removeprefix('/survey/')
+        if not suite_surveys.ID.fullmatch(ident):
+            return self.reply(HTTPStatus.NOT_FOUND)
+        cookie_name = self.session_cookie_name + '_survey'
+        try:
+            browser = app.SimpleCookie(self.headers.get('Cookie',''))[cookie_name].value
+        except (KeyError,app.CookieError):
+            browser = ''
+        if not re.fullmatch('[a-f0-9]{48}',browser):
+            browser = ''
+        try:
+            answer = self.read_form().get('choice','') if post else None
+            content = suite_surveys.respond(path,ident,browser,answer)
+        except ValueError as error:
+            return self.reply(HTTPStatus.BAD_REQUEST,suite_customer_layout('Survey',views.notice(str(error))))
+        if content is None:
+            return self.reply(HTTPStatus.NOT_FOUND)
+        return self.reply(HTTPStatus.OK,suite_customer_layout('Survey',content),
+                          survey_cookie=secrets.token_hex(24) if not browser else None)
+
     def template_editor(self, query):
         if not self.allowed_host():
             return self.reply(HTTPStatus.FORBIDDEN)
@@ -1018,6 +1201,13 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.BAD_REQUEST)
         try:
             design = suite_templates.load_design(self.server.database, workspace['id'], template, int(revision) if revision else None)
+            if not template and fields.get('start')==['brand']:
+                brand = suite_templates.brand(self.server.database,workspace['id'])
+                if brand:
+                    design.update(theme=brand['theme'],font=brand['font'])
+                    if brand['logo']:
+                        design['blocks'].append(dict(type='image',image=brand['logo'],alt=brand['name']))
+                    design['blocks'].append(dict(type='heading',text=brand['name']))
         except ValueError:
             return self.reply(HTTPStatus.NOT_FOUND)
         return self.editor_response(HTTPStatus.OK, session, workspace['id'], design)
@@ -1293,6 +1483,8 @@ class SuiteServer(app.Preview):
             raise ValueError('Hosted open signup requires mailbox verification.')
         self.mailbox = mailbox
         self.open_signup = open_signup
+        google_client = os.environ.get('ESP_GOOGLE_CLIENT_ID') if customer_portal and commercial and open_signup else None
+        self.google = suite_google.GoogleSignIn(google_client) if google_client else None
         self.signups = deque()
         if pilot_origin and (not pilot or not customer_portal or tls is not None):
             raise ValueError('The pilot proxy origin requires a pilot customer portal with a loopback HTTP backend.')
@@ -1320,10 +1512,17 @@ class SuiteServer(app.Preview):
         self.mutations = mutations
         self.tls = tls
         self.scheme = 'https' if tls or pilot_origin else 'http'
+        admin_host = os.environ.get('ESP_ADMIN_HOSTNAME') if commercial and not customer_portal else None
+        if admin_host:
+            admin_host = model.commercial_admin.domain(admin_host)
         self.bind_preview(port, database, handler)
         if hostname:
             self.allowed_hosts = {hostname}
         self.browser_origin = pilot_origin or f'{self.scheme}://127.0.0.1:{self.server_port}'
+        if admin_host:
+            authority = admin_host if self.server_port == 443 else f'{admin_host}:{self.server_port}'
+            self.allowed_hosts.add(authority)
+            self.browser_origin = f'https://{authority}'
         self.unsubscribe_origin = self.browser_origin if customer_portal and self.scheme == 'https' else None
 
     def get_request(self):
@@ -1410,7 +1609,9 @@ def main():
     parser.add_argument('--login-email', help='email address for --set-login')
     parser.add_argument('--pilot-origin', '--customer-origin', dest='pilot_origin',
                         help='public HTTPS customer origin at a trusted reverse proxy')
-    parser.add_argument('--razorpay-test', action='store_true', help='enable Razorpay hosted checkout in Test Mode')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--razorpay-test', action='store_true', help='enable Razorpay hosted checkout in Test Mode')
+    modes.add_argument('--razorpay-live', action='store_true', help='enable live Razorpay billing for a dedicated commercial workspace')
     parser.add_argument('--secure-staging', action='store_true', help='require HTTPS, MFA and a pinned Razorpay test account')
     parser.add_argument('--check-staging', action='store_true', help='validate secure staging configuration without starting services')
     parser.add_argument('--pause-checkout', action='store_true', help='pause new checkouts while existing subscriptions reconcile')
@@ -1423,6 +1624,8 @@ def main():
     transfers.add_argument('--restore', type=Path, metavar='FILE', help='restore a local suite snapshot to an empty workspace')
     transfers.add_argument('--init-workspace', action='store_true', help='initialize a workspace without starting services')
     args = parser.parse_args()
+    if args.razorpay_live and not args.commercial:
+        parser.error('--razorpay-live requires the commercial profile.')
     if args.bootstrap_local_login and any((args.pilot_origin, args.commercial, args.secure_staging,
                                            args.backup, args.restore, args.init_workspace, args.set_login)):
         parser.error('--bootstrap-local-login is only for starting a loopback workspace.')
@@ -1447,7 +1650,7 @@ def main():
                 args.delivery_lab, args.set_login, args.login_email)):
             parser.error('--commercial uses its own startup profile. Run workspace maintenance separately.')
         args.pilot = args.require_mfa = True
-        args.pause_checkout = args.pause_checkout or not args.razorpay_test
+        args.pause_checkout = args.pause_checkout or not (args.razorpay_test or args.razorpay_live)
         if args.razorpay_test and not os.environ.get('RAZORPAY_ACCOUNT_ID'):
             parser.error('Commercial test checkout requires a pinned Razorpay merchant account ID.')
     if args.set_login or args.login_email:
@@ -1481,7 +1684,7 @@ def main():
         parser.error('--secure-staging requires a separate data directory, an HTTPS pilot origin, TLS, MFA, and a Razorpay test account ID.')
     if args.check_staging and not args.secure_staging:
         parser.error('--check-staging requires --secure-staging.')
-    if args.razorpay_test:
+    if args.razorpay_test or args.razorpay_live:
         if not args.pilot:
             parser.error('--razorpay-test requires --pilot.')
         try:
@@ -1489,7 +1692,8 @@ def main():
         except (ValueError, RecursionError):
             parser.error('ESP_RAZORPAY_PLAN_MAP must contain a JSON object.')
         try:
-            payment_provider = suite_razorpay.RazorpayTest(os.environ.get('RAZORPAY_KEY_ID', ''),
+            provider_type = suite_razorpay.RazorpayLive if args.razorpay_live else suite_razorpay.RazorpayTest
+            payment_provider = provider_type(os.environ.get('RAZORPAY_KEY_ID', ''),
                 os.environ.get('RAZORPAY_KEY_SECRET', ''), os.environ.get('RAZORPAY_WEBHOOK_SECRET', ''), mapping,
                 account_id=os.environ.get('RAZORPAY_ACCOUNT_ID', ''),
                 previous_webhook_secret=os.environ.get('RAZORPAY_PREVIOUS_WEBHOOK_SECRET', ''))
@@ -1553,7 +1757,10 @@ def main():
                     raise ValueError('Set the Super Admin email and password before starting.')
                 if preview_data:
                     raise ValueError('Select a dedicated commercial workspace without pilot or simulated billing records.')
-            elif not args.pilot_origin and (new_workspace or args.bootstrap_local_login):
+            with closing(model.admin.connect(path)) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                suite_plans.check_live_workspace(db, payment_provider)
+            if not args.commercial and not args.pilot_origin and (new_workspace or args.bootstrap_local_login):
                 bootstrap_local_logins(path, demo=args.demo)
             with closing(model.admin.connect(path)) as db:
                 if not has_platform_login(db):
@@ -1571,7 +1778,7 @@ def main():
                                  pause_checkout=args.pause_checkout, secure_staging=args.secure_staging,
                                  password_auth=True, commercial=args.commercial, open_signup=args.open_signup, mailbox=mailbox) as portal:
                     management.pilot_customer_origin = portal.browser_origin
-                    print(f'Super Admin at {management.scheme}://127.0.0.1:{management.server_port}/', flush=True)
+                    print(f'Super Admin at {management.browser_origin}/', flush=True)
                     print(f'Customer Workspace at {portal.browser_origin}/', flush=True)
                     worker = Thread(target=portal.serve_forever, name='customer-portal', daemon=True)
                     worker.start()
@@ -1582,7 +1789,7 @@ def main():
                     inbox = None
                     if payment_provider:
                         inbox = Thread(target=suite_payment_inbox.serve, args=(path, payment_provider, stopped),
-                                       name='razorpay-test-reconciler')
+                                       name='razorpay-reconciler')
                         inbox.start()
                     try:
                         management.serve_forever()

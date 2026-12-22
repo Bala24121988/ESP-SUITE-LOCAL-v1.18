@@ -4,6 +4,7 @@ from contextlib import closing, ExitStack
 from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 import socket
+import os
 import ssl
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
@@ -47,8 +48,9 @@ def main():
         tls = suite.load_tls(cert, key)
         context = ssl.create_default_context(cafile=str(cert))
         lock = RLock()
-        admin = stack.enter_context(suite.SuiteServer(0, path, suite.SuiteAdminHandler, lock,
-            tls=tls, commercial=True, pilot=True, password_auth=True, require_mfa=True))
+        with patch.dict(os.environ, {'ESP_ADMIN_HOSTNAME': 'admin.example.test'}):
+            admin = stack.enter_context(suite.SuiteServer(0, path, suite.SuiteAdminHandler, lock,
+                tls=tls, commercial=True, pilot=True, password_auth=True, require_mfa=True))
         portal = stack.enter_context(suite.SuiteServer(0, path, suite.SuiteCustomerHandler, lock,
             pilot_origin='https://workspace.example.test', commercial=True, pilot=True,
             password_auth=True, require_mfa=True))
@@ -60,6 +62,8 @@ def main():
             stack.callback(server.shutdown)
         # The client represents an HTTPS-terminating proxy; it never contacts DNS or providers.
         with patch.object(passwords, 'request', request):
+            assert admin.browser_origin == f'https://admin.example.test:{admin.server_port}'
+            assert request(admin, context, '/login', host='another.example.test')[0] == 403
             admin_cookie, _ = passwords.enroll(admin, context, 'operator@example.test', password)
             invitation = suite_pilot.issue(path, 'workspace-admin', 'owner@example.test')
             fields = {'name': 'Commercial fixture', 'owner': 'Fixture owner', 'email': 'owner@example.test',

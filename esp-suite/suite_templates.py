@@ -55,6 +55,10 @@ TEXT_FIELDS = {'heading': {'text': 120}, 'text': {'text': 1200}, 'button': {'tex
                'linked-image': {'alt': 160}, 'header': {'title': 120, 'text': 1200},
                'callout': {'title': 120, 'text': 1200}, 'footer': {'title': 120, 'text': 1200},
                'article': {'title': 120, 'text': 1200}, 'social': {}}
+COLUMN_LAYOUTS = {'columns-3': (1,1,1), 'columns-4': (1,1,1,1), 'columns-1-2': (1,2),
+                  'columns-2-1': (2,1), 'columns-1-3': (1,3), 'columns-3-1': (3,1)}
+for layout, weights in COLUMN_LAYOUTS.items():
+    TEXT_FIELDS[layout] = {'text' if i == 0 else f'text{i+1}': 1200 for i in range(len(weights))}
 IMAGE_FIELDS = {'image': ('image',), 'image-pair': ('image', 'image2'), 'image-text': ('image',),
                 'linked-image': ('image',)}
 LINK_BLOCKS = {'button', 'link', 'linked-image', 'article'}
@@ -63,6 +67,37 @@ SOCIAL_HOSTS = {'Instagram': 'www.instagram.com', 'Facebook': 'www.facebook.com'
 IMAGE_ID = re.compile(r'[0-9a-f]{64}')
 IMAGE_LIMIT = 65536
 THEMES = {'indigo': '#354bd7', 'forest': '#1c6a53', 'berry': '#9a345f', 'ink': '#263452'}
+
+
+FONTS = {'arial':'Arial,sans-serif','georgia':'Georgia,serif','verdana':'Verdana,sans-serif'}
+BRAND_SCHEMA = (
+    """CREATE TABLE workspace_brands (tenant TEXT PRIMARY KEY REFERENCES v18_tenants(id),name TEXT NOT NULL,
+           logo TEXT,theme TEXT NOT NULL,font TEXT NOT NULL, FOREIGN KEY(tenant,logo) REFERENCES suite_template_images(tenant,id))""",
+    """CREATE TABLE workspace_design_fonts (tenant TEXT NOT NULL, template TEXT NOT NULL, revision INTEGER NOT NULL,
+           font TEXT NOT NULL,PRIMARY KEY(tenant,template,revision),
+           FOREIGN KEY(tenant,template,revision) REFERENCES suite_template_layouts(tenant,template,revision))""",
+)
+
+
+def save_brand(path,tenant,fields):
+    name = customer.nonempty(fields.get('name',''),80)
+    logo = fields.get('logo','') or None
+    theme,font = fields.get('theme'),fields.get('font')
+    if theme not in THEMES or font not in FONTS or not name.isprintable():
+        raise ValueError('Enter a brand name and choose supported colors and typography.')
+    with closing(admin.connect(path)) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        if logo and not read_image(db,tenant,logo):
+            raise ValueError('Select an image from your workspace.')
+        db.execute("""INSERT INTO workspace_brands VALUES(?,?,?,?,?) ON CONFLICT(tenant) DO UPDATE
+            SET name=excluded.name,logo=excluded.logo,theme=excluded.theme,font=excluded.font""",(tenant,name,logo,theme,font))
+        admin.audit(db,tenant,'brand-updated','ok')
+
+
+def brand(path,tenant):
+    with closing(admin.connect(path)) as db:
+        row=db.execute('SELECT * FROM workspace_brands WHERE tenant=?',(tenant,)).fetchone()
+        return dict(row) if row else {}
 
 
 def action_url(value, *, article=False, commercial=False):
@@ -227,6 +262,9 @@ def design_blocks(value, *, allow_empty_content=False, commercial=False):
 
 def save_design(path, tenant, form, *, commercial=False):
     blocks = design_blocks(form.get('blocks', ''), commercial=commercial)
+    font = form.get('font','arial')
+    if font not in FONTS:
+        raise ValueError('Choose a supported font.')
     theme = form.get('theme', 'indigo')
     if theme not in THEMES:
         raise ValueError('Choose a supported accent color.')
@@ -256,6 +294,7 @@ def save_design(path, tenant, form, *, commercial=False):
                    (tenant, template, revision, 'html', int(personalize)))
         db.execute('INSERT INTO suite_template_layouts (tenant,template,revision,blocks,theme) VALUES (?,?,?,?,?)',
                    (tenant, template, revision, json.dumps(blocks, separators=(',', ':')), theme))
+        db.execute('INSERT INTO workspace_design_fonts VALUES(?,?,?,?)',(tenant,template,revision,font))
     return revision
 
 
@@ -273,6 +312,8 @@ def load_design(path, tenant, template, revision):
                             ORDER BY t.revision DESC LIMIT 1''', (tenant, template, revision, revision)).fetchone()
         if row is None:
             raise ValueError('Template unavailable.')
+        font = db.execute('SELECT font FROM workspace_design_fonts WHERE tenant=? AND template=? AND revision=?',
+                          (tenant,template,row['revision'])).fetchone()
     if row['blocks']:
         blocks = json.loads(row['blocks'])
     else:
@@ -284,7 +325,7 @@ def load_design(path, tenant, template, revision):
                     block['url'] = row['action_url'] or ''
                 blocks.append(block)
     return {'id': row['id'], 'name': row['name'], 'subject': row['subject'], 'revision': row['revision'],
-            'base_revision': row['latest'],
+            'base_revision': row['latest'], 'font':font[0] if font else 'arial',
             'personalize': bool(row['personalize']), 'theme': row['theme'] or 'indigo', 'blocks': blocks}
 
 
@@ -338,7 +379,7 @@ def picture(ident, alt, width, example):
             'style="display:block;width:100%;max-width:100%;height:auto">')
 
 
-def render_layout(blocks, merge, theme, *, example=False):
+def render_layout(blocks, merge, theme, *, example=False, font='arial'):
     plain, markup = [], []
     accent = THEMES[theme]
     for block in blocks:
@@ -391,6 +432,15 @@ def render_layout(blocks, merge, theme, *, example=False):
             markup.append(f'<h1 style="font-size:24px">{safe}</h1>')
         elif kind == 'text':
             markup.append(paragraphs(text))
+        elif kind in COLUMN_LAYOUTS:
+            weights = COLUMN_LAYOUTS[kind]
+            values = [merge(block[key]) for key in TEXT_FIELDS[kind]]
+            plain.extend(values[1:])
+            cells = []
+            for value, weight in zip(values, weights):
+                width = 520 * weight // sum(weights)
+                cells.append(f'<div style="display:inline-block;width:100%;max-width:{width}px;vertical-align:top;text-align:left">{paragraphs(value)}</div>')
+            markup.append('<div style="text-align:center">' + ''.join(cells) + '</div>')
         elif kind == 'columns':
             other = merge(block['text2'])
             plain.append(other)
@@ -412,11 +462,11 @@ def render_layout(blocks, merge, theme, *, example=False):
                           f'display:inline-block;padding:10px 16px;border-radius:6px;text-decoration:none">{safe}</a></p>')
         else:
             markup.append(f'<p><strong>{safe}</strong></p>')
-    return '\n\n'.join(plain), email_wrapper(''.join(markup))
+    return '\n\n'.join(plain), email_wrapper(''.join(markup),font)
 
 
-def email_wrapper(markup):
-    return f'<div style="max-width:600px;padding:24px;margin:auto;font-family:Arial,sans-serif">{markup}</div>'
+def email_wrapper(markup,font='arial'):
+    return f'<div style="max-width:600px;padding:24px;margin:auto;font-family:{FONTS[font]}">{markup}</div>'
 
 
 def render(db, tenant, row, recipient, *, example=False, inline_images=None):
@@ -437,6 +487,8 @@ def render(db, tenant, row, recipient, *, example=False, inline_images=None):
     layout = db.execute('SELECT blocks,theme FROM suite_template_layouts WHERE tenant=? AND template=? AND revision=?',
                         (tenant, row['id'], row['revision'])).fetchone()
     if layout:
+        font = db.execute('SELECT font FROM workspace_design_fonts WHERE tenant=? AND template=? AND revision=?',
+                          (tenant,row['id'],row['revision'])).fetchone()
         blocks = json.loads(layout['blocks'])
         if inline_images is not None:
             for ident in image_ids(blocks):
@@ -444,7 +496,7 @@ def render(db, tenant, row, recipient, *, example=False, inline_images=None):
                 if image is None:
                     raise ValueError('An image in the pinned template is unavailable.')
                 inline_images[ident] = image
-        plain, markup = render_layout(blocks, merge, layout['theme'], example=example)
+        plain, markup = render_layout(blocks, merge, layout['theme'], example=example, font=font[0] if font else 'arial')
         return subject, plain, markup
     heading, body, label = (merge(row[name]) for name in ('heading', 'body', 'button'))
     link = option['action_url'] if option else None

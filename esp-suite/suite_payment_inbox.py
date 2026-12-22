@@ -1,4 +1,4 @@
-"""Durable signed Razorpay Test Mode event intake and reconciliation."""
+"""Durable signed Razorpay subscription event intake and reconciliation."""
 
 from contextlib import closing
 from hashlib import sha256
@@ -7,7 +7,7 @@ import sqlite3
 import time
 
 from model import admin
-from suite_plans import REFERENCE, SUBSCRIPTION_EVENTS, apply_refund, update_remote
+from suite_plans import REFERENCE, SUBSCRIPTION_EVENTS, apply_refund, require_merchant, update_remote
 from suite_razorpay import ACCOUNT_ID, EVENT_ID, PAYMENT_ID, SUBSCRIPTION_ID, ProviderError
 
 
@@ -57,7 +57,7 @@ def decode(raw, provider):
         if kind == 'refund.processed':
             payment_id = event['payload']['refund']['entity']['payment_id']
             if not PAYMENT_ID.fullmatch(payment_id):
-                raise ValueError('Invalid test refund payment reference.')
+                raise ValueError('Invalid refund payment reference.')
             return None, None, payment_id, None, account_id, 'refund'
         if kind not in SUBSCRIPTION_EVENTS:
             return None
@@ -94,6 +94,7 @@ def receive(path, provider, raw, event_id, signature):
         # The provider expects acknowledgement within five seconds. Let it retry contention.
         db.execute('PRAGMA busy_timeout=1500')
         db.execute('BEGIN IMMEDIATE')
+        require_merchant(db, provider)
         for table in ('client_webhook_inbox', 'client_webhooks'):
             existing = db.execute(f'SELECT fingerprint FROM {table} WHERE id=?', (event_id,)).fetchone()
             if existing:
@@ -103,12 +104,12 @@ def receive(path, provider, raw, event_id, signature):
         if fields[-1] == 'refund':
             linked = db.execute('''SELECT s.id,s.provider_id FROM client_subscriptions s
                 JOIN client_payments p ON p.subscription=s.id
-                WHERE p.id=? AND s.mode='razorpay-test' AND p.provider_invoice IS NOT NULL''', (fields[2],)).fetchone()
+                WHERE p.id=? AND s.mode=? AND p.provider_invoice IS NOT NULL''', (fields[2], provider.mode)).fetchone()
             if linked:
                 fields = linked['id'], linked['provider_id'], *fields[2:]
         else:
-            known = db.execute("SELECT provider_id FROM client_subscriptions WHERE id=? AND mode='razorpay-test'",
-                               (fields[0],)).fetchone()
+            known = db.execute("SELECT provider_id FROM client_subscriptions WHERE id=? AND mode=?",
+                               (fields[0], provider.mode)).fetchone()
             if not known:
                 return
             if known['provider_id'] and known['provider_id'] != fields[1]:
@@ -126,16 +127,18 @@ def verify_payment(provider, row):
     refunded = payment.get('amount_refunded', 0)
     if (type(refunded) is not int or not 0 <= refunded <= payment['amount']
             or (payment.get('status') == 'refunded' and not refunded)):
-        raise ValueError('Invalid Razorpay test refund amount.')
+        raise ValueError('Invalid Razorpay refund amount.')
     if payment.get('status') not in ('captured', 'refunded'):
-        raise ProviderError('The matching test payment is not captured yet.')
+        raise ProviderError('The matching payment is not captured yet.')
     invoice = provider.subscription_invoice(row['provider_id'], payment_id)
     if (invoice.get('id') != payment.get('invoice_id') or invoice.get('currency') != 'INR'
             or invoice.get('amount_paid') != payment['amount']):
         raise ValueError('The payment does not match its paid subscription invoice.')
     if invoice.get('status') != 'paid':
-        raise ProviderError('The matching test invoice has not been paid yet.')
+        raise ProviderError('The matching invoice has not been paid yet.')
     invoice_end = invoice.get('billing_end')
+    if provider.mode == 'razorpay-live' and type(invoice_end) is not int:
+        raise ValueError('The live invoice requires a verified billing period.')
     if invoice_end is not None and invoice_end != row['period_end']:
         raise ValueError('The invoice does not match the signed billing period.')
     return {'id': payment_id, 'amount': payment['amount'], 'invoice': invoice['id'], 'period_end': row['period_end'],
@@ -149,28 +152,29 @@ def reconcile(path, provider, row, now):
     if row['operation'] == 'refund':
         payment = provider.payment(row['payment_id'])
         if payment.get('id') != row['payment_id']:
-            raise ValueError('Razorpay returned a different test payment.')
-        apply_refund(path, row['linked_reference'], payment, event, now)
+            raise ValueError('Razorpay returned a different payment.')
+        apply_refund(path, row['linked_reference'], payment, event, now, mode=provider.mode)
         return
     snapshot = provider.read(row['provider_id'])
     if snapshot.get('id') != row['provider_id']:
         raise ValueError('Razorpay returned a different subscription.')
     payment = verify_payment(provider, row) if row['operation'] == 'charge' else None
-    update_remote(path, row['reference'], snapshot, event=event, payment=payment)
+    update_remote(path, row['reference'], snapshot, event=event, payment=payment, mode=provider.mode)
 
 
 def process_one(path, provider, now):
     with closing(admin.connect(path)) as db:
+        require_merchant(db, provider)
         row = db.execute("""SELECT w.*,s.id AS linked_reference,s.provider_id AS linked_provider
                            FROM client_webhook_inbox w
                            LEFT JOIN client_payments p ON w.operation='refund' AND p.id=w.payment_id
                               AND p.provider_invoice IS NOT NULL
-                           LEFT JOIN client_subscriptions s ON s.id=p.subscription AND s.mode='razorpay-test'
+                           LEFT JOIN client_subscriptions s ON s.id=p.subscription AND s.mode=?
                               AND (w.reference IS NULL OR w.reference=s.id)
                               AND (w.provider_id IS NULL OR w.provider_id=s.provider_id)
                            WHERE w.state='pending' AND w.next_attempt<=?
                              AND (w.operation<>'refund' OR s.provider_id IS NOT NULL)
-                           ORDER BY w.next_attempt,w.received_at,w.id LIMIT 1""", (now,)).fetchone()
+                           ORDER BY w.next_attempt,w.received_at,w.id LIMIT 1""", (provider.mode, now)).fetchone()
         if not row:
             return False
         already_applied = db.execute('SELECT 1 FROM client_webhooks WHERE id=? AND fingerprint=?',
@@ -185,7 +189,7 @@ def process_one(path, provider, now):
             error = str(failure)
         except (ValueError, sqlite3.IntegrityError) as failure:
             state = 'failed'
-            error = str(failure) if isinstance(failure, ValueError) else 'Conflicting test payment record.'
+            error = str(failure) if isinstance(failure, ValueError) else 'Conflicting payment record.'
     with closing(admin.connect(path)) as db, db:
         db.execute("""UPDATE client_webhook_inbox SET state=?,attempts=?,next_attempt=?,last_error=?,
                       reference=COALESCE(reference,?),provider_id=COALESCE(provider_id,?)
@@ -203,7 +207,7 @@ def serve(path, provider, stopped):
             warned = False
         except sqlite3.Error:
             if not warned:
-                print('Razorpay test event processing could not access the workspace. It will retry.', flush=True)
+                print('Razorpay event processing could not access the workspace. It will retry.', flush=True)
                 warned = True
             worked = False
         stopped.wait(.1 if worked else 2)
@@ -220,4 +224,4 @@ def retry(path, event_id):
         result = db.execute("""UPDATE client_webhook_inbox SET state='pending',attempts=0,next_attempt=?,last_error=''
                                 WHERE id=? AND state='failed'""", (int(time.time()), event_id))
         if result.rowcount != 1:
-            raise ValueError('Select a failed test webhook to retry.')
+            raise ValueError('Select a failed webhook to retry.')

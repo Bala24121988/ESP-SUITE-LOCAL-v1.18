@@ -9,3 +9,7 @@ esp-suite/**/*.css text eol=lf
 esp-suite/**/*.rb text eol=lf
 esp-suite/static/Inter-LICENSE.txt text eol=lf
 esp-suite/SOURCE_SHA256SUMS text eol=lf
+
+# Preserve the mixed line endings of these two deployed ENG-036 source pins.
+esp-suite/static/workspace-google.js -text
+esp-suite/suite_mailbox.py -text

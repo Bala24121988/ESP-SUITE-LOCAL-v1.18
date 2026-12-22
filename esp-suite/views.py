@@ -161,7 +161,7 @@ def shell(title, content, *, active=None, session=None, menu=None, product="Supe
     if session and session.enrollment_only:
         paths = (('/account', 'Account'),)
     groups = (
-        ('Workspace', {'/', '/tenants', '/pilot', '/contacts', '/forms', '/team'}),
+        ('Workspace', {'/', '/tenants', '/pilot', '/contacts', '/forms', '/surveys', '/team'}),
         ('Communications', {'/templates', '/campaigns', '/automation', '/sending', '/messages', '/channels', '/queue', '/abuse'}),
         ('Management', {'/analytics', '/billing', '/client-plans', '/audit', '/developers', '/account', '/access'}),
     )
@@ -247,13 +247,16 @@ autocomplete="username" aria-label="Work email" tabindex="-1" readonly>
 <button class="primary">{button}</button></form><p><a href="/login">Use a different email</a></p>'''))
 
 
-def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False, open_signup=False):
+def login(error='', *, layout=shell, signup=False, pilot=False, password_auth=False, commercial=False, open_signup=False, google=False):
     if pilot:
         invitation = 'Have an invitation?' if commercial else 'Have a pilot invitation?'
         link = (f'<p class="pilot-signup-link">{invitation} <a href="/request-workspace">Register your organization</a></p>'
                 '<p><a href="/plans">Compare plans</a></p>')
         if open_signup:
-            link = '<p class="pilot-signup-link">New to MS Sketch? <a href="/signup">Create a workspace</a></p>' + link
+            link = ('<p class="pilot-signup-link">New to MS Sketch? <a href="/signup">Create a workspace</a></p>'
+                    '<p><a href="/plans">Compare plans</a></p>')
+        if google:
+            link += '<p><a class="button" href="/auth/google">Continue with Google</a></p>'
         help_text = 'Enter the access code you saved when registering.'
     else:
         link = '<p><a href="/request-workspace">Request a workspace</a></p>' if signup else ''

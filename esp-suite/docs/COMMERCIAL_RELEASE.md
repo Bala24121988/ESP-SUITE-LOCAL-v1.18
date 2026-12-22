@@ -1,5 +1,16 @@
 # ESP Customer Workspace commercial release candidate
 
+## ENG-030 paid billing candidate
+
+December 21, 2026, 17:19 UTC / 22:49 IST. Staging Starter Monthly was created and read back from Razorpay Test Mode at INR 999 per month. The billing-test service loaded the plan mapping and returned HTTP 200 at /login. The other five paid catalog intervals have no verified staging mapping.
+
+Schema 17 introduces a separate live subscription mode and pins a clean billing ledger to one merchant. Production remains on ENG-029 schema 16 with delivery held. Live credentials, plan mapping, webhook reconciliation and a controlled delivery through the tenant's Postal route still require production acceptance. An owner-reported active merchant account alone cannot activate sending.
+
+Rollback requires the exact previous application and pre-upgrade SQLite snapshot. Preserve the post-upgrade database separately and reconcile any subsequent billing events before resuming service.
+
+
+Set ESP_ADMIN_HOSTNAME to the exact private DNS hostname covered by the admin TLS certificate when using a named SSH tunnel endpoint. Map it to loopback on the operator PC and forward the configured admin port. Admin retains its loopback listener. Cookie and form origin checks apply to the named HTTPS origin.
+
 ## Verification email for hosted public signup
 
 ENG-026 requires mailbox verification for new public signups on commercial, TLS or proxy-origin portals. Configure the operator-approved transactional relay with ESP_SIGNUP_SMTP_HOST, ESP_SIGNUP_SMTP_FROM, ESP_SIGNUP_SMTP_USER and ESP_SIGNUP_SMTP_PASSWORD in the service environment. ESP_SIGNUP_SMTP_PORT defaults to 465 (implicit TLS). The configuration check validates local settings without sending mail. Test on the approved staging hostname with a controlled mailbox before publishing.

@@ -187,6 +187,13 @@ def main():
                 db.execute(f'DROP TABLE {table}')
             for column in suite.suite_delivery_lab.COLUMNS:
                 db.execute(f'ALTER TABLE v18_submissions DROP COLUMN {column}')
+            db.execute('DROP TABLE IF EXISTS workspace_design_fonts')
+            db.execute('DROP TABLE IF EXISTS workspace_brands')
+            db.execute('DROP TABLE IF EXISTS workspace_survey_answers')
+            db.execute('DROP TABLE IF EXISTS workspace_surveys')
+            db.execute('DROP TABLE IF EXISTS client_plan_publications')
+            db.execute('DROP TABLE IF EXISTS workspace_onboarding')
+            db.execute('DROP TABLE IF EXISTS client_live_merchant')
             db.execute('PRAGMA user_version=1')
             db.execute("UPDATE customer_campaigns SET state='scheduled' WHERE tenant=? AND id='paused'", (TENANT,))
         with suite.workspace_lock(workspace):

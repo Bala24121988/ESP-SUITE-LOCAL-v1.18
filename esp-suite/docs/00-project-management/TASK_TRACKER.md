@@ -1,5 +1,13 @@
 # Master task register
 
+ENG-036, 2026-12-22 02:07 UTC / 07:37 IST. Production and billing staging run the verified schema-20 release in /opt/esp-workspace/eng036. Public signup and plans returned HTTP 200, private admin login returned 200 and the anonymous survey dashboard request redirected to login. Tenant surveys, brand kits and additional column layouts are deployed. The held transport adapter passed isolated reconciliation tests. Production billing and outbound sending remain pending.
+
+ENG-035. Server-managed plan publication deployed. Live merchant credentials and actual gateway publication pending. [Acceptance evidence](../09-testing/evidence/eng035/final-artifact.json).
+
+ENG-034. Invitation-free signup, policies, optional profile wizard and survey invitation templates deployed. Owner verification email accepted by SMTP. Google client setup, production checkout and delivery commissioning remain open. [Deployment handoff](PRODUCTION_SERVER_HANDOFF.md).
+
+ENG-031, 21 December 2026, 17:29 UTC / 22:59 IST. Starter Monthly is INR 10 on staging. Public catalog GET returned HTTP 200 and the replacement Razorpay Test Mode plan matched the application price and cadence. The single authorized test subscription awaits hosted authorization. Next verify its signed event, captured amount and workspace entitlement. [Server handoff](PRODUCTION_SERVER_HANDOFF.md).
+
 ENG-028, 2026-12-21 08:23 UTC / 13:53 IST. From ENG-027, the owner retained human review for first-time content and set a 15-minute minimum for eligible repeat campaign approvals. The existing scheduler evaluates persisted deadlines before queue processing; changing evidence refers the campaign back to individual review. Targeted campaign verifier and Bandit assessment passed. [Operator instructions](../../README.md#reduce-repeat-approvals).
 
 ENG-027, 2026-12-21 08:15 UTC / 13:45 IST. Local approval automation implemented and verified. Scope: email-bound preauthorization and revocable, audience-scoped campaign template reuse. Production acceptance and external delivery evidence remain open. [Engineering log](../16-engineering-history/DAILY_ENGINEERING_LOG.md)

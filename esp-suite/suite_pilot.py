@@ -143,7 +143,7 @@ def exploring(row):
     return bool(row) and row['source'] == 'signup' and row['state'] in ('registered', 'pending')
 
 
-def signup(path, fields, *, commercial=False, mailbox_verified=False):
+def signup(path, fields, *, commercial=False, mailbox_verified=False, onboarding=None, google_subject=None):
     """Create a personal or organization workspace and its owner login without an invitation."""
     email = work_email(fields.get('email', ''))
     owner_name = display_name(fields.get('owner', ''), 'display name', 80)
@@ -166,6 +166,14 @@ def signup(path, fields, *, commercial=False, mailbox_verified=False):
                       VALUES (?,?,?,'registered',?,?,'signup')""", (ident, email, now, tenant, owner))
         if not commercial:
             initialize_sample_workspace(db, tenant, now)
+        if onboarding is not None:
+            selected = fields.get('plan_interest', 'free')
+            if not db.execute('SELECT 1 FROM client_plans WHERE listed=1 AND id=?',(selected,)).fetchone():
+                raise ValueError('The selected plan is no longer available. Choose another plan.')
+            db.execute('UPDATE suite_pilot_requests SET preferred_plan=? WHERE id=?',(selected, ident))
+            website, phone, version, *answers = onboarding
+            db.execute('INSERT INTO workspace_onboarding VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (tenant, website, phone, version, now, *answers, google_subject))
         admin.audit(db, tenant, 'workspace_signed_up', 'registered')
         if mailbox_verified:
             identity.audit(db, owner, ident, 'signup-mailbox-verified')

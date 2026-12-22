@@ -1,5 +1,14 @@
 # Paid launch staging and release checks
 
+## ENG-030 paid billing candidate
+
+December 21, 2026, 17:19 UTC / 22:49 IST. Staging Starter Monthly was created and read back from Razorpay Test Mode at INR 999 per month. The billing-test service loaded the plan mapping and returned HTTP 200 at /login. The other five paid catalog intervals have no verified staging mapping.
+
+Schema 17 introduces a separate live subscription mode and pins a clean billing ledger to one merchant. Production remains on ENG-029 schema 16 with delivery held. Live credentials, plan mapping, webhook reconciliation and a controlled delivery through the tenant's Postal route still require production acceptance. An owner-reported active merchant account alone cannot activate sending.
+
+Rollback requires the exact previous application and pre-upgrade SQLite snapshot. Preserve the post-upgrade database separately and reconcile any subsequent billing events before resuming service.
+
+
 Use v1.17 for the invite-only staging exercise. This release uses Razorpay Test Mode and the existing held email path. Live payment keys remain disabled. These checks feed the existing V1.8 commercial gate and later product acceptance.
 
 ## Prepare the staging instance

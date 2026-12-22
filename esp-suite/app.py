@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
-              login_cookie=None, download=None, script=False, cache='no-store', etag=None):
+              login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -151,8 +151,15 @@ class Handler(BaseHTTPRequestHandler):
         policy = "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         if script:
             policy += "; script-src 'self'; connect-src 'self'"
+        if self.path == '/auth/google' and script:
+            policy = policy.replace("script-src 'self'", "script-src 'self' https://accounts.google.com")
+            policy = policy.replace("connect-src 'self'", "connect-src 'self' https://accounts.google.com")
+            policy = policy.replace("style-src 'self'", "style-src 'self' https://accounts.google.com")
+            policy += "; frame-src https://accounts.google.com"
         if self.workspace_images:
             policy += "; img-src 'self'"
+            if self.path in ('/signup', '/signup/code') and script:
+                policy += " https://www.google.com https://*.gstatic.com"
         self.send_header('Content-Security-Policy', policy)
         if location:
             self.send_header('Location', location)
@@ -161,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
         secure = '; Secure' if self.server.scheme == 'https' else ''
         if cookie is not None:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LIFETIME if cookie else 0}{secure}')
+        if survey_cookie:
+            self.send_header('Set-Cookie', f'{self.session_cookie_name}_survey={survey_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure}')
         if login_cookie is not None:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_signin={login_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_LIFETIME if login_cookie else 0}{secure}')
         self.end_headers()
@@ -273,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         return self.reply(HTTPStatus.NOT_FOUND, 'Page unavailable', media='text/plain; charset=utf-8')
 
-    def read_form(self, *, limit=None):
+    def read_form(self, *, limit=None, max_fields=12):
         limit = self.form_limit if limit is None else limit
         lengths = self.headers.get_all('Content-Length') or []
         if (self.headers.get('Transfer-Encoding') or len(lengths) != 1 or not lengths[0].isdigit()
@@ -285,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(size)
         if len(body) != size:
             raise ValueError('Incomplete form')
-        form = parse_qs(body.decode('utf-8'), strict_parsing=True, keep_blank_values=True, max_num_fields=12)
+        form = parse_qs(body.decode('utf-8'), strict_parsing=True, keep_blank_values=True, max_num_fields=max_fields)
         if any(len(values) != 1 for values in form.values()):
             raise ValueError('Invalid form')
         return {name: values[0] for name, values in form.items()}

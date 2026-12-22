@@ -36,6 +36,13 @@ def schema_upgrade(root, version):
         db.execute('DROP TABLE suite_commercial_domain_challenges')
         if version == 12:
             db.execute('DROP TABLE staff_passwords')
+        db.execute('DROP TABLE IF EXISTS workspace_design_fonts')
+        db.execute('DROP TABLE IF EXISTS workspace_brands')
+        db.execute('DROP TABLE IF EXISTS workspace_survey_answers')
+        db.execute('DROP TABLE IF EXISTS workspace_surveys')
+        db.execute('DROP TABLE IF EXISTS client_plan_publications')
+        db.execute('DROP TABLE IF EXISTS workspace_onboarding')
+        db.execute('DROP TABLE IF EXISTS client_live_merchant')
         db.execute(f'PRAGMA user_version={version}')
     assert suite.open_workspace(root) == (path, None)
     check_schema(path)
