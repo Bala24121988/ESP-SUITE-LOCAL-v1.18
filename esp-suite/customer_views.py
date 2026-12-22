@@ -345,7 +345,14 @@ def templates(rows, session, integrated=False):
     content = f'<section class="panel">{listing}</section>'
     if session.can_manage:
         if integrated:
-            content = '<div class="panel form-panel"><h2>Design an email</h2><div class="action-row"><a class="button primary" href="/templates/edit">Blank canvas</a><a class="button" href="/templates/edit?start=basic">Basic layout</a><a class="button" href="/templates/edit?start=gallery">Template gallery</a><a class="button" href="/brand">Brand kit</a><a class="button" href="/surveys">Manage surveys</a></div></div>' + content
+            choices = (('welcome','Welcome','Welcome aboard','Get started'),
+                       ('newsletter','Newsletter','This week in focus','Read the stories'),
+                       ('event','Event invitation','You are invited','See event details'),
+                       ('product','Product launch','Introducing our latest release','Explore the release'))
+            cards = ''.join(f'<a class="design-choice choice-{key}" href="/templates/edit?start={key}"><span class="choice-paper" aria-hidden="true"><b>{headline}</b><i></i><i></i><em>{cta}</em></span><strong>{label}</strong></a>'
+                            for key,label,headline,cta in choices)
+            content = ('<section class="panel form-panel"><h2>Design an email</h2><div class="design-gallery">'+cards+
+                       '</div><div class="action-row"><a class="button primary" href="/templates/edit">Blank canvas</a><a class="button" href="/templates/edit?start=basic">Basic layout</a><a class="button" href="/templates/edit?start=gallery">Template gallery</a><a class="button" href="/brand">Brand kit</a><a class="button" href="/surveys">Manage surveys</a></div></section>') + content
         fields = template_select(rows, 'Save to', field='id', new_option='New template') if rows else ''
         fields += input_field('Template name', 'name', 80)
         fields += input_field('Subject', 'subject', 120)
@@ -372,7 +379,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     themes = ''.join(f'<option value="{name}"{" selected" if name == chosen_theme else ""}>{name.capitalize()}</option>'
                      for name in ('indigo', 'forest', 'berry', 'ink'))
     starters = ''.join(f'''<button type="button" class="starter-card" data-starter="{key}">
-<span class="starter-icon {key}" aria-hidden="true"><i></i><i></i><i></i></span>
+<span class="layout-sample" aria-hidden="true"></span>
 <strong>{label}</strong><span>{description}</span></button>''' for key, label, description in (
         ('welcome', 'Welcome', 'Introduce your list'), ('newsletter', 'Newsletter', 'Share several updates'),
         ('announcement', 'Announcement', 'Highlight one next step'), ('product', 'Product launch', 'Introduce a product'),
@@ -455,7 +462,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 </div>
 </aside>
 <section class="panel editor-panel editor-design" id="editor-design" aria-labelledby="design-title" tabindex="-1">
-<div class="panel-head"><h2 id="design-title">Design</h2></div>
+<div class="panel-head"><h2 id="design-title">Email settings</h2></div>
 <div class="editor-settings"><div class="form-grid">
 <label>Template name<input name="name" maxlength="80" required value="{esc(design.get('name', ''))}"></label>
 <label>Subject<input name="subject" maxlength="120" required value="{esc(design.get('subject', ''))}"></label></div>
@@ -463,16 +470,16 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <label>Font<select name="font">{fonts}</select></label><label>Accent color<select name="theme">{themes}</select></label>
 <label class="check-field"><input type="checkbox" name="personalize" value="yes"{checked}>
 Use merge fields</label></div><p class="muted">Available fields <code>{{{{first_name}}}}</code> and <code>{{{{email}}}}</code></p></details></div>
-<div class="design-content-bar"><h3>Content</h3><button type="button" class="quiet" id="design-add">Add block</button></div>
+<div class="design-content-bar"><button type="button" class="quiet" id="design-add">Add block</button></div>
 <p id="editor-status" class="editor-feedback" role="status" aria-live="polite"></p>
-<div id="editor-blocks" class="editor-blocks"></div><div id="editor-drop-end" class="editor-drop-end">
+</section>
+<section class="panel editor-panel editor-live-preview" id="editor-live-preview" aria-labelledby="preview-title" tabindex="-1"><div class="panel-head"><h2 id="preview-title">Email canvas</h2>
+<button type="button" class="quiet" id="canvas-mode" aria-pressed="false">Preview email</button><div class="preview-modes" role="group" aria-label="Preview width"><button class="quiet" type="button" data-width="desktop" aria-pressed="true">Desktop</button>
+<button class="quiet" type="button" data-width="mobile" aria-pressed="false">Mobile</button></div></div>
+<div class="preview-bed"><article id="editor-preview" class="editor-preview"><p id="preview-subject"></p><div id="editor-blocks" class="editor-blocks"></div><div id="editor-drop-end" class="editor-drop-end">
 <div id="editor-empty"><strong>Start your email</strong><p>Drop a block here or start with a layout.</p>
 <button type="button" class="quiet" id="choose-layout">Choose a layout</button></div>
-<span id="editor-drop-label" hidden>Drop here to add at the end</span></div></section>
-<section class="panel editor-panel editor-live-preview" id="editor-live-preview" aria-labelledby="preview-title" tabindex="-1"><div class="panel-head"><h2 id="preview-title">Live preview</h2>
-<div class="preview-modes" role="group" aria-label="Preview width"><button class="quiet" type="button" data-width="desktop" aria-pressed="true">Desktop</button>
-<button class="quiet" type="button" data-width="mobile" aria-pressed="false">Mobile</button></div></div>
-<div class="preview-bed"><article id="editor-preview" class="editor-preview"><p id="preview-subject"></p><div id="preview-blocks"></div></article></div></section>
+<span id="editor-drop-label" hidden>Drop here to add at the end</span></div><div id="preview-blocks" hidden></div></article></div></section>
 </div>
 <noscript><p>The visual editor requires JavaScript. <a href="/templates">Use the template form</a> to save a revision.</p></noscript></form>
 <dialog id="editor-dialog" class="panel editor-dialog" aria-labelledby="editor-dialog-title">

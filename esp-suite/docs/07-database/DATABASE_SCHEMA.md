@@ -31,3 +31,5 @@ Named indexes are `client_paid_period`, `client_provider_invoice`, `client_subsc
 Tenant content uses a mix of explicit tenant foreign keys, composite ownership keys and server-side checks. The campaign relationship uses tenant plus campaign ID. Message content and dispatch rows reference submissions. Contact consent and suppression are keyed by tenant plus recipient. Evaluate foreign-key and uniqueness coverage, complete migration histories and production data retention during ENG-003 and ENG-005.
 
 [Scope, findings, dependencies, verification and revision record](../../docs/16-engineering-history/2026-12-15-baseline.md) · [Pending tasks](../../docs/00-project-management/TASK_TRACKER.md)
+
+ENG-051 adds admin_browser_devices for staff-bound invitations, credentials and approval state. admin_browser_grants stores hashed short-lived device sessions and references the device with cascading delete. Revoking an IP removes associated grants. Schema 22 upgrade and snapshot rollback were exercised with the exact release archives.

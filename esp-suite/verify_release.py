@@ -14,6 +14,7 @@ CHECKS = (
     ('verify_suite.py', '--without-unix-server'),
     ('verify_authorization.py',),
     ('verify_admin_network.py',),
+    ('verify_staff_device.py',),
     ('verify_resilience.py',),
     ('verify_scheduling.py',),
     ('verify_suite_tls.py',),

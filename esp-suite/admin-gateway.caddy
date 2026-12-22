@@ -1,7 +1,7 @@
 admin.mssketch.com {
     tls {
         client_auth {
-            mode require
+            mode request
         }
     }
     reverse_proxy https://127.0.0.1:8890 {
