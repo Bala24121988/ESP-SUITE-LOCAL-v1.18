@@ -702,28 +702,28 @@ details > summary { cursor: pointer; }
 
 /* Organization onboarding */
 .workspace-setup.panel {
-  width: min(100%, 49rem); margin: clamp(12px, 3vw, 40px) auto; padding: 0;
+  width: min(100%, 49rem); margin: clamp(8px, 1.5vw, 20px) auto; padding: 0;
   border-radius: 18px; box-shadow: 0 10px 34px rgb(24 35 65 / 8%);
 }
 .setup-header {
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
-  padding: 26px clamp(18px, 4vw, 40px); border-radius: 17px 17px 0 0;
+  padding: 14px clamp(14px, 3vw, 28px); border-radius: 17px 17px 0 0;
   color: white; background: linear-gradient(115deg, #202143, #393369);
 }
 .setup-header h1 { margin: 0; color: inherit; font-size: clamp(22px, 3vw, 30px); line-height: 1.18; }
 #setup-meter { min-width: 100px; font-size: 13px; color: #efedff; }
 #setup-meter progress { display: block; width: 100%; height: 6px; margin: 7px 0 0; accent-color: #c6bbff; }
-#workspace-onboarding { padding: clamp(18px, 4vw, 40px); }
+#workspace-onboarding { padding: 16px clamp(14px, 3vw, 28px); }
 #workspace-onboarding > fieldset { margin-bottom: 0; }
-#workspace-onboarding h2 { margin: 0 0 18px; width: fit-content; font-size: 21px; }
-.setup-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px 20px; }
+#workspace-onboarding h2 { margin: 0 0 8px; width: fit-content; font-size: 21px; }
+.setup-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 16px; }
 .setup-fields label { min-width: 0; }
-.setup-fields input { min-height: 43px; border-radius: 8px; margin-top: 5px; }
+.setup-fields input { min-height: 38px; border-radius: 8px; margin-top: 2px; }
 .setup-fields input[readonly] { background: #f2f4f8; color: #394255; }
-.setup-account-link { display: inline-block; margin: 10px 0; }
-.setup-consent { border-top: 1px solid var(--divider); margin: 12px 0 8px; padding-top: 14px; }
+.setup-account-link { display: inline-block; margin: 5px 0; }
+.setup-consent { border-top: 1px solid var(--divider); margin: 6px 0; padding-top: 8px; }
 #workspace-onboarding .setup-consent .check-field {
-  display: flex; align-items: flex-start; flex-wrap: nowrap; min-height: 0; margin: 0 0 12px; line-height: 1.5;
+  display: flex; align-items: flex-start; flex-wrap: nowrap; min-height: 0; margin: 0 0 5px; line-height: 1.45;
 }
 #workspace-onboarding .setup-consent input { flex: 0 0 16px; width: 16px; height: 16px; margin: 2px 0 0; }
 #workspace-onboarding button[data-action="next"] {
@@ -731,17 +731,17 @@ details > summary { cursor: pointer; }
 }
 #workspace-onboarding button[data-action="next"]:hover { background: #36268f; }
 @media (max-width: 600px) {
-  .setup-header { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .setup-header { align-items: flex-start; flex-direction: column; gap: 5px; }
   #setup-meter { width: 100%; }
   .setup-fields { grid-template-columns: 1fr; }
 }
 
 #workspace-onboarding .setup-options, #workspace-onboarding .setup-plans {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 20px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0 10px;
 }
 #workspace-onboarding .setup-options label, #workspace-onboarding .plan-card {
-  min-height: 46px; border: 1px solid var(--divider); border-radius: 10px;
-  padding: 12px 14px; cursor: pointer; margin: 0; background: white;
+  min-height: 40px; border: 1px solid var(--divider); border-radius: 10px;
+  padding: 6px 10px; cursor: pointer; margin: 0; background: white;
 }
 #workspace-onboarding .setup-options label { align-items: center; }
 #workspace-onboarding .setup-options label:has(:checked), #workspace-onboarding .plan-card:has(:checked) {
@@ -750,11 +750,16 @@ details > summary { cursor: pointer; }
 #workspace-onboarding .setup-options input, #workspace-onboarding .plan-card input { accent-color: #4934ba; }
 #workspace-onboarding .setup-subgroup { border: 0; margin: 0; padding: 0; min-width: 0; }
 #workspace-onboarding .setup-subgroup legend { padding: 0; font-weight: 600; }
-#workspace-onboarding aside:has(#brand-name:not(:empty)) { padding: 12px 16px; background: #f4f5fa; border-radius: 10px; }
-#workspace-onboarding select { min-height: 44px; border-radius: 8px; }
-#workspace-onboarding .plan-card { line-height: 1.6; }
+#workspace-onboarding aside:has(#brand-name:not(:empty)) { padding: 6px 10px; background: #f4f5fa; border-radius: 10px; }
+#workspace-onboarding select { min-height: 38px; border-radius: 8px; }
+#workspace-onboarding .plan-card { line-height: 1.4; }
 #workspace-onboarding .plan-card input { margin-right: 7px; }
 #setup-check-error { padding: 12px; color: #832635; background: #fff1f2; border-radius: 8px; }
 @media (max-width: 600px) {
   #workspace-onboarding .setup-options, #workspace-onboarding .setup-plans { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 360px) and (max-width: 600px) {
+  #workspace-onboarding .setup-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #workspace-onboarding .setup-options label { flex-wrap: nowrap; min-height: 44px; }
 }
