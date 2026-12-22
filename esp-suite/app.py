@@ -465,9 +465,9 @@ class Handler(BaseHTTPRequestHandler):
                                    name=form.get('name', '').strip(), credential=credential)
         except (ValueError, sqlite3.IntegrityError) as error:
             message = 'That staff account or email address already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
-            return self.reply(HTTPStatus.BAD_REQUEST, views.access(identity.staff_list(path), session, message, password_auth=self.server.password_auth))
+            return self.reply(HTTPStatus.BAD_REQUEST, views.access(identity.staff_list(path), session, message, network=getattr(self.server, 'commercial', False), password_auth=self.server.password_auth))
         if code:
-            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, issued=(account, code)))
+            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, issued=(account, code), network=getattr(self.server, 'commercial', False), password_auth=self.server.password_auth))
         return self.reply(HTTPStatus.SEE_OTHER, location='/access')
 
     def add_tenant(self, form, session):

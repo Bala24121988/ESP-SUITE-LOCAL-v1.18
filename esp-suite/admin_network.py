@@ -88,15 +88,17 @@ def page(path, session, message):
     token = views.token(session.csrf)
     with closing(model.admin.connect(path)) as db:
         rows = db.execute('SELECT * FROM admin_network_approvals ORDER BY kind,label').fetchall()
-    content = ['<h1>Approved PCs and IP addresses</h1><p>Staff need an approved PC and an approved public IP address to reach the admin domain.</p>',views.notice(message)]
-    for kind,title,field in (
-        ('pc','PC','<label>Public client certificate (PEM)<textarea name="value" required></textarea></label><label>Hardware ID or MAC address (optional inventory label)<input name="inventory" maxlength="120"></label>'),
-        ('ip','IP address','<label>Public IP address<input name="value" required></label>')):
-        content.append(f'<section class="panel form-panel"><h2>Approve a {title}</h2><form method="post">{token}<input type="hidden" name="kind" value="{kind}"><input type="hidden" name="operation" value="approve"><label>Display name<input name="label" maxlength="80" required></label>{field}<button class="primary">Approve {title}</button></form></section>')
-    content.append('<section class="panel"><h2>Current approvals</h2>')
+    content = ['<div class="access-workspace">', views.access_header('/access/network', True),
+               views.notice(message), '<p class="access-help">Staff need both an approved PC and an approved public IP address to sign in.</p><div class="approval-grid">']
+    for kind, title, action, glyph, field in (
+        ('pc','Approve a PC','Approve PC','layout','<label>Public certificate (PEM)<textarea name="value" rows="3" required></textarea></label><label>Hardware ID or MAC address (optional)<input name="inventory" maxlength="120"></label>'),
+        ('ip','Approve an IP address','Approve IP address','key','<label>Public IPv4 or IPv6 address<input name="value" required></label>')):
+        content.append(f'<section class="access-card"><header>{views.icon(glyph)}<h2>{title}</h2></header><form class="access-form" method="post">{token}<input type="hidden" name="kind" value="{kind}"><input type="hidden" name="operation" value="approve"><label>Display name<input name="label" maxlength="80" required></label>{field}<button class="primary">{action}</button></form></section>')
+    content.append(f'</div><section class="access-card"><header><h2>Current approvals</h2><span class="access-count">{len(rows)}</span></header>')
     for r in rows:
         label,value,inventory = (views.esc(r[k]) for k in ('label','value','inventory'))
-        content.append(f'<form method="post">{token}<input type="hidden" name="kind" value="{r["kind"]}"><input type="hidden" name="operation" value="revoke"><input type="hidden" name="value" value="{value}"><strong>{label}</strong> {inventory} <code>{value}</code> <button>Revoke <span class="sr-only">{label}</span></button></form>')
+        kind_label = 'PC' if r['kind'] == 'pc' else 'IP address'
+        content.append(f'<form class="approval-row" method="post">{token}<input type="hidden" name="kind" value="{r["kind"]}"><input type="hidden" name="operation" value="revoke"><input type="hidden" name="value" value="{value}"><div><strong>{label}</strong><small>{kind_label} {inventory}</small><code>{value}</code></div><button class="quiet">Revoke <span class="sr-only">{label}</span></button></form>')
     if not rows:
-        content.append('<p>No PCs or IP addresses approved.</p>')
-    return ''.join(content)+'</section>'
+        content.append('<p class="access-help">No PCs or IP addresses approved yet.</p>')
+    return ''.join(content)+'</section></div>'
