@@ -986,23 +986,34 @@ def billing_page(data, session, integrated):
 
 
 def signup_forms(data, session):
-    records, lists = data
+    records, lists, *extra = data
+    shares, origin = extra if extra else ({}, '')
     if records is None:
         return '<section class="panel form-panel"><p>Subscriber forms are unavailable in this workspace.</p></section>'
     list_names = {row['id']: row['name'] for row in lists}
     rows = []
+    dialogs = []
     for row in records:
         state = 'Published' if row['published'] else 'Draft'
         share = f'<a href="/subscribe/{esc(row["public_id"])}">Open signup form</a>' if row['published'] else ''
         action = ''
         if session.can_manage:
+            import suite_share
             operation, label = ('signup-form-unpublish', 'Unpublish form') if row['published'] else ('signup-form-publish', 'Publish form')
-            action = form('/forms', session, hidden('id', row['id']), operation_button(operation, label))
+            info = shares.get(row['id'], {})
+            dialogs.append(suite_share.share_dialog(session, kind='signup', target=row['id'], title=row['title'], origin=origin,
+                                                    public=f'/subscribe/{row["public_id"]}', short=info.get('short'),
+                                                    live=bool(row['published'])))
+            export_button, export_dialogs = suite_share.export_dialog(session, kind='signup', target=row['id'], title=row['title'],
+                                                                      origin=origin, feed_token=info.get('feed'))
+            dialogs.append(export_dialogs)
+            action = ('<div class="row-actions">' + form('/forms', session, hidden('id', row['id']), operation_button(operation, label))
+                      + f'<a class="button quiet" href="#share-{esc(row["id"])}">{views.icon("send")}Share</a>' + export_button + '</div>')
         rows.append((f'<strong>{esc(row["title"])}</strong>', esc(list_names.get(row['list'], 'All contacts')),
                      views.badge(state, 'good' if row['published'] else 'neutral'), row['confirmed'], share, action))
     if rows:
         content = '<section class="panel">' + table(('Form', 'List', 'Status', 'Confirmed signups', 'Preview', 'Actions'),
-                                                   rows, 'No signup forms.') + '</section>'
+                                                   rows, 'No signup forms.') + '</section>' + ''.join(dialogs)
     else:
         content = empty_state('form', 'Grow your audience with a signup form',
                               'Publish a hosted form and share its link. New subscribers confirm by email before they join. '

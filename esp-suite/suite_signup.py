@@ -108,3 +108,25 @@ def confirm_signup(path, token, now=None):
             db.execute('INSERT OR IGNORE INTO customer_list_members VALUES (?,?,?)', (tenant, row['list'], address))
         db.execute('UPDATE suite_signup_requests SET used_at=? WHERE digest=?', (stamp, digest))
         admin.audit(db, tenant, 'suite_signup_confirmed', 'granted')
+
+
+def export_table(path, tenant, form_id):
+    """(title, headers, rows, pdf report) of signup requests for one form, or None."""
+    from datetime import datetime, timezone
+    stamp = lambda value: datetime.fromtimestamp(value, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if value else ''
+    now = int(time.time())
+    with closing(admin.connect(path)) as db:
+        form = db.execute('SELECT * FROM suite_signup_forms WHERE tenant=? AND id=?', (tenant, form_id)).fetchone()
+        if form is None:
+            return None
+        records = db.execute('''SELECT r.recipient,r.created_at,r.used_at,r.expires_at,l.name AS list_name
+                                FROM suite_signup_requests r LEFT JOIN customer_lists l ON l.tenant=r.tenant AND l.id=r.list
+                                WHERE r.tenant=? AND r.form=? ORDER BY r.created_at''', (tenant, form_id)).fetchall()
+    rows = []
+    for row in records:
+        status = 'confirmed' if row['used_at'] else ('expired' if row['expires_at'] <= now else 'pending')
+        rows.append([row['recipient'], status, stamp(row['created_at']), stamp(row['used_at']), row['list_name'] or 'All contacts'])
+    confirmed = sum(1 for row in rows if row[1] == 'confirmed')
+    report = [('title', form['title']), ('muted', f'{len(rows)} signup requests · {confirmed} confirmed'), ('rule',)]
+    report += [('text', f'{row[0]} · {row[1]} · requested {row[2]}' + (f' · confirmed {row[3]}' if row[3] else '')) for row in rows]
+    return form['title'], ['email', 'status', 'requested_utc', 'confirmed_utc', 'list'], rows, report
