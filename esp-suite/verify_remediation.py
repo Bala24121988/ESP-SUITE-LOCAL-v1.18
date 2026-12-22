@@ -346,6 +346,19 @@ class Remediation(unittest.TestCase):
             self.assertEqual(db.execute("SELECT state FROM client_webhook_inbox WHERE id='refund-fixture'").fetchone()[0],
                              'complete')
 
+    def test_free_allows_last_recipient_without_payment(self):
+        self.billing_setup(live=True)
+        with closing(admin.connect(self.path)) as db, db:
+            db.execute("INSERT INTO v18_usage VALUES (?,?,2499,'api')",(self.tenant,self.now-1))
+            suite_plans.enforce(db,self.tenant,self.now)
+            db.execute("INSERT INTO v18_submissions(id,tenant,state,created_at) VALUES (?,?,'reserved',?)",
+                       ('final-free-recipient',self.tenant,self.now))
+            db.execute("INSERT INTO v18_usage VALUES (?,?,1,'api')",(self.tenant,self.now))
+            self.assertTrue(suite_plans.reservation_within_plan(db,self.tenant,'final-free-recipient',self.now))
+            with self.assertRaisesRegex(ValueError,'allowance'):
+                suite_plans.enforce(db,self.tenant,self.now)
+            suite_plans.enforce(db,self.tenant,self.now+2592000)
+
     def test_usage_query_plan_and_time_window(self):
         with closing(admin.connect(self.path)) as db, db:
             db.execute('DELETE FROM v18_usage')

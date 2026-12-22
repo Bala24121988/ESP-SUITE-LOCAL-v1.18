@@ -126,10 +126,20 @@ def save_plan(path, actor, form):
         raise ValueError('Paid prices must be at least ₹1.')
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        prior = db.execute('SELECT recipients FROM client_plans WHERE id=?',(ident,)).fetchone()
         db.execute('''INSERT INTO client_plans VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
             name=excluded.name,description=excluded.description,monthly=excluded.monthly,
             annual=excluded.annual,recipients=excluded.recipients,listed=excluded.listed''',
             (ident, name, description, *amounts, int(count), listed))
+        if ident == 'free' and prior and prior['recipients'] != int(count):
+            old = prior['recipients']
+            tenants = db.execute("""SELECT p.tenant FROM suite_pilot_requests p JOIN v18_tenants t ON t.id=p.tenant
+                WHERE p.state='approved' AND p.source='signup' AND (t.rpm,t.hourly,t.daily,t.monthly)=(?,?,?,?)""",
+                (min(old,60),min(old,1000),min(old,25000),old)).fetchall()
+            now = int(time.time())
+            for row in tenants:
+                if not paid_plan(db, row['tenant'], now):
+                    set_delivery_limits(db, row['tenant'], int(count))
         identity.audit(db, actor, ident, 'client-plan-saved')
 
 
@@ -187,6 +197,8 @@ def reservation_within_plan(db, tenant, ident, now):
     if not row or row[0] <= now - 2592000:
         return False
     plan = effective(db, tenant, now)
+    if plan['mode'] not in ('free','razorpay-live'):
+        return False
     used = db.execute("""SELECT COALESCE(SUM(recipients),0) FROM v18_usage
                        WHERE tenant=? AND ts>? AND ts<?""",(tenant,now-2592000,row[0])).fetchone()[0]
     same_second = db.execute("""SELECT count(*) FROM v18_submissions
