@@ -405,7 +405,17 @@ def main():
             status, _, page = client.request('/signup', fields | {key: '   '})
             assert status == 400 and suite.suite_onboarding.COMPANY[key] + ' is required.' in page
         assert client.request('/signup',fields | {'plan_interest':'unknown'})[0] == 400
-        assert client.request('/signup',fields)[0] == 201
+        verified.require_mfa = True
+        status, headers, _ = client.request('/signup',fields)
+        assert (status, headers['Location']) == (303, '/account')
+        assert client.request('/')[1]['Location'] == '/account'
+        assert 'Set up authenticator' in client.page('/account')
+        status, _, account = client.post('/account', operation='mfa-start')
+        assert status == 200
+        secret = re.search('id="mfa-setup-key">([^<]+)', account)[1]
+        status, _, recovery = client.post('/account', operation='mfa-confirm', factor=identity.otp(secret, int(time.time()) // 30))
+        assert status == 200 and 'Open workspace' in recovery and 'one-time recovery codes' in recovery
+        assert 'Fixture Co' in client.page('/')
         with closing(model.admin.connect(path)) as db:
             row = db.execute('SELECT o.*,p.preferred_plan FROM workspace_onboarding o JOIN suite_pilot_requests p USING(tenant) WHERE p.email=?',(email,)).fetchone()
             assert row['goal']=='send' and row['contact_range']=='1 to 500' and row['preferred_plan']=='starter'
@@ -428,7 +438,11 @@ def main():
         assert 'value="google-fixture@gmail.com"' in setup and 'name="verification_code"' not in setup
         assert 'id="workspace-onboarding"' in client.page('/signup')
         google_fields = dict(address, first_name='Ali', phone='+12025550119', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
-        assert client.request('/signup',google_fields)[0] == 201
+        assert client.request('/signup',google_fields)[0] == 400
+        google_fields.update(password=PASSWORD, confirm=PASSWORD)
+        status, headers, _ = client.request('/signup',google_fields)
+        assert (status, headers['Location']) == (303, '/account')
+        assert 'Set up authenticator' in client.page('/account')
         page = client.page('/auth/google')
         status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
         assert status == 400 and 'did not match this sign-in session' in error_page
@@ -438,7 +452,7 @@ def main():
         client.cookies['g_state'] = client.cookies.pop('g_state')
         verify.return_value['nonce'] = re.search(r'data-nonce="([^"]+)"',page)[1]
         assert client.request('/auth/google',{'credential':'fixture'})[0] == 303
-        assert 'Ali' in client.page('/')
+        assert client.request('/')[1]['Location'] == '/account'
         assert '/signup' in client.page('/privacy') and '/signup' in client.page('/terms')
     print('PASS: mailbox verification, expiry, replay, outage, verified login and billing, open sign-up, exploring limits, approval request, platform review, decline, throttling, commercial sign-up and v16 migration')
 

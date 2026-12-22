@@ -491,11 +491,13 @@ def audit(rows, staff_events, session):
 
 
 def account(staff, session, message='', *, secret=None, recovery=None, layout=shell,
-            password_auth=False, authenticator_host=''):
+            password_auth=False, authenticator_host='', workspace_link=False):
     content = ''
     if recovery:
         items = ''.join(f'<li><code>{esc(value)}</code></li>' for value in recovery)
         content = f'<div class="notice warning"><strong>Save your one-time recovery codes</strong><ul>{items}</ul></div>'
+        if workspace_link:
+            content += '<p><a class="button primary" href="/">Open workspace</a></p>'
     elif secret:
         issuer = 'MS Sketch ESP'
         account_label = f"{staff['id']} ({authenticator_host})" if authenticator_host else staff['id']

@@ -81,6 +81,7 @@ if (form) {
   }
   form.addEventListener('input', event => {
     event.target.setCustomValidity?.('');
+    if (event.target.name === 'password') form.elements.confirm.setCustomValidity('');
     detailsError.hidden = true;
   });
   form.querySelectorAll('[data-action]').forEach(button => {
@@ -99,6 +100,10 @@ if (form) {
   });
   form.addEventListener('submit', event => {
     if (index < steps.length - 1) { event.preventDefault(); advance(); return; }
+    if (!Array.from(steps[index].querySelectorAll('input')).every(checkField)) {
+      event.preventDefault();
+      return;
+    }
     form.querySelector('#setup-progress').hidden = false;
     form.setAttribute('aria-busy', 'true');
     form.querySelector('[type=submit]').disabled = true;

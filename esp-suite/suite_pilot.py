@@ -177,6 +177,7 @@ def signup(path, fields, *, commercial=False, mailbox_verified=False, onboarding
         admin.audit(db, tenant, 'workspace_signed_up', 'registered')
         if mailbox_verified:
             identity.audit(db, owner, ident, 'signup-mailbox-verified')
+    return owner
 
 
 def activate_registration(db, tenant, ident, actor, now):

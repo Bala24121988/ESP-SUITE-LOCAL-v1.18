@@ -711,10 +711,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if proof:
                 if proof['email'] != fields.get('email','').strip().lower():
                     raise ValueError('Restart Google sign-in with the correct account.')
-                fields['password'] = fields['confirm'] = secrets.token_urlsafe(48)
             if self.server.mailbox and not (proof and proof['authoritative']):
                 self.server.mailbox.check(fields.get('email', ''), fields.get('verification_code', ''))
-            suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial,
+            owner = suite_pilot.signup(self.server.database, fields, commercial=self.server.commercial,
                               mailbox_verified=bool(self.server.mailbox), onboarding=profile,
                               google_subject=proof['sub'] if proof else None)
             if proof:
@@ -725,6 +724,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             message = 'The workspace could not be created.' if isinstance(error, sqlite3.IntegrityError) else str(error)
             kept = {k: v for k, v in fields.items() if k not in ('password','confirm','verification_code')}
             return self.workspace_signup_page(message, kept, status=HTTPStatus.BAD_REQUEST)
+        if self.server.commercial:
+            staff = identity.lookup(self.server.database, owner, surface='customer')
+            return self.finish_sign_in(staff, login_cookie='')
         return self.workspace_signup_page(status=HTTPStatus.CREATED, done=True)
 
     def approval_submit(self):
@@ -922,6 +924,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def account_view(self, staff, session, *args, **kwargs):
         return views.account(staff, session, *args, **kwargs, layout=suite_customer_layout,
+                             workspace_link=self.server.commercial,
                              password_auth=self.server.password_auth)
 
     def page_data(self, page, tenant):

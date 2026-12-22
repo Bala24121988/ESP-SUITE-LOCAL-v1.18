@@ -94,14 +94,13 @@ def registration(message, fields, plans, *, google=False, proof=None):
 <form method="post" action="/signup/code"><label>Work email<input type="email" name="email" required autocomplete="email"></label>
 <button class="primary">Send verification code</button></form><p>Already registered? <a href="/login">Sign in</a></p></section>"""
     verification = '' if proof and proof['authoritative'] else '<label>Email verification code<input name="verification_code" maxlength="32" required autocomplete="one-time-code"></label>'
-    password = '' if proof else password_inputs(confirm=True)
     plan_choices = ''.join(f'<label class="panel plan-card"><input type="radio" name="plan_interest" '
                            f'value="{esc(p["id"])}" {"checked" if p["id"] == fields.get("plan_interest", "free") else ""}>'
                            f'<strong>{esc(p["name"])}</strong> &middot; &#8377;{p["monthly"]/100:,.2f} per month'
                            f'<br>{p["recipients"]:,} recipients per 30 days<br>{esc(p["description"])}</label>' for p in plans)
     return f"""<section class="panel form-panel workspace-setup">
 <header class="setup-header"><h1>Create your workspace</h1>
-<div id="setup-meter" hidden><span id="setup-step"></span><progress aria-label="Workspace setup progress" max="6" value="1"></progress></div></header>
+<div id="setup-meter" hidden><span id="setup-step"></span><progress aria-label="Workspace setup progress" max="7" value="1"></progress></div></header>
 {notice(message)}
 <form method="post" action="/signup" id="workspace-onboarding">
 <fieldset>{heading('Your organization')}
@@ -115,7 +114,6 @@ def registration(message, fields, plans, *, google=False, proof=None):
 </div>
 <a class="setup-account-link" href="{'/auth/google' if proof else '/signup'}">{'Choose another Google account' if proof else 'Change email or request a new code'}</a>
 {verification}
-{password}
 <div class="setup-consent"><label class="check-field"><input type="checkbox" name="agreement" value="{VERSION}" required><span>I agree to the
 <a href="/terms" target="_blank" rel="noopener">Terms and Conditions</a> and acknowledge the
 <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
@@ -142,7 +140,11 @@ def registration(message, fields, plans, *, google=False, proof=None):
 {''.join(f'<option {"selected" if fields.get("contact_range") == label else ""}>{label}</option>' for label in RANGES)}</select></label>
 {button('back','Back')} {button('next','Next')} {button('skip','Do this later')}</fieldset>
 <fieldset>{heading('Choose a starting plan')}<p>You can change your choice in Billing. Paid checkout is a separate step after sign-in.</p>
-<div class="setup-plans">{plan_choices}</div>{button('back','Back')} <button class="primary" type="submit">Create workspace</button></fieldset>
+<div class="setup-plans">{plan_choices}</div>{button('back','Back')} {button('next','Continue to password')}</fieldset>
+<fieldset>{heading('Set your workspace password')}
+<p>Choose a password of 15 to 128 characters. Next, connect your authenticator app.</p>
+<div class="setup-fields">{password_inputs(confirm=True)}</div>
+{button('back','Back')} <button class="primary" type="submit">Continue to two-step setup</button></fieldset>
 <p role="status" id="setup-progress" hidden>Preparing your workspace and saving your choices?</p></form></section>"""
 
 
