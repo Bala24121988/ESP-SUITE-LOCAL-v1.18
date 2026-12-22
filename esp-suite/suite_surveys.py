@@ -14,6 +14,8 @@ import secrets
 import time
 
 from model import admin
+import suite_export
+import suite_share
 import views
 from views import esc, operation_button
 from customer_views import empty_state, form, hidden
@@ -199,15 +201,16 @@ def dashboard(path, tenant, session, origin):
                                  'Build a survey with multiple choice, checkbox, rating and written questions. '
                                  'Share its link in a campaign and watch the results come in.', button))
     cards = []
+    shares = suite_share.links(path, tenant, 'survey') if session.can_manage else {}
     for row in rows:
         data = document(row)
-        cards.append(survey_card(row, data, session, origin, counts, responses.get(row['id'], [])))
+        cards.append(survey_card(row, data, session, origin, counts, responses.get(row['id'], []), shares.get(row['id'], {})))
     if cards:
         parts.append('<div class="survey-list">' + ''.join(cards) + '</div>')
     return ''.join(parts)
 
 
-def survey_card(row, data, session, origin, counts, responses):
+def survey_card(row, data, session, origin, counts, responses, share_info=None):
     ident = row['id']
     state = row['state']
     badge = views.badge(STATE_LABELS[state], STATE_TONES[state])
@@ -228,14 +231,18 @@ def survey_card(row, data, session, origin, counts, responses):
                  f'<a href="{url}">{url}</a></div>')
     else:
         share = ''
+    dialogs = ''
     if session.can_manage:
+        share_info = share_info or {}
         if state == 'draft' and data is not None:
             buttons.append(f'<a class="button quiet" href="/surveys/new?survey={ident}">Edit</a>')
         if data is not None:
             buttons.append(f'<a class="button quiet" href="/surveys/preview?survey={ident}">Preview</a>')
-            if total:
-                buttons.append(f'<a class="button quiet" href="/surveys/export?survey={ident}" download>'
-                               f'{views.icon("download")}Export CSV</a>')
+        buttons.append(f'<a class="button quiet" href="#share-{ident}">{views.icon("send")}Share</a>')
+        dialogs += suite_share.share_dialog(session, kind='survey', target=ident, title=row['question'], origin=origin,
+                                            public=f'/survey/{ident}', short=share_info.get('short'), live=state == 'open')
+        buttons.append(suite_share.export_menu(session, kind='survey', target=ident, title=row['question'], origin=origin,
+                                               feed_token=share_info.get('feed'), count=total))
         if state != 'closed':
             op = 'publish' if state == 'draft' else 'close'
             buttons.append(form('/surveys', session, hidden('survey', ident),
@@ -243,8 +250,9 @@ def survey_card(row, data, session, origin, counts, responses):
     heading = esc(row['question'])
     return (f'<article class="panel survey-card"><header class="survey-card-head"><div>'
             f'<h2>{heading}</h2><p class="muted">{summary}</p></div>{badge}</header>{share}'
+            f'<div class="survey-card-actions">{"".join(buttons)}</div>'
             f'<details class="survey-results"{" open" if total else ""}><summary>Results</summary>{results}</details>'
-            f'<footer class="survey-card-actions">{"".join(buttons)}</footer></article>')
+            f'</article>{dialogs}')
 
 
 def bars(items, total):
@@ -340,36 +348,87 @@ def form_token(session):
     return f'<input type="hidden" name="csrf" value="{esc(session.csrf)}">'
 
 
-def export(path, tenant, ident):
-    from suite_campaigns import spreadsheet_safe
+def stamp(value):
+    return datetime.fromtimestamp(value, timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+
+
+def table(path, tenant, ident):
+    """(title, headers, rows, pdf report) for one survey, or None."""
     with closing(admin.connect(path)) as db:
-        row = db.execute('SELECT * FROM workspace_surveys WHERE tenant=? AND id=? AND form IS NOT NULL',
-                         (tenant, ident)).fetchone()
+        row = db.execute('SELECT * FROM workspace_surveys WHERE tenant=? AND id=?', (tenant, ident)).fetchone()
         if row is None:
             return None
+        if row['form'] is None:
+            options = json.loads(row['choices'])
+            counts = dict(db.execute('SELECT choice,COUNT(*) FROM workspace_survey_answers WHERE survey=? GROUP BY choice',
+                                     (ident,)).fetchall())
+            total = sum(counts.values())
+            rows = [[option, counts.get(index, 0)] for index, option in enumerate(options)]
+            report = [('title', row['question']), ('muted', f'{total} responses · exported {stamp(time.time())}'), ('rule',)]
+            report += [('bar', option, count, round(100 * count / total) if total else 0) for option, count in rows]
+            return row['question'], ['answer', 'responses'], rows, report
         records = db.execute('SELECT answers,submitted_at FROM workspace_survey_responses WHERE survey=? ORDER BY submitted_at',
                              (ident,)).fetchall()
-    questions = document(row)['questions']
+    data = document(row)
+    questions = data['questions']
     asked = [(index, q) for index, q in enumerate(questions) if q['type'] != 'content']
-    content = StringIO(newline='')
-    writer = csv.writer(content)
-    writer.writerow(['submitted_utc'] + [spreadsheet_safe(q['text']) for _, q in asked])
+    headers = ['submitted_utc'] + [q['text'] for _, q in asked]
+    rows, parsed = [], []
     for record in records:
         answers = json.loads(record['answers'])
+        parsed.append(answers)
         cells = [datetime.fromtimestamp(record['submitted_at'], timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')]
         for index, question in asked:
             value = answers[index] if index < len(answers) else None
             if value is None:
-                cell = ''
+                cells.append('')
             elif question['type'] in OPTION_TYPES:
                 picked = value if isinstance(value, list) else [value]
-                cell = '; '.join(question['options'][c] if isinstance(c, int) and 0 <= c < len(question['options'])
-                                 else f'Other: {c}' for c in picked)
+                cells.append('; '.join(question['options'][c] if isinstance(c, int) and 0 <= c < len(question['options'])
+                                       else f'Other: {c}' for c in picked))
             else:
-                cell = str(value)
-            cells.append(spreadsheet_safe(cell))
-        writer.writerow(cells)
-    return content.getvalue()
+                cells.append(value)
+        rows.append(cells)
+    report = [('title', row['question'])]
+    if data['intro']:
+        report.append(('text', data['intro']))
+    report += [('muted', f'{len(rows)} responses · {len(asked)} questions · exported {stamp(time.time())}'), ('rule',)]
+    for number, (index, question) in enumerate(asked, 1):
+        values = [entry[index] if index < len(entry) else None for entry in parsed]
+        given = [value for value in values if value not in (None, [])]
+        report.append(('heading', f'{number}. {question["text"]}'))
+        report.append(('muted', f'{TYPES[question["type"]]} · {len(given)} of {len(values)} answered'))
+        if question['type'] in OPTION_TYPES:
+            tally, others = [0] * len(question['options']), 0
+            for value in given:
+                for choice in (value if isinstance(value, list) else [value]):
+                    if isinstance(choice, int) and 0 <= choice < len(tally):
+                        tally[choice] += 1
+                    else:
+                        others += 1
+            labels = list(question['options']) + (['Other'] if question.get('other') else [])
+            counts = tally + ([others] if question.get('other') else [])
+            report += [('bar', label, count, round(100 * count / len(given)) if given else 0) for label, count in zip(labels, counts)]
+        elif question['type'] == 'range':
+            low, high = RANGES[question['values']]
+            numbers = [value for value in given if isinstance(value, int)]
+            if numbers:
+                report.append(('text', f'Average {sum(numbers) / len(numbers):.1f} on a {low} to {high} scale'))
+            report += [('bar', str(score), numbers.count(score), round(100 * numbers.count(score) / len(numbers)) if numbers else 0)
+                       for score in range(high, low - 1, -1)]
+        else:
+            report += [('text', f'• {value}') for value in given[:100] if isinstance(value, str)]
+    return row['question'], headers, rows, report
+
+
+def export(path, tenant, ident, fmt='csv'):
+    found = table(path, tenant, ident)
+    if found is None:
+        return None
+    title, headers, rows, report = found
+    body, media, extension = suite_export.build(fmt, title=title, table='survey_responses', headers=headers,
+                                                rows=rows, report=report)
+    return body, media, suite_export.filename(title, extension)
 
 
 # ------------------------------------------------------------------ Public survey
@@ -421,7 +480,7 @@ def collect(questions, fields):
     return answers
 
 
-def render(title, data, *, values=None, error='', action=True):
+def render(title, data, *, values=None, error='', action=True, respondent=''):
     values = values or {}
     cards = []
     number = 0
@@ -483,7 +542,8 @@ def render(title, data, *, values=None, error='', action=True):
               '<button class="primary" type="button" disabled>Submit (preview)</button>')
     alert = views.notice(error) if error else ''
     method = 'method="post"' if action else ''
-    return (f'<form class="survey-form" {method}><header class="survey-header"><h1>{esc(title)}</h1>{intro}{required_note}</header>'
+    token = f'<input type="hidden" name="respondent" value="{esc(respondent)}">' if respondent else ''
+    return (f'<form class="survey-form" {method}>{token}<header class="survey-header"><h1>{esc(title)}</h1>{intro}{required_note}</header>'
             f'{alert}{"".join(cards)}<div class="survey-submit">{button}</div></form>')
 
 
@@ -501,7 +561,7 @@ def preview(path, tenant, ident):
             '<a href="/surveys">Back to surveys</a></div>' + render(row['question'], document(row), action=False))
 
 
-def respond(path, ident, browser, fields=None):
+def respond(path, ident, browser, fields=None, *, respondent=''):
     with closing(admin.connect(path)) as db, db:
         if fields is not None:
             db.execute('BEGIN IMMEDIATE')
@@ -514,13 +574,13 @@ def respond(path, ident, browser, fields=None):
         data = document(row)
         if data is not None:
             if fields is None:
-                return render(row['question'], data)
+                return render(row['question'], data, respondent=respondent)
             if not browser:
                 raise ValueError('Open the survey link again, then submit your answers.')
             try:
                 answers = collect(data['questions'], fields)
             except ValueError as error:
-                return render(row['question'], data, values=fields, error=str(error))
+                return render(row['question'], data, values=fields, error=str(error), respondent=browser)
             digest = sha256((ident + browser).encode()).hexdigest()
             db.execute('INSERT OR IGNORE INTO workspace_survey_responses VALUES(?,?,?,?)',
                        (ident, digest, json.dumps(answers, separators=(',', ':')), int(time.time())))
@@ -535,6 +595,7 @@ def respond(path, ident, browser, fields=None):
             return thanks
         items=''.join(f'<label class="answer-option"><input type="radio" name="choice" value="{i}" required><span>{esc(s)}</span></label>'
                       for i,s in enumerate(options))
-        return (f'<form class="survey-form" method="post"><header class="survey-header"><h1>{esc(row["question"])}</h1></header>'
+        token = f'<input type="hidden" name="respondent" value="{esc(respondent)}">' if respondent else ''
+        return (f'<form class="survey-form" method="post">{token}<header class="survey-header"><h1>{esc(row["question"])}</h1></header>'
                 f'<fieldset class="question-card"><legend>Choose one answer</legend><div class="answer-options">{items}</div></fieldset>'
                 '<div class="survey-submit"><button class="primary">Submit answer</button></div></form>')

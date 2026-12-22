@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
               login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None,
-              device_grant=None, device_challenge=None):
+              device_grant=None, device_challenge=None, frame=False):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -151,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self.server, 'hsts', False) and self.server.scheme == 'https' and self.allowed_host():
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
         policy = "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        if frame:
+            # Public survey and signup pages may be embedded in customers' websites.
+            policy = policy.replace("frame-ancestors 'none'", 'frame-ancestors *')
         if script:
             policy += "; script-src 'self'; connect-src 'self'"
         if google_button:

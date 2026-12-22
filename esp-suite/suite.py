@@ -46,6 +46,8 @@ import suite_reports
 import suite_scheduler
 import suite_signup
 import suite_surveys
+import suite_share
+import suite_qr
 import suite_templates
 import views
 
@@ -153,6 +155,7 @@ def upgrade_db(db, version):
         db.execute(suite_campaigns.LAST_NAME_COLUMN)
     if version < 24:
         suite_surveys.upgrade(db)
+        suite_share.upgrade(db)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -664,7 +667,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return partial(suite_messages.queue_workspace_message, unsubscribe_origin=self.server.unsubscribe_origin)
 
     page_layout = staticmethod(suite_customer_layout)
-    page_scripts = {'/contacts': '/static/contacts-import.js'}
+    page_scripts = {'/contacts': '/static/contacts-import.js', '/forms': '/static/share.js'}
 
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
@@ -1106,7 +1109,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return suite_templates.previews(self.server.database, tenant)
         if page == '/forms':
             records = suite_signup.list_forms(self.server.database, tenant) if self.server.demo_signup else None
-            return records, customer.records(self.server.database, tenant, '/lists')
+            return (records, customer.records(self.server.database, tenant, '/lists'),
+                    suite_share.links(self.server.database, tenant, 'signup'), self.server.browser_origin)
         if page == '/messages':
             return suite_messages.list_messages(self.server.database, tenant)
         if page == '/contacts':
@@ -1136,6 +1140,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if page == '/forms':
             if not self.server.demo_signup:
                 raise ValueError('Subscriber forms are unavailable in this workspace.')
+            if form.get('operation') in suite_share.OPERATIONS:
+                if form.get('kind') != 'signup':
+                    raise ValueError('That item is unavailable.')
+                return suite_share.apply(self.server.database, tenant, form)
             return suite_signup.apply(self.server.database, tenant, form)
         if page == '/billing':
             return suite_billing.apply(self.server.database, tenant, form)
@@ -1175,7 +1183,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
     def do_POST(self):
         if self.path == '/brand':
             return self.brand_page(post=True)
-        if self.path == '/surveys' or self.path.startswith('/survey/'):
+        if self.path == '/surveys' or urlsplit(self.path).path.startswith('/survey/'):
             return self.surveys(post=True)
         if self.path == '/auth/google':
             return self.google_auth(post=True)
@@ -1228,14 +1236,16 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         url = urlsplit(self.path)
         if self.path == '/brand':
             return self.brand_page()
-        if url.path in ('/surveys', '/surveys/new', '/surveys/preview', '/surveys/export') or self.path.startswith('/survey/'):
+        if url.path in ('/surveys', '/surveys/new', '/surveys/preview', '/surveys/export') or url.path.startswith('/survey/'):
             return self.surveys()
+        if url.path.startswith('/s/') or url.path == '/share/qr' or url.path.startswith('/feeds/') or url.path == '/forms/export':
+            return self.share_routes(url)
         if url.path == '/auth/google':
             return self.google_auth()
         if url.path in ('/terms', '/privacy') and self.allowed_host():
             title, content = suite_onboarding.policy(url.path)
             return self.reply(HTTPStatus.OK, suite_customer_layout(title, content))
-        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js','/static/survey-builder.js') and self.allowed_host():
+        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js','/static/survey-builder.js','/static/share.js') and self.allowed_host():
             script = Path(__file__).resolve().parent / 'static' / url.path.rsplit('/',1)[-1]
             return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path == '/plans' and self.server.pilot:
@@ -1393,10 +1403,14 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 if not session.can_manage:
                     return self.reply(HTTPStatus.FORBIDDEN)
                 if url.path == '/surveys/export':
-                    content = suite_surveys.export(path, tenant, ident) if suite_surveys.ID.fullmatch(ident) else None
-                    if content is None:
+                    fmt = parse_qs(url.query).get('format', ['csv'])[0]
+                    if fmt not in suite_share.suite_export.FORMATS or not suite_surveys.ID.fullmatch(ident):
                         return self.reply(HTTPStatus.NOT_FOUND)
-                    return self.reply(HTTPStatus.OK, content, media='text/csv; charset=utf-8', download='survey-responses.csv')
+                    found = suite_surveys.export(path, tenant, ident, fmt)
+                    if found is None:
+                        return self.reply(HTTPStatus.NOT_FOUND)
+                    body, media, name = found
+                    return self.reply(HTTPStatus.OK, body, media=media, download=name)
                 if url.path == '/surveys/preview':
                     content = suite_surveys.preview(path, tenant, ident) if suite_surveys.ID.fullmatch(ident) else None
                     if content is None:
@@ -1415,6 +1429,12 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                     owner, fields = self.owner_form(limit=suite_surveys.BUILDER_LIMIT)
                     if not owner:
                         return self.reply(HTTPStatus.FORBIDDEN)
+                    if fields.get('operation') in suite_share.OPERATIONS:
+                        if fields.get('kind') != 'survey':
+                            raise ValueError('That item is unavailable.')
+                        suite_share.apply(path, tenant, fields)
+                        return self.reply(HTTPStatus.SEE_OTHER, location='/surveys#share-' + fields.get('target', '')
+                                          if fields['operation'] == 'share-short' else '/surveys#sheets-' + fields.get('target', ''))
                     suite_surveys.manage(path,tenant,fields)
                     return self.reply(HTTPStatus.SEE_OTHER,location='/surveys')
                 except ValueError as error:
@@ -1423,8 +1443,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                     return self.survey_builder(session, fields, message, status=HTTPStatus.BAD_REQUEST)
             content = views.notice(message) + suite_surveys.dashboard(path,tenant,session,self.server.browser_origin)
             return self.reply(HTTPStatus.BAD_REQUEST if message else HTTPStatus.OK,
-                              suite_customer_layout('Surveys',content,active='/surveys',session=session))
-        ident = self.path.removeprefix('/survey/')
+                              suite_customer_layout('Surveys',content,active='/surveys',session=session,
+                                                    script='/static/share.js'), script=True)
+        ident = url.path.removeprefix('/survey/')
+        embed = parse_qs(url.query).get('embed') == ['1']
         if not suite_surveys.ID.fullmatch(ident):
             return self.reply(HTTPStatus.NOT_FOUND)
         cookie_name = self.session_cookie_name + '_survey'
@@ -1434,16 +1456,75 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             browser = ''
         if not re.fullmatch('[a-f0-9]{48}',browser):
             browser = ''
+        def page(content):
+            return suite_share.embed_page('Survey', content) if embed else suite_customer_layout('Survey', content)
         try:
             answers = (self.read_form(limit=suite_surveys.RESPONSE_LIMIT, max_fields=suite_surveys.RESPONSE_FIELDS)
                        if post else None)
-            content = suite_surveys.respond(path,ident,browser,answers)
+            if answers is not None and not browser and re.fullmatch('[a-f0-9]{48}', answers.get('respondent', '')):
+                # Embedded surveys: browsers often block cookies inside other sites' frames.
+                browser = answers['respondent']
+            token = browser or secrets.token_hex(24)
+            content = suite_surveys.respond(path,ident,browser,answers,respondent=token)
         except ValueError as error:
-            return self.reply(HTTPStatus.BAD_REQUEST,suite_customer_layout('Survey',views.notice(str(error))))
+            return self.reply(HTTPStatus.BAD_REQUEST,page(views.notice(str(error))),frame=embed)
         if content is None:
             return self.reply(HTTPStatus.NOT_FOUND)
-        return self.reply(HTTPStatus.OK,suite_customer_layout('Survey',content),
-                          survey_cookie=secrets.token_hex(24) if not browser else None)
+        return self.reply(HTTPStatus.OK,page(content),frame=embed,
+                          survey_cookie=token if not browser else None)
+
+    def share_routes(self, url):
+        if not self.allowed_host():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        path = self.server.database
+        if url.path.startswith('/s/'):
+            code = url.path.removeprefix('/s/')
+            target = suite_share.resolve(path, code) if re.fullmatch('[A-Za-z0-9]{7}', code) else None
+            if target is None:
+                return self.reply(HTTPStatus.NOT_FOUND)
+            return self.reply(HTTPStatus.FOUND, location=target)
+        if url.path.startswith('/feeds/'):
+            match = re.fullmatch(r'/feeds/([A-Za-z0-9_-]{32})\.csv', url.path)
+            found = suite_share.feed(path, match[1]) if match else None
+            table = self.share_table(*found) if found else None
+            if table is None:
+                return self.reply(HTTPStatus.NOT_FOUND)
+            title, headers, rows, _ = table
+            return self.reply(HTTPStatus.OK, suite_share.suite_export.to_csv(headers, rows), media='text/csv; charset=utf-8')
+        session = self.session()
+        if session is None:
+            return self.reply(HTTPStatus.SEE_OTHER, location='/login')
+        workspace = customer.scope(path, session.account)
+        if session.enrollment_only or not self.usable(workspace) or not session.can_manage:
+            return self.reply(HTTPStatus.FORBIDDEN)
+        query = parse_qs(url.query)
+        if url.path == '/forms/export':
+            fmt = query.get('format', ['csv'])[0]
+            table = self.share_table(workspace['id'], 'signup', query.get('form', [''])[0])
+            if table is None or fmt not in suite_share.suite_export.FORMATS:
+                return self.reply(HTTPStatus.NOT_FOUND)
+            title, headers, rows, report = table
+            body, media, extension = suite_share.suite_export.build(fmt, title=title, table='signups', headers=headers,
+                                                                    rows=rows, report=report)
+            return self.reply(HTTPStatus.OK, body, media=media, download=suite_share.suite_export.filename(title, extension))
+        kind, target, fmt = query.get('kind', [''])[0], query.get('target', [''])[0], query.get('format', ['svg'])[0]
+        with closing(model.admin.connect(path)) as db:
+            public = suite_share.public_path(db, workspace['id'], kind, target) if kind in suite_share.KINDS else None
+            short = db.execute('SELECT code FROM share_links WHERE tenant=? AND kind=? AND target=?',
+                               (workspace['id'], kind, target)).fetchone() if public else None
+        if public is None or fmt not in ('svg', 'png'):
+            return self.reply(HTTPStatus.NOT_FOUND)
+        link = self.server.browser_origin + (f'/s/{short["code"]}' if short else public)
+        if fmt == 'png':
+            return self.reply(HTTPStatus.OK, suite_qr.png(link), media='image/png', download='qr-code.png')
+        return self.reply(HTTPStatus.OK, suite_qr.svg(link), media='image/svg+xml')
+
+    def share_table(self, tenant, kind, target):
+        if kind == 'survey':
+            return suite_surveys.table(self.server.database, tenant, target) if suite_surveys.ID.fullmatch(target) else None
+        if kind == 'signup':
+            return suite_signup.export_table(self.server.database, tenant, target)
+        return None
 
     def survey_builder(self, session, values=None, message='', *, status=HTTPStatus.OK):
         keep = {key: values.get(key, '') for key in ('survey', 'title', 'description', 'questions')} if values else None
@@ -1610,10 +1691,12 @@ class SuiteCustomerHandler(customer.CustomerHandler):
     def signup_route(self):
         if not self.server.demo_signup or not self.allowed_host():
             return None
-        return re.fullmatch(r'/subscribe/(?:([A-Za-z0-9_-]{24})|confirm/([A-Za-z0-9_-]{43}))', self.path)
+        return re.fullmatch(r'/subscribe/(?:([A-Za-z0-9_-]{24})|confirm/([A-Za-z0-9_-]{43}))(?:\?embed=1)?', self.path)
 
     def signup_response(self, status, title, content):
         body = f'<section class="login panel"><h1>{views.esc(title)}</h1>{content}</section>'
+        if self.path.endswith('?embed=1'):
+            return self.reply(status, suite_share.embed_page(title, body), frame=True)
         return self.reply(status, suite_customer_layout(title, body))
 
     def signup_page(self, message=''):
