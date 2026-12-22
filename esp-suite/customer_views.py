@@ -4,6 +4,7 @@ import views
 import json
 from urllib.parse import quote, urlencode
 
+import suite_onboarding
 import suite_reports
 from billing import plan_display_name
 from model import new_id
@@ -806,7 +807,7 @@ def signup_forms(data, session):
 
 
 def page(path, tenant, session, payload, *, message='', result=None, layout_view=layout, integrated=False,
-         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None):
+         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None, sending_setup=None):
     title = dict(MENU + (('/messages', 'Messages'), ('/forms', 'Signup forms')))[path]
     if path == '/':
         content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None))
@@ -818,7 +819,31 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
             content = controls('Your next step', f'<a class="button primary" href="{href}">{label}</a>') + content
         if payload.get('pilot'):
             content = pilot_welcome(session, *payload['pilot']) + content
-        if approval is not None:
+        if sending_setup is not None:
+            items = [('identity', 'Verify your email and set up two-step authentication', '/account'),
+                     ('profile', 'Provide a company mailing address and accept the terms', '/account'),
+                     ('domain', 'Verify your sending domain', '/sending'),
+                     ('payment', 'Activate a paid plan', '/billing')]
+            checklist = []
+            for key, label, href in items:
+                if sending_setup[key]:
+                    checklist.append(f'<li>{esc(label)} &middot; Complete</li>')
+                elif key == 'profile':
+                    checklist.append('<li>Complete your company mailing address below.</li>' if session.can_manage
+                                     else '<li>Ask your workspace owner to complete the company mailing address.</li>')
+                else:
+                    checklist.append(f'<li><a href="{href}">{esc(label)}</a></li>')
+            address_form = ''
+            if not sending_setup['profile'] and session.can_manage:
+                fields = ''.join(f'<label>{esc(suite_onboarding.COMPANY[k])}<input name="{k}" required maxlength="160"></label>'
+                                 for k in suite_onboarding.REQUIRED_ADDRESS)
+                fields += (f'<label><input type="checkbox" required name="agreement" value="{suite_onboarding.VERSION}"> '
+                           'I accept the <a href="/terms" target="_blank" rel="noopener">Terms</a> and acknowledge the '
+                           '<a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</label>')
+                address_form = form('/sending-profile', session, fields, '<button class="primary">Save mailing address</button>')
+            content = controls('Sending setup', '<p>Your workspace is open. Sending eligibility is checked automatically.</p><ul>'
+                               + ''.join(checklist) + '</ul>' + address_form) + content
+        elif approval is not None:
             content = approval_panel(session, approval, paid_plan, volumes or {}) + content
     elif path == '/team':
         content = team(payload, session, result, password_auth=password_auth)
@@ -833,7 +858,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif path == '/sending':
         row, domains, _, keys = payload
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
-        key_panel = views.credential_panel(row['id'], keys, session, '/sending')
+        key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
+                     '<p>API key setup opens when your sending requirements are complete.</p>')
         content = views.result_panel(result, commercial=commercial) + domain_panel + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
@@ -865,7 +891,9 @@ on a verified .test domain and a synthetic contact with recorded consent.</p>
 <p>The simulation checks the credential, consent, suppression and quota, then records one synthetic usage unit.
 Use the campaign draft to try the workflow.</p></section>'''
     workspace_status = ''
-    if approval is not None:
+    if sending_setup is not None:
+        workspace_status = '' if path == '/' else '<p><a href="/">View sending setup</a></p>'
+    elif approval is not None:
         workspace_status = trial_status(approval, path)
     elif integrated and not tenant['active']:
         workspace_status = notice('Workspace inactive' if tenant['approved'] else 'Awaiting platform approval', 'warning')

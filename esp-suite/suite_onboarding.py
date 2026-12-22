@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from views import esc, notice, password_inputs
 
-VERSION = '2026-12-22'
+VERSION = '2026-12-22.2'
 CHANNELS = {'new': 'New to marketing', 'email': 'Email campaigns', 'social': 'Social media',
             'whatsapp': 'WhatsApp', 'sms': 'SMS', 'automation': 'Automations',
             'transactional': 'Transactional email', 'other': 'Something else'}
@@ -44,6 +44,14 @@ def organization_details(form):
     return website, phone
 
 
+def validate_address(company):
+    for key in REQUIRED_ADDRESS:
+        if not company[key]:
+            raise ValueError(f'{COMPANY[key]} is required.')
+    if any(len(v) > 160 or (v and not v.isprintable()) for v in company.values()):
+        raise ValueError('Use at most 160 characters per company field.')
+
+
 def profile(form):
     website, phone = organization_details(form)
     tool, goal = form.get('current_tool', ''), form.get('goal', '')
@@ -52,11 +60,7 @@ def profile(form):
         raise ValueError('Review your optional setup choices.')
     channels = [key for key in CHANNELS if form.get('channel_' + key) == 'yes']
     company = {k: form.get(k, '').strip() for k in COMPANY}
-    for key in REQUIRED_ADDRESS:
-        if not company[key]:
-            raise ValueError(f'{COMPANY[key]} is required.')
-    if any(len(v) > 160 or (v and not v.isprintable()) for v in company.values()):
-        raise ValueError('Use at most 160 characters per company field.')
+    validate_address(company)
     company['online_sales'] = form.get('online_sales') == 'yes'
     contact_range = form.get('contact_range', '')
     if contact_range and contact_range not in RANGES:
@@ -153,7 +157,9 @@ def policy(path):
         title = 'Terms and Conditions'
         sections = [('Using a workspace', 'MS Sketch ESP provides workspace tools for managing contacts, designing messages and administering subscriptions. By creating an account you confirm you can act for yourself or the organization you name. Keep your sign-in details private and maintain accurate account information.'),
                     ('Permission to send', 'Only submit contacts and content you are authorized to use. Keep evidence of permission, identify the sender accurately, and honor opt-outs and suppression lists. Spam, impersonation, purchased mailing lists and misuse of other workspaces are prohibited. We may hold or suspend activity to investigate abuse.'),
-                    ('Subscriptions and sending', 'Review the price, currency, billing interval and recurring authorization before checkout. Registration alone creates no charge. Sending requires an eligible workspace, an active delivery route and the approvals shown in the product. Manage your subscription in Billing.'),
+                    ('Commercial email', 'Use accurate sender details and subject lines. Identify marketing messages as advertising where required, include a valid physical postal address and a clear unsubscribe option, and honor opt-outs. ESP requires recorded recipient permission. Signing up for a workspace does not grant permission to contact other people.'),
+                    ('Indian recipients and telecom channels', 'Use personal data only for a disclosed and permitted purpose and respect withdrawal of consent. Separate sender, header, template and consent requirements can apply to Indian commercial SMS and voice campaigns. Email workspace activation does not authorize those channels.'),
+                    ('Subscriptions and sending', 'Review the price, currency, billing interval and recurring authorization before checkout. Registration alone creates no charge. Workspace access follows account setup. Paid email sending eligibility is checked automatically. Delivery also requires recipient permission, content review where applicable, and an enabled delivery route. Manage your subscription in Billing.'),
                     ('Account questions', 'Contact the operator at bala@mssketch.com for account, cancellation, billing disputes or closure requests. Applicable mandatory consumer rights continue to apply.')]
     else:
         title = 'Privacy Policy'

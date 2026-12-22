@@ -238,6 +238,8 @@ def commercial_domain(path, tenant, operation, name, proof):
             raise ValueError('This domain already belongs to another workspace.')
         db.execute('DELETE FROM suite_commercial_domain_challenges WHERE tenant=? AND domain=?', (tenant, name))
         admin.audit(db, tenant, operation, 'success')
+        from suite_pilot import enable_eligible_signup
+        enable_eligible_signup(db, tenant, now)
     return {'verified': True, 'domain': name}
 
 

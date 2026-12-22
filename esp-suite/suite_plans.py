@@ -378,6 +378,9 @@ def update_remote(path, reference, payload, *, cancel_at_end=False, event=None, 
                    (ident, url or None, state, period, int(cancel_at_end or row['cancel_at_end']), reference))
         expire_local(db, row['tenant'], now)
         admin.audit(db, row['tenant'], 'client_subscription_sync', state)
+        if mode == 'razorpay-live' and state == 'active':
+            from suite_pilot import enable_eligible_signup
+            enable_eligible_signup(db, row['tenant'], now)
 
 
 def record_event(db, event_id, fingerprint, now):

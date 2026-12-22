@@ -421,6 +421,30 @@ def main():
             assert row['goal']=='send' and row['contact_range']=='1 to 500' and row['preferred_plan']=='starter'
             assert row['policy_version']==fields['agreement'] and row['email_updates']==0 and row['phone_updates']==0
             assert 'Pune' in row['company'] and 'email' in row['channels']
+        tenant = row['tenant']
+        dashboard = client.page('/')
+        assert 'Sending setup' in dashboard and 'Request approval' not in dashboard
+        assert client.post('/approval')[1]['Location'] == '/'
+        with closing(model.admin.connect(path)) as db, db:
+            db.execute("UPDATE workspace_onboarding SET company='{}' WHERE tenant=?", (tenant,))
+        assert 'Save mailing address' in client.page('/')
+        token = re.search(r'name="csrf" value="([^"]+)',client.page('/'))[1]
+        assert client.request('/sending-profile', address | {'csrf':token})[0] == 400
+        assert client.request('/sending-profile', address | {'csrf':token,'agreement':suite.suite_onboarding.VERSION})[0] == 303
+        assert 'Save mailing address' not in client.page('/')
+        status, _, challenge = client.post('/sending', operation='domain-challenge', domain='example.org')
+        assert status == 200 and 'esp-verification=' in challenge
+        with closing(model.admin.connect(path)) as db, db:
+            db.execute("INSERT INTO v18_domains VALUES (?,?,?, ?,1)", (tenant,'example.org','fixture-proof',int(time.time())))
+        for mode in ('razorpay-test', 'razorpay-live'):
+            with patch.object(suite.suite_plans, 'paid_plan', return_value={'mode': mode}):
+                client.page('/')
+            assert suite_pilot.status(path, tenant)['state'] == ('approved' if mode == 'razorpay-live' else 'registered')
+        with closing(model.admin.connect(path)) as db, db:
+            assert db.execute('SELECT required FROM suite_campaign_policy WHERE tenant=?',(tenant,)).fetchone()[0]
+            db.execute('UPDATE v18_tenants SET active=0 WHERE id=?',(tenant,))
+            suite_pilot.enable_eligible_signup(db, tenant, int(time.time()))
+            assert not db.execute('SELECT active FROM v18_tenants WHERE id=?',(tenant,)).fetchone()[0]
         from unittest.mock import Mock
         verify = Mock()
         verified.google = suite.suite_google.GoogleSignIn('fixture.apps.googleusercontent.com',verify)

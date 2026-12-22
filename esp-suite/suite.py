@@ -561,13 +561,18 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return {}
         with closing(model.admin.connect(self.server.database)) as db:
             plan = suite_plans.paid_plan(db, workspace['id'], int(time.time()), require_provider=self.server.commercial)
+            checks = suite_pilot.sending_setup(db, workspace['id'], int(time.time())) if self.server.commercial else None
             setup = db.execute('SELECT goal FROM workspace_onboarding WHERE tenant=?',(workspace['id'],)).fetchone()
-        return {'approval': pilot, 'paid_plan': plan, 'volumes': suite_pilot.VOLUMES,
+        return {'approval': pilot, 'sending_setup': checks, 'paid_plan': plan, 'volumes': suite_pilot.VOLUMES,
                 'setup_goal': setup['goal'] if setup else ''}
 
     def edit_blocked(self, workspace, page, form):
         if self.exploring(workspace):
+            if self.server.commercial and page == '/sending' and form.get('operation') in ('domain-challenge', 'domain-verify'):
+                return ''
             if page in ('/sending', '/billing') or (page, form.get('operation')) in TRIAL_LOCKED:
+                if self.server.commercial:
+                    return 'Complete the sending setup on your workspace dashboard.'
                 return 'Sending and API keys unlock after your workspace is approved.'
             return ''
         return super().edit_blocked(workspace, page, form)
@@ -579,6 +584,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             pilot = suite_pilot.status(path, workspace['id']) if workspace else None
             if pilot and not workspace['active']:
                 if suite_pilot.exploring(pilot):
+                    if self.server.commercial and page == '/':
+                        with closing(model.admin.connect(path)) as db, db:
+                            db.execute('BEGIN IMMEDIATE')
+                            suite_pilot.enable_eligible_signup(db, workspace['id'], int(time.time()))
                     return super().render(page, session, status=status, message=message, result=result)
                 billing = (pilot['state'] == 'declined' and pilot['source'] == 'signup'
                            and (not self.server.commercial or self.server.payment_provider is not None))
@@ -729,7 +738,42 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.finish_sign_in(staff, login_cookie='')
         return self.workspace_signup_page(status=HTTPStatus.CREATED, done=True)
 
+    def save_sending_profile(self):
+        session = None
+        try:
+            session, fields = self.owner_form()
+            if not session:
+                return self.reply(HTTPStatus.FORBIDDEN)
+            address = {key: fields.get(key, '').strip() for key in suite_onboarding.REQUIRED_ADDRESS}
+            suite_onboarding.validate_address(address)
+            if fields.get('agreement') != suite_onboarding.VERSION:
+                raise ValueError('Read and accept the current terms.')
+            now = int(time.time())
+            with closing(model.admin.connect(self.server.database)) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                row = db.execute("""SELECT p.tenant, o.company FROM suite_pilot_requests p
+                    LEFT JOIN workspace_onboarding o USING(tenant) WHERE p.owner=? AND p.source='signup'
+                    AND p.state IN ('registered','pending')""", (session.account,)).fetchone()
+                if not row:
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                company = json.loads(row['company']) if row['company'] else {}
+                company.update(address)
+                db.execute("""INSERT INTO workspace_onboarding(tenant,policy_version,agreed_at,email_updates,
+                    phone_updates,channels,company) VALUES (?,?,?,0,0,'[]',?)
+                    ON CONFLICT(tenant) DO UPDATE SET company=excluded.company,
+                    policy_version=excluded.policy_version,agreed_at=excluded.agreed_at""",
+                    (row['tenant'], suite_onboarding.VERSION, now, json.dumps(company)))
+                model.admin.audit(db, row['tenant'], 'sending_profile_updated', 'success')
+                suite_pilot.enable_eligible_signup(db, row['tenant'], now)
+        except ValueError as error:
+            if not session:
+                return self.reply(HTTPStatus.BAD_REQUEST)
+            return self.render('/', session, status=HTTPStatus.BAD_REQUEST, message=str(error))
+        return self.reply(HTTPStatus.SEE_OTHER, location='/')
+
     def approval_submit(self):
+        if self.server.commercial:
+            return self.reply(HTTPStatus.SEE_OTHER, location='/')
         try:
             session, form = self.owner_form()
         except ValueError:
@@ -846,7 +890,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         content = suite_pricing_views.workspace_billing(suite_plans.catalog(path), suite_plans.workspace(path, tenant),
                                                        session, provider, message, paused=self.server.pause_checkout,
                                                        enabled=suite_plan_publish.mapping(path,provider),
-                                                       awaiting_approval=exploring, declined=declined)
+                                                       awaiting_approval=exploring and not self.server.commercial, declined=declined)
         return self.reply(status, suite_customer_layout('Billing', content, active='/billing', session=session))
 
     def billing_webhook(self):
@@ -924,7 +968,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def account_view(self, staff, session, *args, **kwargs):
         return views.account(staff, session, *args, **kwargs, layout=suite_customer_layout,
-                             workspace_link=self.server.commercial,
+                             workspace_link=getattr(self.server, 'commercial', False),
                              password_auth=self.server.password_auth)
 
     def page_data(self, page, tenant):
@@ -1001,6 +1045,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.surveys(post=True)
         if self.path == '/auth/google':
             return self.google_auth(post=True)
+        if self.path == '/sending-profile' and self.server.commercial:
+            return self.save_sending_profile()
         if self.path == '/signup/check' and self.server.commercial and self.server.open_signup:
             return self.check_signup_details()
         if self.path == '/signup/code' and self.server.open_signup and self.server.mailbox:

@@ -1,5 +1,11 @@
 # ESP Customer Workspace commercial release candidate
 
+Commercial self-signup opens the workspace after identity and MFA setup. Sending eligibility is checked automatically when the domain or paid subscription changes and when an existing customer returns to the dashboard. Captured live payment, a verified domain, mailbox verification, enrolled owner, recorded terms and a company mailing address qualify an eligible public registration. Pilot invitations, explicit suspensions, campaign reviews, recipient consent checks and delivery commissioning retain their own controls.
+
+US commercial email requirements cover sender identity, subject, advertising disclosures where applicable, a physical postal address and a working opt-out honored within ten business days. ESP requires recipient permission as a service policy. [FTC guidance](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)
+
+India's DPDP Act has phased commencement, including the main processing, notice and consent provisions eighteen months after the November 2025 notification. Indian commercial SMS and voice have separate telecom requirements. Workspace activation applies to email and grants no telecom registration. [Official commencement notification](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf) and [TRAI sender guidance](https://www.trai.gov.in/advice-to-senders).
+
 ## ENG-030 paid billing candidate
 
 December 21, 2026, 17:19 UTC / 22:49 IST. Staging Starter Monthly was created and read back from Razorpay Test Mode at INR 999 per month. The billing-test service loaded the plan mapping and returned HTTP 200 at /login. The other five paid catalog intervals have no verified staging mapping.
