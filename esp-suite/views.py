@@ -237,12 +237,14 @@ def sign_in_panel(content):
 </div></div></div>'''
 
 
-def login_step(attempt, *, factor=False, error='', layout=shell):
+def login_step(attempt, *, factor=False, error='', layout=shell, remember=False):
     if factor:
         title, action, button = 'Verify your sign-in', '/login/authenticator', 'Verify and sign in'
         field = '''<label for="factor">Authenticator or recovery code</label>
 <input id="factor" name="factor" type="text" autocomplete="one-time-code" maxlength="24" required autofocus>
 <p class="muted">Enter the current code from your authenticator app or a one-time recovery code.</p>'''
+        if remember:
+            field += '<label class="consent-choice"><input type="checkbox" name="remember_browser" value="yes"> Remember this browser for 30 days</label>'
     else:
         title, action, button = 'Enter your password', '/login/password', 'Sign in'
         field = f'''<input class="sr-only" type="email" name="username" value="{esc(attempt.email)}"

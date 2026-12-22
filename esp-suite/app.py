@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, text='', *, media='text/html; charset=utf-8', location=None, cookie=None,
               login_cookie=None, download=None, script=False, cache='no-store', etag=None, survey_cookie=None,
-              device_grant=None, device_challenge=None, frame=False):
+              device_grant=None, device_challenge=None, frame=False, remembered_browser=None):
         body = text if isinstance(text, bytes) else text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', media)
@@ -177,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', f'{self.session_cookie_name}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LIFETIME if cookie else 0}{secure}')
         if survey_cookie:
             self.send_header('Set-Cookie', f'{self.session_cookie_name}_survey={survey_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure}')
+        if remembered_browser and self.customer_browser_enabled():
+            self.send_header('Set-Cookie', f'{self.session_cookie_name}_mfa={remembered_browser}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={identity.BROWSER_LIFETIME}')
         for name, value, duration in (('grant',device_grant,3600),('challenge',device_challenge,300)):
             if value is not None:
                 self.send_header('Set-Cookie',f'__Host-esp_device_{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={duration if value else 0}')
@@ -338,10 +340,19 @@ class Handler(BaseHTTPRequestHandler):
     def end_session(self, session):
         del self.server.sessions[session.account]
 
-    def finish_sign_in(self, staff, *, login_cookie=None):
+    def customer_browser_enabled(self):
+        return self.surface == 'customer' and self.server.scheme == 'https' and getattr(self.server, 'commercial', False)
+
+    def remembered_customer(self, account, revision):
+        if self.customer_browser_enabled():
+            token = self.auth_cookie(f'{self.session_cookie_name}_mfa')
+            return identity.remembered_customer(self.server.database, account, revision, token)
+        return None
+
+    def finish_sign_in(self, staff, *, login_cookie=None, remembered_browser=None):
         session = self.server.sign_in(staff)
         return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session.enrollment_only else '/',
-                          cookie=session.token, login_cookie=login_cookie)
+                          cookie=session.token, login_cookie=login_cookie, remembered_browser=remembered_browser)
 
     def password_sign_in(self, form):
         key, attempt = self.login_attempt()
@@ -371,6 +382,10 @@ class Handler(BaseHTTPRequestHandler):
             if verified is not None:
                 account, revision, needs_factor = verified
                 if needs_factor:
+                    trusted = self.remembered_customer(account, revision)
+                    if trusted:
+                        self.server.login_attempts.pop(key, None)
+                        return self.finish_sign_in(trusted, login_cookie='')
                     self.server.login_attempts.pop(key, None)
                     key = self.server.start_login_attempt(attempt.email, account=account, revision=revision)
                     return self.reply(HTTPStatus.SEE_OTHER, location=LOGIN_PATHS[2], login_cookie=key)
@@ -382,6 +397,9 @@ class Handler(BaseHTTPRequestHandler):
             error = 'The authenticator or recovery code did not match.' if factor_step else 'The sign-in details did not match.'
             return self.reply(HTTPStatus.UNAUTHORIZED, self.login_step_view(attempt, factor=factor_step, error=error))
         self.server.login_attempts.pop(key, None)
+        if factor_step and self.customer_browser_enabled() and form.get('remember_browser') == 'yes':
+            token = identity.remember_customer_browser(self.server.database, staff)
+            return self.finish_sign_in(staff, login_cookie='', remembered_browser=token)
         return self.finish_sign_in(staff, login_cookie='')
 
     def do_POST(self):

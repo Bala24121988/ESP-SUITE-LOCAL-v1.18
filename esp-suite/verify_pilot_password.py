@@ -53,7 +53,7 @@ def enroll(server, context, email, password):
     return cookie(headers), re.findall(r'<li><code>([a-f0-9]{20})</code>', page)
 
 
-def password_step(server, context, email, password):
+def password_step(server, context, email, password, remembered=None):
     origin = server.browser_origin
     status, headers, _ = request(server, context, '/login', fields={'email': email}, origin=origin)
     assert (status, headers['Location']) == (303, '/login/password')
@@ -63,7 +63,7 @@ def password_step(server, context, email, password):
     assert status == 200 and 'name="password"' in page and 'name="factor"' not in page
     assert request(server, context, '/', cookie=pending)[1]['Location'] == '/login'
     return request(server, context, '/login/password', fields={'password': password, 'csrf': csrf(page)},
-                   origin=origin, cookie=pending)
+                   origin=origin, cookie=pending + ('; ' + remembered if remembered else ''))
 
 
 def factor_step(server, context, pending, factor):
@@ -133,12 +133,31 @@ def main():
         status, _, page = request(portal, context, '/request-workspace', origin=portal.browser_origin,
                                   fields=registration | {'confirm': registration['password']})
         assert status == 201 and 'pilot-owner-code' not in page and 'Sign in with your email' in page
-        customer_session, _ = enroll(portal, context, 'owner@example.com', registration['password'])
+        customer_session, customer_recovery = enroll(portal, context, 'owner@example.com', registration['password'])
         assert 'Awaiting platform approval' in request(portal, context, '/', cookie=customer_session)[2]
         with closing(model.admin.connect(database)) as db:
             assert tuple(db.execute('SELECT state, email FROM suite_pilot_requests').fetchone()) == (
                 'pending', 'owner@example.com')
             assert db.execute('SELECT COUNT(*) FROM v18_dispatch').fetchone()[0] == 0
+
+        portal.commercial = True
+        creds = (portal, context, 'owner@example.com', registration['password'])
+        pending = cookie(password_step(*creds)[1])
+        page = request(portal, context, '/login/authenticator', cookie=pending)[2]
+        assert 'name="remember_browser"' in page
+        status, headers, _ = request(portal, context, '/login/authenticator', cookie=pending,
+            origin=portal.browser_origin, fields={'csrf': csrf(page), 'factor': customer_recovery[0], 'remember_browser': 'yes'})
+        assert status == 303
+        grant, = [c for c in headers.get_all('Set-Cookie') if '_mfa=' in c]
+        assert all(part in grant for part in ('Secure', 'HttpOnly', 'SameSite=Strict', 'Max-Age=2592000'))
+        grant = grant.split(';')[0]
+        assert request(portal, context, '/', cookie=grant)[1]['Location'] == '/login'
+        assert password_step(*creds, remembered=grant)[1]['Location'] == '/'
+        assert password_step(*creds)[1]['Location'] == '/login/authenticator'
+        with closing(model.admin.connect(database)) as db, db:
+            db.execute('UPDATE customer_mfa_browsers SET expires=0')
+        assert password_step(*creds, remembered=grant)[1]['Location'] == '/login/authenticator'
+        portal.commercial = False
 
         time.sleep(1.05)
         status, _, page = request(admin, context, '/account', cookie=admin_session)

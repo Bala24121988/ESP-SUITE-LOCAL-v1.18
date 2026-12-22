@@ -54,7 +54,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -158,6 +158,9 @@ def upgrade_db(db, version):
         suite_share.upgrade(db)
     if version < 25:
         suite_plans.migrate_catalog(db)
+    if version < 26:
+        db.execute(identity.BROWSER_SCHEMA)
+        db.execute('CREATE INDEX IF NOT EXISTS customer_browser_expiry ON customer_mfa_browsers(expires)')
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -677,7 +680,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                            open_signup=self.server.open_signup, google=bool(self.server.google))
 
     def login_step_view(self, attempt, **kwargs):
-        return views.login_step(attempt, layout=suite_customer_layout, **kwargs)
+        return views.login_step(attempt, layout=suite_customer_layout, remember=self.customer_browser_enabled(), **kwargs)
 
     def exploring(self, workspace):
         """True for a signed-up workspace that has not been approved or declined yet."""
@@ -773,6 +776,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 if not staff['active']:
                     return self.reply(HTTPStatus.FORBIDDEN)
                 if staff['mfa']:
+                    trusted = self.remembered_customer(staff['id'], staff['revision'])
+                    if trusted:
+                        return self.finish_sign_in(trusted, login_cookie='')
                     key = self.server.start_login_attempt(email,account=staff['id'],revision=staff['revision'])
                     return self.reply(HTTPStatus.SEE_OTHER, location=app.LOGIN_PATHS[2],login_cookie=key)
                 verified = identity.complete_password_login(self.server.database,staff['id'],staff['revision'],'',surface='customer')

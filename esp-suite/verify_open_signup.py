@@ -97,7 +97,7 @@ def check_migration(root):
         db.execute('PRAGMA user_version=15')
     assert suite.open_workspace(root) == (path, None)
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 25
+        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 26
         after = [tuple(row) for row in db.execute(f'SELECT {suite_pilot.V10_COLUMNS} FROM suite_pilot_requests ORDER BY id')]
         assert after == before and len(after) == 2
         assert {row[0] for row in db.execute('SELECT DISTINCT source FROM suite_pilot_requests')} == {'invite'}

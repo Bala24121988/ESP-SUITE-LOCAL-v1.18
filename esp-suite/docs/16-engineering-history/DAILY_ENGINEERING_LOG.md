@@ -1,5 +1,7 @@
 # Daily engineering log
 
+ENG-AUTH-030, 2026-12-22 16:10 UTC / 21:40 IST. Added opt-in remembered browsers for commercial customer HTTPS authenticator sign-in, including password and Google first factors. Schema 26 stores only token digests with account, revision and a fixed expiry. Secure HttpOnly SameSite cookie. Isolated WSL verify_pilot_password.py passed including fresh browser, token alone, remembered login and expiry. Backup and rollback use existing versioned workspace deployment. Platform staff login unchanged.
+
 ENG-UI-GOOGLE-001, 2026-12-22 16:03 UTC / 21:33 IST. Updated suite_google.py, static/admin.css, static/workspace-google.js and pins. Branded Google chooser with responsive provider control, loading and load-failure messages and email alternative. Stale Playwright package path blocked first harness. Headless Edge --dump-dom with SDK fixture passed at three requested window sizes. node --check and build_candidate.py passed. No real identity used. Deployment and rollback use the existing Main release timer and revert procedure.
 
 ENG-SEND-DNS-002, 2026-12-22 15:49 UTC / 21:19 IST. Added first-time customer DNS setup instructions, zone-relative host examples, SPF merge guidance and official provider guides to customer_views.py. Updated SOURCE_SHA256SUMS. Isolated Python markup checks passed for four provider links, subdomains and pending records. build_candidate.py passed (208 files). Release through the existing Main deployment timer; rollback by reverting this presentation change.

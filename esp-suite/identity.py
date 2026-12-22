@@ -233,6 +233,38 @@ def authenticate_password(path, email, password, factor, *, surface):
     return complete_password_login(path, account, revision, factor, surface=surface)
 
 
+BROWSER_LIFETIME = 30 * 24 * 60 * 60
+BROWSER_SCHEMA = """CREATE TABLE IF NOT EXISTS customer_mfa_browsers (
+    token_hash TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, expires INTEGER NOT NULL)"""
+
+
+def remember_customer_browser(path, staff):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    with closing(admin.connect(path)) as db, db:
+        db.execute('DELETE FROM customer_mfa_browsers WHERE expires<=?', (now,))
+        added = db.execute("""INSERT INTO customer_mfa_browsers
+            SELECT ?,id,revision,? FROM staff WHERE id=? AND revision=? AND surface='customer'
+            AND active=1 AND secret IS NOT NULL""",
+            (digest(token), now+BROWSER_LIFETIME, staff['id'], staff['revision']))
+        return token if added.rowcount == 1 else None
+
+
+def remembered_customer(path, account, revision, token):
+    if not token:
+        return None
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        staff = db.execute("""SELECT s.*,1 AS mfa FROM staff s JOIN customer_mfa_browsers b
+            ON b.account=s.id AND b.revision=s.revision WHERE s.id=? AND s.revision=? AND s.active=1
+            AND s.surface='customer' AND s.secret IS NOT NULL AND b.token_hash=? AND b.expires>?""",
+            (account, revision, digest(token), int(time.time()))).fetchone()
+        if staff:
+            audit(db, account, account, 'staff-sign-in')
+        return staff
+
+
 def finish_authentication(db, staff, factor):
     if staff is None:
         return None
