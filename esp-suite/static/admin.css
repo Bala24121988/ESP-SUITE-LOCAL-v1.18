@@ -735,3 +735,26 @@ details > summary { cursor: pointer; }
   #setup-meter { width: 100%; }
   .setup-fields { grid-template-columns: 1fr; }
 }
+
+#workspace-onboarding .setup-options, #workspace-onboarding .setup-plans {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 20px;
+}
+#workspace-onboarding .setup-options label, #workspace-onboarding .plan-card {
+  min-height: 46px; border: 1px solid var(--divider); border-radius: 10px;
+  padding: 12px 14px; cursor: pointer; margin: 0; background: white;
+}
+#workspace-onboarding .setup-options label { align-items: center; }
+#workspace-onboarding .setup-options label:has(:checked), #workspace-onboarding .plan-card:has(:checked) {
+  border-color: #5945be; background: #f4f1ff; box-shadow: inset 0 0 0 1px #5945be;
+}
+#workspace-onboarding .setup-options input, #workspace-onboarding .plan-card input { accent-color: #4934ba; }
+#workspace-onboarding .setup-subgroup { border: 0; margin: 0; padding: 0; min-width: 0; }
+#workspace-onboarding .setup-subgroup legend { padding: 0; font-weight: 600; }
+#workspace-onboarding aside:has(#brand-name:not(:empty)) { padding: 12px 16px; background: #f4f5fa; border-radius: 10px; }
+#workspace-onboarding select { min-height: 44px; border-radius: 8px; }
+#workspace-onboarding .plan-card { line-height: 1.6; }
+#workspace-onboarding .plan-card input { margin-right: 7px; }
+#setup-check-error { padding: 12px; color: #832635; background: #fff1f2; border-radius: 8px; }
+@media (max-width: 600px) {
+  #workspace-onboarding .setup-options, #workspace-onboarding .setup-plans { grid-template-columns: 1fr; }
+}

@@ -666,6 +666,28 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return self.workspace_signup_page('Check your inbox for a verification code. It expires in ten minutes.',
                                           {'email': email})
 
+    def check_signup_details(self):
+        if not self.allowed_host() or not self.allowed_post_origin():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            fields = self.read_form(limit=16000, max_fields=45)
+            suite_onboarding.profile(fields)
+            first = suite_pilot.display_name(fields.get('first_name', ''), 'first name', 40)
+            owner = suite_pilot.display_name((first + ' ' + fields.get('last_name', '').strip()).strip(), 'display name', 80)
+            suite_pilot.display_name(fields.get('name', '').strip() or owner, 'workspace name', 120)
+            email = suite_pilot.work_email(fields.get('email', ''))
+            proof = self.google_proof()
+            if proof and proof['email'] != email:
+                raise ValueError('Restart Google sign-in with the correct account.')
+            if self.server.mailbox and not (proof and proof['authoritative']):
+                self.server.mailbox.check(email, fields.get('verification_code', ''))
+            with closing(model.admin.connect(self.server.database)) as db:
+                if db.execute("SELECT 1 FROM staff_passwords WHERE surface='customer' AND email=?", (email,)).fetchone():
+                    raise ValueError('An account already uses this email. Sign in, or use a different email address.')
+        except ValueError as error:
+            return self.reply(HTTPStatus.BAD_REQUEST, str(error), media='text/plain; charset=utf-8')
+        return self.reply(HTTPStatus.NO_CONTENT)
+
     def signup_submit(self):
         if not self.allowed_post_origin():
             return self.reply(HTTPStatus.FORBIDDEN)
@@ -976,6 +998,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.surveys(post=True)
         if self.path == '/auth/google':
             return self.google_auth(post=True)
+        if self.path == '/signup/check' and self.server.commercial and self.server.open_signup:
+            return self.check_signup_details()
         if self.path == '/signup/code' and self.server.open_signup and self.server.mailbox:
             return self.signup_code()
         if self.path == '/billing/razorpay-webhook':
