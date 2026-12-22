@@ -1127,3 +1127,11 @@ label { letter-spacing: -.003em; }
   .metric strong { font-size: var(--text-xl); }
   .metric-icon { width: 30px; height: 30px; border-radius: 8px; }
 }
+
+/* Google sign-in: white branded button with an "or" divider (sign-in and sign-up). */
+.auth-divider { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 !important; color: var(--text-muted); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--divider); }
+a.google-button, :is(.login, .sign-in-form) > p a.google-button { display: flex; width: 100%; min-height: 44px; gap: 10px; padding: 0 var(--space-4); border: 1px solid #747775; border-radius: 10px; background: #fff; color: #1f1f1f; font-size: 15px; font-weight: var(--weight-semibold); text-decoration: none; box-shadow: 0 1px 2px rgb(20 24 50 / .06); }
+a.google-button:hover, :is(.login, .sign-in-form) > p a.google-button:hover { border-color: #5f6368; background: #f7f8fa; color: #1f1f1f; box-shadow: 0 4px 12px -6px rgb(20 24 50 / .2); }
+a.google-button:active { background: #eef0f3; }
+.google-mark { width: 18px; height: 18px; flex: none; }

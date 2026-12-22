@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from views import esc, notice, password_inputs
+from views import esc, google_button, notice, password_inputs
 
 VERSION = '2026-12-22.2'
 CHANNELS = {'new': 'New to marketing', 'email': 'Email campaigns', 'social': 'Social media',
@@ -92,7 +92,7 @@ def registration(message, fields, plans, *, google=False, proof=None):
         return f'<button type="button" data-action="{action}" hidden>{label}</button>'
     def heading(text):
         return f'<h2 tabindex="-1">{text}</h2>'
-    google_link = '<p><a class="button" href="/auth/google">Continue with Google</a></p>' if google else ''
+    google_link = google_button(first=True) if google else ''
     if not fields.get('email'):
         return f"""<section class="login panel"><h1>Create a workspace</h1>{notice(message)}{google_link}
 <form method="post" action="/signup/code"><label>Work email<input type="email" name="email" required autocomplete="email"></label>
