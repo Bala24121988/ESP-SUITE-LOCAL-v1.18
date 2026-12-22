@@ -412,8 +412,11 @@ def main():
                                    iss='https://accounts.google.com',aud=verified.google.client_id,
                                    email='google-fixture@gmail.com',given_name='Ali')
         assert client.request('/auth/google',{'credential':'fixture'},origin='https://other.test')[0] == 403
-        assert client.request('/auth/google',{'credential':'fixture'})[0] == 303
-        assert 'name="verification_code"' not in client.page('/signup')
+        status, headers, setup = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 200 and headers.get('Location') is None
+        assert 'id="workspace-onboarding"' in setup and 'Your organization' in setup
+        assert 'value="google-fixture@gmail.com"' in setup and 'name="verification_code"' not in setup
+        assert 'id="workspace-onboarding"' in client.page('/signup')
         google_fields = dict(first_name='Ali', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
         assert client.request('/signup',google_fields)[0] == 201
         page = client.page('/auth/google')

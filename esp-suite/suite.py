@@ -588,14 +588,14 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return self.reply(status, suite_customer_layout(title, content, session=session))
         return super().render(page, session, status=status, message=message, result=result)
 
-    def workspace_signup_page(self, message='', fields=None, *, status=HTTPStatus.OK, done=False):
+    def workspace_signup_page(self, message='', fields=None, *, status=HTTPStatus.OK, done=False, verified_key=None):
         if self.server.commercial and not done:
-            proof = self.google_proof()
+            proof = self.server.google.get(verified_key) if verified_key else self.google_proof()
             fields = ({k:proof[k] for k in ('first_name','last_name')} if proof else {}) | (fields or {}) | ({'email': proof['email']} if proof else {})
             content = suite_onboarding.registration(message, fields, suite_plans.catalog(self.server.database),
                                                      google=bool(self.server.google), proof=proof)
             return self.reply(status, suite_customer_layout('Create your workspace', content,
-                              script='/static/workspace-onboarding.js'), script=True)
+                              script='/static/workspace-onboarding.js'), script=True, login_cookie=verified_key)
         content = customer_views.signup_form(message, fields, commercial=self.server.commercial, done=done,
                                              verify_email=self.server.mailbox is not None)
         return self.reply(status, suite_customer_layout('Create your workspace', content))
@@ -638,7 +638,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if not claims['authoritative']:
                 self.server.mailbox.request(email)
             key = gateway.issue(claims)
-            return self.reply(HTTPStatus.SEE_OTHER, location='/signup', login_cookie=key)
+            return self.workspace_signup_page(verified_key=key)
         except (ValueError, ImportError) as error:
             messages = {
                 'Restart Google sign-in.': 'This Google sign-in session has expired or its cookie is missing. Start again in this tab.',

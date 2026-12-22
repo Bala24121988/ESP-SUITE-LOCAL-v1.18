@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('ETag', etag)
         self.send_header('X-Content-Type-Options', 'nosniff')
         # Keep the origin on local browser form posts without sending a referrer to other sites.
-        google_button = self.path == '/auth/google' and script
+        google_button = self.path == '/auth/google' and self.command == 'GET' and script
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin' if google_button else 'same-origin')
         if getattr(self.server, 'hsts', False) and self.server.scheme == 'https' and self.allowed_host():
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
@@ -161,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             policy += "; img-src 'self'"
             if google_button:
                 policy += " data:"
-            if self.path in ('/signup', '/signup/code') and script:
+            if script and (self.path in ('/signup', '/signup/code') or (self.path == '/auth/google' and self.command == 'POST')):
                 policy += " https://www.google.com https://*.gstatic.com"
         self.send_header('Content-Security-Policy', policy)
         if location:
