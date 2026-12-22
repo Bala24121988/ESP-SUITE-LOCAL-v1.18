@@ -21,6 +21,48 @@ def readonly(path):
     return db
 
 
+def sync_receipt(workspace, policy, tenant, ident, key):
+    """Mirror a confirmed transport result without initiating a delivery."""
+    with closing(readonly(policy)) as transport:
+        binding = admin.authenticate(transport, key, 'api')
+        if not binding or binding['tenant'] != tenant:
+            raise ValueError('A matching transport credential is required.')
+        receipt = transport.execute("""SELECT s.sender,s.recipient,s.content_hash,s.state,s.postal_id,s.postal_token
+            FROM v18_submissions s JOIN v18_dispatch d ON d.submission=s.id
+            WHERE s.id=? AND s.tenant=? AND s.credential=? AND s.channel='api'
+            AND s.state IN ('accepted','delivered') AND d.state='accepted' AND d.postal_id=s.postal_id""",
+            (ident,tenant,binding['id'])).fetchone()
+    if not receipt:
+        return 'no confirmed receipt'
+    postal_id, token = receipt['postal_id'], receipt['postal_token']
+    if not re.fullmatch(r'[1-9][0-9]{0,18}',postal_id or '') or not re.fullmatch(r'[0-9A-Za-z]{16}',token or ''):
+        raise ValueError('Invalid transport receipt.')
+    with closing(admin.connect(workspace)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        job = db.execute("""SELECT s.sender,s.recipient,s.content_hash,s.state,s.postal_id,s.postal_token,
+            d.state AS dispatch_state,d.postal_id AS dispatch_postal_id FROM v18_submissions s
+            JOIN v18_dispatch d ON d.submission=s.id WHERE s.id=? AND s.tenant=?""",(ident,tenant)).fetchone()
+        if not job or tuple(job)[:3] != tuple(receipt)[:3]:
+            raise ValueError('Receipt does not match the workspace envelope.')
+        if job['state'] in ('accepted','delivered'):
+            if (job['postal_id'],job['postal_token'],job['dispatch_state'],job['dispatch_postal_id']) != (
+                    postal_id,token,'accepted',postal_id):
+                raise ValueError('Conflicting workspace receipt.')
+            if job['state']=='delivered' or job['state']==receipt['state']:
+                return job['state']
+        elif tuple(job)[3:] != ('reserved',None,None,'held',None):
+            raise ValueError('Workspace reservation requires reconciliation.')
+        if db.execute("SELECT 1 FROM v18_submissions WHERE id<>? AND (postal_id=? OR postal_token=?)",
+                      (ident,postal_id,token)).fetchone():
+            raise ValueError('Receipt already belongs to another workspace reservation.')
+        db.execute('UPDATE v18_submissions SET state=?,postal_id=?,postal_token=? WHERE id=?',
+                   (receipt['state'],postal_id,token,ident))
+        db.execute("""UPDATE v18_dispatch SET state='accepted',postal_id=?,updated_at=?,
+            next_attempt=NULL,last_error=NULL WHERE submission=?""",(postal_id,int(time.time()),ident))
+        admin.audit(db,tenant,'workspace-transport-receipt',receipt['state'])
+        return receipt['state']
+
+
 def edge_request(key, fields):
     with closing(HTTPConnection('127.0.0.1',18764,timeout=18)) as client:
         client.request('POST','/v1/submit',json.dumps(fields),
@@ -51,9 +93,10 @@ def admit(workspace, policy, tenant, ident, key, submit=edge_request):
         # Demo domains can have a verification timestamp without a DNS challenge.
         if not proof or not re.fullmatch(r'[0-9a-f]{64}', proof[0] or ''):
             raise ValueError('The sender domain needs DNS verification by this workspace.')
-        paid=suite_plans.paid_plan(db,tenant,int(time.time()),require_provider=True)
-        if not paid or paid['mode']!='razorpay-live' or not suite_plans.active_tenant(db,tenant):
-            raise ValueError('Verified live payment and an approved workspace are required.')
+        if not suite_plans.active_tenant(db,tenant):
+            raise ValueError('An approved workspace is required.')
+        if not suite_plans.reservation_within_plan(db,tenant,ident,int(time.time())):
+            raise ValueError('The reservation exceeds the current plan allowance.')
         binding=admin.authenticate(transport,key,'api')
         if not binding or binding['tenant']!=tenant:
             raise ValueError('The transport credential must belong to the same approved tenant.')
@@ -83,8 +126,10 @@ if __name__=='__main__':
     parser.add_argument('--tenant',required=True)
     parser.add_argument('--submission',required=True)
     parser.add_argument('--credential-file',type=Path,required=True)
+    parser.add_argument('--sync-receipt',action='store_true',help='Record a confirmed Postal result in the workspace.')
     args=parser.parse_args()
     stat=args.credential_file.lstat()
     if args.credential_file.is_symlink() or not args.credential_file.is_file() or stat.st_mode & 0o077:
         parser.error('Use a private credential file.')
-    print(admit(args.workspace,args.policy,args.tenant,args.submission,args.credential_file.read_text().strip()))
+    operation = sync_receipt if args.sync_receipt else admit
+    print(operation(args.workspace,args.policy,args.tenant,args.submission,args.credential_file.read_text().strip()))

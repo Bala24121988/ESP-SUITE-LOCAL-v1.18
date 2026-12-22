@@ -1,0 +1,13 @@
+[Unit]
+Description=ESP workspace eligibility socket for Postal campaign dispatch
+
+[Socket]
+ListenStream=/run/esp-campaign-policy/check.sock
+Accept=yes
+SocketGroup=esp-v18-f2-rpc
+SocketMode=0660
+DirectoryMode=0755
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

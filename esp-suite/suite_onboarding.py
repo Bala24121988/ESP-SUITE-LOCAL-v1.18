@@ -101,7 +101,7 @@ def registration(message, fields, plans, *, google=False, proof=None):
     plan_choices = ''.join(f'<label class="panel plan-card"><input type="radio" name="plan_interest" '
                            f'value="{esc(p["id"])}" {"checked" if p["id"] == fields.get("plan_interest", "free") else ""}>'
                            f'<strong>{esc(p["name"])}</strong> &middot; &#8377;{p["monthly"]/100:,.2f} per month'
-                           f'<br>{p["recipients"]:,} recipients per 30 days<br>{esc(p["description"])}</label>' for p in plans)
+                           f'<br>{p["recipients"]:,} recipients per 30 days<br>{esc(p["description"])}</label>' for p in plans if p['id']=='free' or p['monthly']>0)
     return f"""<section class="panel form-panel workspace-setup">
 <header class="setup-header"><h1>Create your workspace</h1>
 <div id="setup-meter" hidden><span id="setup-step"></span><progress aria-label="Workspace setup progress" max="7" value="1"></progress></div></header>

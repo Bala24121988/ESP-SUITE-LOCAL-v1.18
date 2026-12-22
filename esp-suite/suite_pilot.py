@@ -199,14 +199,12 @@ def sending_setup(db, tenant, now):
         FROM suite_pilot_requests p JOIN staff s ON s.id=p.owner
         LEFT JOIN workspace_onboarding o USING(tenant) WHERE p.tenant=? AND p.source='signup'""", (tenant,)).fetchone()
     company = json.loads(row['company']) if row and row['company'] else {}
-    plan = suite_plans.paid_plan(db, tenant, now, require_provider=True)
     return {
         'identity': bool(row and row['mfa'] and row['mailbox']),
         'profile': bool(row and row['policy_version'] and row['agreed_at'] and
                         all(company.get(k, '').strip() for k in ('street', 'city', 'postcode', 'country'))),
         'domain': bool(db.execute("""SELECT 1 FROM v18_domains WHERE tenant=? AND active=1
                      AND verified_at IS NOT NULL AND verification_hash IS NOT NULL""", (tenant,)).fetchone()),
-        'payment': bool(plan and plan['mode'] == 'razorpay-live'),
     }
 
 
@@ -222,6 +220,8 @@ def enable_eligible_signup(db, tenant, now):
     db.execute('INSERT INTO tenant_approvals VALUES (?,?)', (tenant, now))
     db.execute('UPDATE v18_tenants SET active=1 WHERE id=?', (tenant,))
     db.execute('INSERT INTO suite_campaign_policy VALUES (?,1) ON CONFLICT(tenant) DO UPDATE SET required=1', (tenant,))
+    plan = suite_plans.effective(db, tenant, now)
+    suite_plans.set_delivery_limits(db, tenant, plan['recipients'])
     admin.audit(db, tenant, 'workspace_rule_approval', 'verified-commercial-setup')
 
 

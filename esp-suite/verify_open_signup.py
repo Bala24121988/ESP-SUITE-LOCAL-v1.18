@@ -97,7 +97,7 @@ def check_migration(root):
         db.execute('PRAGMA user_version=15')
     assert suite.open_workspace(root) == (path, None)
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 24
+        assert db.execute('PRAGMA user_version').fetchone()[0] == suite.SCHEMA_VERSION == 25
         after = [tuple(row) for row in db.execute(f'SELECT {suite_pilot.V10_COLUMNS} FROM suite_pilot_requests ORDER BY id')]
         assert after == before and len(after) == 2
         assert {row[0] for row in db.execute('SELECT DISTINCT source FROM suite_pilot_requests')} == {'invite'}
@@ -219,7 +219,7 @@ def exercise(path, admin_server, portal, closed, admin_codes):
     assert owner.post('/approval', **request)[0] == 303
     assert owner.post('/approval', **request)[0] == 400
     overview = owner.page('/')
-    assert 'In review' in overview and 'Growth' in overview and 'Approval requested' in overview
+    assert 'In review' in overview and 'Professional' in overview and 'Approval requested' in overview
     assert tenant_of(path, 'owner@north.example.test')['state'] == 'pending'
     assert '1 organization is awaiting approval' in platform.page('/')
     registrations = platform.page('/pilot')
@@ -436,10 +436,8 @@ def main():
         assert status == 200 and 'esp-verification=' in challenge
         with closing(model.admin.connect(path)) as db, db:
             db.execute("INSERT INTO v18_domains VALUES (?,?,?, ?,1)", (tenant,'example.org','fixture-proof',int(time.time())))
-        for mode in ('razorpay-test', 'razorpay-live'):
-            with patch.object(suite.suite_plans, 'paid_plan', return_value={'mode': mode}):
-                client.page('/')
-            assert suite_pilot.status(path, tenant)['state'] == ('approved' if mode == 'razorpay-live' else 'registered')
+        client.page('/')
+        assert suite_pilot.status(path, tenant)['state'] == 'approved'
         with closing(model.admin.connect(path)) as db, db:
             assert db.execute('SELECT required FROM suite_campaign_policy WHERE tenant=?',(tenant,)).fetchone()[0]
             db.execute('UPDATE v18_tenants SET active=0 WHERE id=?',(tenant,))

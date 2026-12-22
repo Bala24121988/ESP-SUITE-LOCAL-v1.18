@@ -1,0 +1,31 @@
+[Unit]
+Description=ESP campaign Postal adapter
+Requires=esp-campaign-policy.socket esp-v18-f2-queue.service
+After=esp-campaign-policy.socket esp-v18-f2-queue.service
+ConditionPathExists=/etc/esp-campaign-workers/postal-api.key
+
+[Service]
+Type=exec
+User=65286
+Group=983
+RootDirectory=/usr/local/lib/esp-v18-e5/jail
+RuntimeDirectory=esp-campaign-adapter
+RuntimeDirectoryMode=0750
+BindReadOnlyPaths=/usr /usr/local/lib/esp-v18-postal-handoff:/app /run/esp-v18-f2/spool:/io /run/esp-campaign-policy:/policy
+BindPaths=/var/lib/private/esp-commercial-stage:/db /run/esp-campaign-adapter:/socket
+ReadWritePaths=/db /socket
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_adapter.py
+LoadCredential=postal-api.key:/etc/esp-campaign-workers/postal-api.key
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+UMask=0077
+LimitCORE=0
+Restart=on-failure
+RestartSec=5

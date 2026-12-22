@@ -1,0 +1,49 @@
+"""Launch isolated tenant bridges on the currently active workspace release."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+
+ROOT=Path('/etc/esp-campaign-workers/tenants')
+
+
+def launch():
+    keys=sorted(ROOT.glob('*.key'))
+    if not keys:
+        return
+    pid=subprocess.check_output(['systemctl','show','esp-commercial-workspace.service',
+                                 '-p','MainPID','--value'],text=True).strip()
+    proc=Path('/proc')/str(int(pid))
+    release=(proc/'cwd').resolve(strict=True)
+    argv=(proc/'cmdline').read_bytes().decode().split('\0')
+    data=Path(argv[argv.index('--data-dir')+1]).resolve(strict=True)
+    if not re.fullmatch(r'/opt/esp-workspace/eng\d+',str(release)) or not re.fullmatch(
+            r'/var/lib/esp-commercial-workspace-eng\d+',str(data)):
+        raise ValueError('Unexpected workspace location')
+    failed=False
+    for key in keys:
+        info=key.lstat()
+        if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_mode & 0o077==0
+                and re.fullmatch(r'[a-z0-9][a-z0-9_-]{2,63}',key.stem)):
+            raise ValueError('Invalid tenant credential file')
+        cmd=['systemd-run','--wait','--pipe','--collect','--quiet',
+             '-p','User=esp-workspace','-p','RootDirectory=/usr/local/lib/esp-v18-e5/jail',
+             '-p',f'BindReadOnlyPaths=/usr {release}:/release /var/lib/private/esp-commercial-stage:/transport',
+             '-p',f'BindPaths={data}:/workspace','-p','ProtectSystem=strict','-p','ReadWritePaths=/workspace',
+             '-p','NoNewPrivileges=yes','-p','CapabilityBoundingSet=CAP_DAC_READ_SEARCH',
+             '-p','AmbientCapabilities=CAP_DAC_READ_SEARCH','-p','PrivateDevices=yes','-p','ProtectHome=yes',
+             '-p','RestrictAddressFamilies=AF_INET AF_UNIX','-p','IPAddressDeny=any','-p','IPAddressAllow=127.0.0.1',
+             '-p',f'LoadCredential=tenant.key:{key}','-p','RuntimeMaxSec=180','-p','LimitCORE=0',
+             '/usr/bin/python3','-IB','/usr/local/lib/esp-campaign-workers/campaign_bridge.py',key.stem]
+        failed |= subprocess.run(cmd).returncode!=0
+    if failed:
+        raise SystemExit('Tenant bridge failed; inspect the service journal')
+
+
+if __name__=='__main__':
+    with open('/var/lib/esp-autodeploy/lock','r') as lock:
+        fcntl.flock(lock,fcntl.LOCK_SH)
+        launch()

@@ -1,0 +1,8 @@
+[Unit]
+Description=Check workspace campaigns and Postal receipts
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=20s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

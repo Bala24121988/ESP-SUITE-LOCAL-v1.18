@@ -1,0 +1,24 @@
+[Unit]
+Description=Authorize paid workspace reservations for Postal dispatch
+After=esp-campaign-policy.socket esp-v18-f2-queue.service
+Requires=esp-campaign-policy.socket esp-v18-f2-queue.service
+ConditionPathExists=/var/lib/esp-v18-key-custody/generations/20261213T171540Z/identity.agekey
+ConditionPathExists=/etc/esp-campaign-workers/postal-api.key
+[Service]
+Type=oneshot
+User=65286
+Group=983
+RootDirectory=/usr/local/lib/esp-v18-e5/jail
+BindReadOnlyPaths=/usr /usr/local/lib/esp-v18-postal-handoff:/app /run/esp-v18-f2/spool:/io /run/esp-campaign-policy:/policy
+BindPaths=/var/lib/private/esp-commercial-stage:/db
+ReadWritePaths=/db
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_promote.py
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0

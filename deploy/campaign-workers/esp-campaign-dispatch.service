@@ -1,0 +1,29 @@
+[Unit]
+Description=ESP commercial campaign dispatch worker
+Requires=esp-campaign-adapter.service esp-v18-f2-spool.service
+After=esp-campaign-adapter.service esp-v18-f2-spool.service
+ConditionPathExists=/var/lib/esp-v18-key-custody/generations/20261213T171540Z/identity.agekey
+ConditionPathExists=/etc/esp-campaign-workers/postal-api.key
+
+[Service]
+Type=exec
+User=esp-v18-f2-dispatch
+Group=esp-v18-f2-rpc
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_dispatch.py
+LoadCredential=spool.age:/var/lib/esp-v18-key-custody/generations/20261213T171540Z/identity.agekey
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=/var/lib/private/esp-commercial-stage /var/lib/esp-commercial-v18/spool /etc/esp-age /var/lib/esp-v18-key-custody
+UMask=0077
+LimitCORE=0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

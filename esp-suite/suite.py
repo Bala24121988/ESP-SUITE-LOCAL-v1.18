@@ -54,7 +54,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -156,6 +156,8 @@ def upgrade_db(db, version):
     if version < 24:
         suite_surveys.upgrade(db)
         suite_share.upgrade(db)
+    if version < 25:
+        suite_plans.migrate_catalog(db)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
