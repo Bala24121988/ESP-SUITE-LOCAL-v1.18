@@ -25,7 +25,10 @@ COMPANY = {'street':'Street address or PO box','line2':'Address line 2','city':'
            'postcode':'Postal code','country':'Country','industry':'Industry','business_type':'Business type',
            'integrations':'Tools to connect'}
 
-def profile(form):
+REQUIRED_ADDRESS = ('street', 'city', 'postcode', 'country')
+
+
+def organization_details(form):
     if form.get('agreement') != VERSION:
         raise ValueError('Please read and accept the current Terms and Privacy Policy.')
     website = form.get('website', '').strip()
@@ -38,12 +41,20 @@ def profile(form):
         raise ValueError('Enter your phone number.')
     if not re.fullmatch(r'[+0-9][0-9 ().-]{5,30}', phone) or not 7 <= len(re.findall(r'[0-9]', phone)) <= 15:
         raise ValueError('Enter a phone number with 7 to 15 digits.')
+    return website, phone
+
+
+def profile(form):
+    website, phone = organization_details(form)
     tool, goal = form.get('current_tool', ''), form.get('goal', '')
     detail = form.get('goal_detail', '').strip() if goal == 'other' else ''
     if tool and tool not in TOOLS or goal and goal not in GOALS or len(detail) > 240:
         raise ValueError('Review your optional setup choices.')
     channels = [key for key in CHANNELS if form.get('channel_' + key) == 'yes']
     company = {k: form.get(k, '').strip() for k in COMPANY}
+    for key in REQUIRED_ADDRESS:
+        if not company[key]:
+            raise ValueError(f'{COMPANY[key]} is required.')
     if any(len(v) > 160 or (v and not v.isprintable()) for v in company.values()):
         raise ValueError('Use at most 160 characters per company field.')
     company['online_sales'] = form.get('online_sales') == 'yes'
@@ -67,6 +78,12 @@ def choices(options, kind, name, fields):
 def registration(message, fields, plans, *, google=False, proof=None):
     def entry(key, title, attributes):
         return f'<label>{title}<input name="{key}" {attributes} value="{esc(fields.get(key, ""))}"></label>'
+    def company_field(key, label):
+        attributes = 'maxlength="160"'
+        if key in REQUIRED_ADDRESS:
+            attributes += r' required pattern=".*\S.*"'
+            label += ' (required)'
+        return entry(key, label, attributes)
     def button(action, label):
         return f'<button type="button" data-action="{action}" hidden>{label}</button>'
     def heading(text):
@@ -117,9 +134,9 @@ def registration(message, fields, plans, *, google=False, proof=None):
 <fieldset>{heading('Company details and brand preview')}
 <aside><img id="brand-icon" width="64" height="64" alt="Website icon" referrerpolicy="no-referrer" hidden>
 <strong id="brand-name"></strong></aside>
-<div class="setup-fields">{''.join(entry(k, label, 'maxlength="160"') for k,label in COMPANY.items())}</div>
+<div class="setup-fields">{''.join(company_field(k, label) for k,label in COMPANY.items())}</div>
 <label class="check-field"><input type="checkbox" name="online_sales" value="yes"> We sell online</label>
-{button('back','Back')} {button('next','Next')} {button('skip','Skip for now')}</fieldset>
+{button('back','Back')} {button('next','Next')}</fieldset>
 <fieldset>{heading('How large is your email audience?')}
 <label>Estimated number of contacts<select name="contact_range"><option value="">Choose a range</option>
 {''.join(f'<option {"selected" if fields.get("contact_range") == label else ""}>{label}</option>' for label in RANGES)}</select></label>
@@ -139,7 +156,7 @@ def policy(path):
     else:
         title = 'Privacy Policy'
         sections = [('Who handles your information', 'MS Sketch operates this email workspace. Contact bala@mssketch.com about privacy, access, correction, export, deletion or withdrawing marketing permission. We may need to verify the requester before acting.'),
-                    ('Information and purposes', 'We use your name, email, organization details and sign-in records to verify your mailbox, secure your account and provide the service. A phone number is required to register. Optional website, address, audience range and marketing answers describe your organization and setup preferences. To preview a brand icon, your browser submits the website hostname to Google?s favicon service, which also receives the browser IP address. We record the policy version, agreement time and optional marketing choices. You can register without choosing either marketing option.'),
+                    ('Information and purposes', 'We use your name, email, organization details and sign-in records to verify your mailbox, secure your account and provide the service. A phone number and company mailing address are required to register. Optional website, audience range and marketing answers describe your organization and setup preferences. To preview a brand icon, your browser submits the website hostname to Google?s favicon service, which also receives the browser IP address. We record the policy version, agreement time and optional marketing choices. You can register without choosing either marketing option.'),
                     ('Service providers', 'If you use Google sign-in, we receive your Google account identifier, verified email and basic profile to register or authenticate your workspace. Hosting, backup and email providers process information needed to operate the workspace. If you subscribe, Razorpay handles payment authorization and provides subscription, payment and invoice references used to manage access and billing. Workspace administrators can manage the data entered in their organization. Hosted surveys store the choice and a survey-specific digest of a browser cookie to limit duplicate responses. Survey owners see answer totals.'),
                     ('Storage and choices', 'We retain account information while providing the service and as needed for billing, dispute resolution, suppression and abuse prevention. Backup copies may persist during backup rotation. Contact us about specific retention periods, processing locations or requests under applicable law. You may also contact your applicable privacy regulator.')]
     return title, '<article class="panel form-panel"><h1>'+title+'</h1><p>Effective December 22, 2026</p>'+''.join('<h2>'+h+'</h2><p>'+p+'</p>' for h,p in sections)+'<p><a href="/signup">Return to registration</a></p></article>'

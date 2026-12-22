@@ -399,6 +399,11 @@ def main():
         fields['phone'] = '+1 (202) 555-0119'
         assert client.request('/signup/check',fields | {'verification_code':'wrong'})[0] == 400
         assert client.request('/signup/check',fields)[0] == 204
+        address = dict(street='10 Example Road', city='Pune', postcode='411001', country='India')
+        fields.update(address)
+        for key in address:
+            status, _, page = client.request('/signup', fields | {key: '   '})
+            assert status == 400 and suite.suite_onboarding.COMPANY[key] + ' is required.' in page
         assert client.request('/signup',fields | {'plan_interest':'unknown'})[0] == 400
         assert client.request('/signup',fields)[0] == 201
         with closing(model.admin.connect(path)) as db:
@@ -422,7 +427,7 @@ def main():
         assert 'id="workspace-onboarding"' in setup and 'Your organization' in setup
         assert 'value="google-fixture@gmail.com"' in setup and 'name="verification_code"' not in setup
         assert 'id="workspace-onboarding"' in client.page('/signup')
-        google_fields = dict(first_name='Ali', phone='+12025550119', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
+        google_fields = dict(address, first_name='Ali', phone='+12025550119', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
         assert client.request('/signup',google_fields)[0] == 201
         page = client.page('/auth/google')
         status, _, error_page = client.request('/auth/google',{'credential':'fixture'})

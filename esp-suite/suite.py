@@ -671,7 +671,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.FORBIDDEN)
         try:
             fields = self.read_form(limit=16000, max_fields=45)
-            suite_onboarding.profile(fields)
+            suite_onboarding.organization_details(fields)
             first = suite_pilot.display_name(fields.get('first_name', ''), 'first name', 40)
             owner = suite_pilot.display_name((first + ' ' + fields.get('last_name', '').strip()).strip(), 'display name', 80)
             suite_pilot.display_name(fields.get('name', '').strip() or owner, 'workspace name', 120)
