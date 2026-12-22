@@ -1047,8 +1047,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
         if sending_setup is not None:
             items = [('identity', 'Verify your email and set up two-step authentication', '/account'),
                      ('profile', 'Provide a company mailing address and accept the terms', '/account'),
-                     ('domain', 'Verify your sending domain', '/sending'),
-                     ('payment', 'Activate a paid plan', '/billing')]
+                     ('domain', 'Verify your sending domain', '/sending')]
             checklist = []
             for key, label, href in items:
                 if sending_setup[key]:

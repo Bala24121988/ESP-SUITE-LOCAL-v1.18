@@ -1,0 +1,7 @@
+[Unit]
+Description=Bridge paid, verified workspace campaigns to the tenant transport and sync receipts
+After=esp-commercial-workspace.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_bridge_launcher.py

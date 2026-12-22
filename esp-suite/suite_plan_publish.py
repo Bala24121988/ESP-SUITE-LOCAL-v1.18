@@ -67,7 +67,7 @@ def publish(path, actor, ident, cadence, expected_amount, provider):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         plan=db.execute('SELECT * FROM client_plans WHERE id=? AND listed=1',(ident,)).fetchone()
-        if not plan or str(plan[cadence]) != expected_amount:
+        if not plan or plan[cadence] <= 0 or str(plan[cadence]) != expected_amount:
             raise ValueError('The catalog price changed. Reload and review the price before publishing.')
         amount, name = plan[cadence], plan['name']
         key=(provider.account_id, provider.mode, ident, cadence, amount)

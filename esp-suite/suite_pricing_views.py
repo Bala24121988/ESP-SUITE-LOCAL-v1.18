@@ -26,7 +26,7 @@ def cards(plans, *, session=None, checkout=None, provider=None, paused=False, en
         items.append(f'''<article class="panel plan-card"><h2>{esc(plan["name"])}</h2><p>{esc(plan["description"])}</p>
 <div class="plan-price"><strong>{rupees(plan["monthly"])}</strong> <span>{period}</span></div>
 <p class="plan-annual">{annual}</p>
-<p><strong>{plan['recipients']:,}</strong> held recipients per 30 days</p>{actions}</article>''')
+<p><strong>{plan['recipients']:,}</strong> recipients per 30 days</p>{actions}</article>''')
     return '<div class="pricing-grid">' + ''.join(items) + '</div>'
 
 
@@ -54,14 +54,14 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
     live = provider and provider.mode == 'razorpay-live'
     if live:
         basis = 'Live billing. Razorpay collects real subscription payments in INR.'
-    title = 'Payment required' if awaiting_approval and plan['mode'] == 'free' else f'{plan["name"]} plan'
+    title = 'Payment required' if awaiting_approval and not live and plan['mode'] == 'free' else f'{plan["name"]} plan'
     content = f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">{basis}</p></div></div>{notice(message)}
 <section class="panel form-panel subscription-summary"><h2>{esc(title)}</h2>
 <p>{used:,} of {plan['recipients']:,} held recipients in the last 30 days</p>
 <progress value="{percent}" max="100" aria-label="Plan allowance used">{percent}%</progress>{period}</section>'''
     if awaiting_approval:
         if plan['mode'] == 'free':
-            content += '<p>Purchase a paid plan before requesting approval.</p>'
+            content += ('<p>Free sending is included. Complete your <a href="/">workspace setup</a> to use it.</p>' if live else '<p>Purchase a paid plan before requesting approval.</p>')
         else:
             content += '<p>Payment confirmed. <a href="/#approval">Review your approval request</a>.</p>'
         plans = [item for item in plans if item['id'] != 'free']
@@ -146,7 +146,7 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
             for cadence in ('monthly','annual'):
                 if (publication or {}).get(f'{plan["id"]}.{cadence}'):
                     action += f'<p>{cadence.title()} checkout configured</p>'
-                if provider:
+                if provider and plan[cadence] > 0:
                     fields = hidden('id',plan['id']) + hidden('cadence',cadence) + hidden('amount',plan[cadence])
                     action += form('/client-plans',session,fields,operation_button('publish-price',
                                    f'Publish {cadence} at {rupees(plan[cadence])}', 'quiet'))

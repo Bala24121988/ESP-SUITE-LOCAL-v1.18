@@ -141,7 +141,7 @@ class Remediation(unittest.TestCase):
                 db.execute("UPDATE client_plans SET monthly=1100 WHERE id='starter'")
             self.assertEqual(lookup(self.path,gateway), {})
             inventory.append(dict(id='plan_manual123',period='monthly',interval=1,notes=[],
-                                  item={'currency':'INR','amount':1100,'name':'Starter Monthly'}))
+                                  item={'currency':'INR','amount':1100,'name':'Standard Monthly'}))
             self.assertEqual(publish(self.path,'workspace-admin','starter','monthly','1100',gateway),'plan_manual123')
             self.assertEqual(calls.count(('POST','/plans')),1)
 
@@ -154,8 +154,8 @@ class Remediation(unittest.TestCase):
             with patch.object(self.provider, 'account_id', 'acc_othermerchant'):
                 with self.assertRaisesRegex(ValueError, 'pinned live merchant'):
                     suite_plans.check_live_workspace(db, self.provider)
-            with self.assertRaisesRegex(ValueError, 'captured live'):
-                suite_plans.enforce(db, self.tenant, self.now)
+            self.assertEqual(suite_plans.effective(db, self.tenant, self.now)['mode'], 'free')
+            suite_plans.enforce(db, self.tenant, self.now)
         self.event('live-fixture-charge', 'subscription.charged')
         self.assertTrue(inbox.process_one(self.path, self.provider, self.now + 1))
         with closing(admin.connect(self.path)) as db:
@@ -166,8 +166,8 @@ class Remediation(unittest.TestCase):
         self.assertNotIn('Test payment receipt', suite.suite_pricing_views.receipt(receipt))
         self.event('live-fixture-refund', 'refund.processed')
         with closing(admin.connect(self.path)) as db:
-            with self.assertRaisesRegex(ValueError, 'captured live'):
-                suite_plans.enforce(db, self.tenant, self.now)
+            self.assertEqual(suite_plans.effective(db, self.tenant, self.now)['mode'], 'free')
+            suite_plans.enforce(db, self.tenant, self.now)
 
     def test_held_transport_reconciliation(self):
         import workspace_broker
@@ -208,6 +208,19 @@ class Remediation(unittest.TestCase):
             db.execute("UPDATE v18_consent SET status='revoked' WHERE tenant=?",(self.tenant,))
         with self.assertRaisesRegex(ValueError,'eligible'):
             workspace_broker.admit(*args,submit=accept)
+        self.assertEqual(workspace_broker.sync_receipt(*args),'no confirmed receipt')
+        with closing(admin.connect(policy)) as db,db:
+            db.execute("UPDATE v18_submissions SET state='accepted',postal_id='71',postal_token=? WHERE id=?",
+                       ('0123456789ABCDEF',ident))
+            db.execute("UPDATE v18_dispatch SET state='accepted',postal_id='71' WHERE submission=?",(ident,))
+        with self.assertRaisesRegex(ValueError,'credential'):
+            workspace_broker.sync_receipt(self.path,policy,'other',ident,key['secret'])
+        self.assertEqual(workspace_broker.sync_receipt(*args),'accepted')
+        self.assertEqual(workspace_broker.sync_receipt(*args),'accepted')
+        with closing(admin.connect(policy)) as db,db:
+            db.execute("UPDATE v18_submissions SET state='delivered' WHERE id=?",(ident,))
+        self.assertEqual(workspace_broker.sync_receipt(*args),'delivered')
+        self.assertEqual(calls,[ident])
 
     def test_existing_test_ledger_cannot_become_live(self):
         self.billing_setup()

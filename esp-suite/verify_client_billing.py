@@ -125,7 +125,7 @@ def exercise(path, admin_server, customer_server, gateway_server, proxy, provide
     assert owner.post('/billing', 'confirm-subscription', subscription=reference)[0] == 303
     assert owner.post('/billing', 'confirm-subscription', subscription=reference)[0] == 303
     code, markup = owner.request('/billing')
-    assert code == 200 and 'Starter plan' in markup and 'of 10,000 held recipients' in markup
+    assert code == 200 and 'Standard plan' in markup and 'of 10,000 held recipients' in markup
     assert '₹10' in markup and 'test-' + reference not in rival.request('/billing')[1]
     receipt = '/billing/receipt?id=test-' + reference
     assert 'Test payment receipt' in owner.request(receipt)[1] and rival.request(receipt)[0] == 404
@@ -198,7 +198,7 @@ def exercise(path, admin_server, customer_server, gateway_server, proxy, provide
     assert drain(now + 24)
     assert signed_event(port, entity, 'charge2', secret=PREVIOUS) == 204
     assert drain(now + 26)
-    assert 'Growth plan' in gateway.request('/billing')[1] and PAYMENT in gateway.request('/billing')[1]
+    assert 'Professional plan' in gateway.request('/billing')[1] and PAYMENT in gateway.request('/billing')[1]
     assert signed_event(port, entity, 'activation-late', kind='subscription.activated') == 204
     assert drain(now + 28)
     with closing(model.admin.connect(path)) as db:

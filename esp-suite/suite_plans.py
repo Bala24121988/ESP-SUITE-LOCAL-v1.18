@@ -46,6 +46,16 @@ DEFAULTS = (
 CADENCES = {'monthly', 'annual'}
 
 
+def migrate_catalog(db):
+    # Preserve IDs, saved checkout mappings, custom prices and subscriber snapshots.
+    for ident, old, new in (('starter','Starter','Standard'), ('growth','Growth','Professional'),
+                            ('business','Business','Agency')):
+        db.execute('UPDATE client_plans SET name=? WHERE id=? AND name=?',(new,ident,old))
+    db.execute("UPDATE client_plans SET description='Email campaigns within your free allowance.' WHERE id='free' AND description=?",
+               ('Try the email editor and held campaigns.',))
+    db.execute("INSERT OR IGNORE INTO client_plans VALUES ('enterprise','Enterprise','Enterprise campaign sending.',10000,50000,1000,1)")
+
+
 def migrate_v17(db):
     """Rebuild the billing table with a distinct live mode, preserving legacy ledger links."""
     db.execute(SCHEMA[1].replace('TABLE client_subscriptions', 'TABLE client_subscriptions_v17')
@@ -158,18 +168,30 @@ def effective(db, tenant, now):
 def enforce(db, tenant, now):
     registration = active_tenant(db, tenant)
     if db.execute('SELECT 1 FROM client_live_merchant').fetchone():
-        if not registration or not paid_plan(db, tenant, now, require_provider=True):
-            raise ValueError('An approved workspace and captured live subscription payment are required.')
+        if not registration:
+            raise ValueError('An approved workspace is required.')
     if not registration:
         return
     plan = effective(db, tenant, now)
-    if registration['source'] == 'signup' and plan['mode'] == 'free':
-        raise ValueError('An active paid plan is required to queue email.')
     allowance = plan['recipients']
     used = db.execute('SELECT COALESCE(SUM(recipients),0) FROM v18_usage WHERE tenant=? AND ts>?',
                       (tenant, now - 2592000)).fetchone()[0]
     if used >= allowance:
         raise ValueError('This workspace has reached its plan allowance for the last 30 days.')
+
+
+def reservation_within_plan(db, tenant, ident, now):
+    # Admission already counted this recipient. At handoff, include its reservation
+    # and all earlier usage so exactly the first N remain eligible after a downgrade.
+    row = db.execute('SELECT created_at FROM v18_submissions WHERE tenant=? AND id=?',(tenant,ident)).fetchone()
+    if not row or row[0] <= now - 2592000:
+        return False
+    plan = effective(db, tenant, now)
+    used = db.execute("""SELECT COALESCE(SUM(recipients),0) FROM v18_usage
+                       WHERE tenant=? AND ts>? AND ts<?""",(tenant,now-2592000,row[0])).fetchone()[0]
+    same_second = db.execute("""SELECT count(*) FROM v18_submissions
+                            WHERE tenant=? AND created_at=? AND id<=?""",(tenant,row[0],ident)).fetchone()[0]
+    return used + same_second <= plan['recipients']
 
 
 def set_delivery_limits(db, tenant, recipients):
@@ -246,7 +268,7 @@ def start(path, tenant, plan, cadence, provider):
                 return
             raise ValueError('Finish or cancel your current subscription before choosing a different plan.')
         row_locked = db.execute('SELECT * FROM client_plans WHERE id=? AND listed=1', (plan,)).fetchone()
-        if row_locked is None or (provider and row_locked[cadence] != row[cadence]):
+        if row_locked is None or row_locked[cadence] <= 0 or (provider and row_locked[cadence] != row[cadence]):
             raise ValueError('The plan changed. Review the latest catalog and try again.')
         reference = secrets.token_hex(16)
         expiry = now + CHECKOUT_SECONDS

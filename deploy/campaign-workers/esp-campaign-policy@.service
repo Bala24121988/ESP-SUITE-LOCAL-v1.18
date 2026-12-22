@@ -1,0 +1,17 @@
+[Unit]
+Description=Check one Postal campaign against live workspace policy
+
+[Service]
+User=esp-workspace
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_policy.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=8
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
