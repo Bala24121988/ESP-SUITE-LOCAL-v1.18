@@ -274,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == '/access':
             if not session.can_manage:
                 return self.reply(HTTPStatus.FORBIDDEN)
-            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, password_auth=self.server.password_auth))
+            return self.reply(HTTPStatus.OK, views.access(identity.staff_list(path), session, network=getattr(self.server, 'commercial', False), password_auth=self.server.password_auth))
         if url.path == '/queue':
             state = parse_qs(url.query).get('state', [''])[0]
             if state and state not in model.QUEUE_STATES:

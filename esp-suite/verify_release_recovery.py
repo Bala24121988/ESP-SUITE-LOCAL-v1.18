@@ -37,7 +37,7 @@ def logical(path):
 if phase == 'prepare':
     workspace.mkdir()
     path, codes = suite.open_workspace(workspace, demo=True)
-    assert suite.SCHEMA_VERSION == 19, 'Use the previous schema 19 release'
+    assert suite.SCHEMA_VERSION == 20, 'Use the previous schema 20 release'
     suite_pilot.issue(path, 'workspace-admin', 'recovery@fixture.example.test')
     with closing(model.admin.connect(path)) as db, db:
         db.execute("""INSERT INTO client_subscriptions
@@ -51,7 +51,7 @@ if phase == 'prepare':
 elif phase == 'upgrade':
     path = workspace / suite.DATABASE
     prior = json.loads((root / 'fixture.json').read_text())
-    # Fail after schema DDL has executed; reopening must see the untouched v19 state.
+    # Fail after schema DDL has executed; reopening must see the untouched v20 state.
     migrate = suite.upgrade_db
     def interrupted(db, version):
         migrate(db, version)
@@ -66,7 +66,7 @@ elif phase == 'upgrade':
     assert logical(path) == prior['logical'], 'Failed migration left partial schema/data'
     assert suite.open_workspace(workspace) == (path, None)
     with closing(model.admin.connect(path)) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 20
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 21
         assert db.execute("""SELECT s.mode,p.provider_invoice,p.amount FROM client_subscriptions s
             JOIN client_payments p ON p.subscription=s.id WHERE p.id='old-payment'""").fetchone()[:] == ('razorpay-test','old-invoice',99900)
         assert db.execute("SELECT monthly FROM client_plans WHERE id='starter'").fetchone()[0] == 1000
@@ -84,11 +84,11 @@ elif phase == 'rollback':
     workspace.mkdir()
     suite.copy_workspace(root / 'before.sqlite', workspace / suite.DATABASE)
     path, codes = suite.open_workspace(workspace)
-    assert codes is None and suite.SCHEMA_VERSION == 19
+    assert codes is None and suite.SCHEMA_VERSION == 20
     assert logical(path) == prior['logical']
     with closing(model.admin.connect(path)) as db:
         assert db.execute("SELECT 1 FROM v18_consent WHERE recipient='after@upgrade.example.test'").fetchone() is None
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 19
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 20
     with running_portal(suite.SuiteCustomerHandler, path) as port:
         owner = Browser(port)
         owner.login(prior['codes'][2])
@@ -141,7 +141,7 @@ def main():
     report = {'started_utc': datetime.now(timezone.utc).isoformat(), 'phases': {},
               'previous_sha256': sha256(args.previous.read_bytes()).hexdigest(),
               'candidate_sha256': sha256(args.candidate.read_bytes()).hexdigest(),
-              'scope': 'synthetic local schema 19 to 20 upgrade and exact source/snapshot rollback; no production RTO/RPO'}
+              'scope': 'synthetic local schema 20 to 21 upgrade and exact source/snapshot rollback; no production RTO/RPO'}
     with TemporaryDirectory(prefix='esp-release-recovery-') as folder:
         root = Path(folder)
         previous, candidate = root / 'previous', root / 'candidate'

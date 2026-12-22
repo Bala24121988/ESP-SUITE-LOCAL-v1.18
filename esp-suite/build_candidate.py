@@ -37,7 +37,7 @@ def build(destination):
     result = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=True)
     files['BUILD_INFO.json'] = (json.dumps({
         'created_utc': datetime.now(timezone.utc).isoformat(),
-        'application': 'Commercial RC3', 'schema': 20,
+        'application': 'Commercial RC3', 'schema': 21,
         'base_commit': result.stdout.strip(), 'source_identity': 'SOURCE_SHA256SUMS',
         'status': 'local release candidate; production acceptance blocked',
         'delivery': 'held', 'contents': 'reviewed source and Markdown; no workspace data or credentials',

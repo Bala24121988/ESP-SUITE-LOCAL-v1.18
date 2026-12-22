@@ -19,6 +19,7 @@ import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import app
+import admin_network
 import billing
 import customer
 import customer_views
@@ -50,7 +51,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -142,6 +143,8 @@ def upgrade_db(db, version):
     if version < 20:
         for statement in (*suite_surveys.SCHEMA,*suite_templates.BRAND_SCHEMA):
             db.execute(statement)
+    if version < 21:
+        db.execute(admin_network.SCHEMA)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -267,6 +270,57 @@ def pilot_admin_menu(session, *, commercial=False):
 class SuiteAdminHandler(app.Handler):
     cookie_name = 'esp_suite_admin'
 
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        host = getattr(self.server, 'public_admin_host', None)
+        headers = self.headers
+        if host and headers.get_all('Host') == [host]:
+            def single(name):
+                values = headers.get_all(name) or []
+                return values[0] if len(values) == 1 else ''
+            secret = single('X-ESP-Gateway')
+            try:
+                allowed = (secret.isascii() and secrets.compare_digest(secret, self.server.gateway_secret)
+                           and admin_network.admitted(self.server.database, single('X-ESP-Peer-IP'),
+                                                      single('X-ESP-PC')))
+            except sqlite3.Error:
+                allowed = False
+            if allowed:
+                return True
+        elif not any(key in headers for key in ('X-ESP-Gateway','X-ESP-Peer-IP','X-ESP-PC')):
+            return True
+        self.send_error(HTTPStatus.FORBIDDEN)
+        self.close_connection = True
+        return False
+
+    def network_access(self, post=False):
+        if not self.server.commercial or not self.allowed_host():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        session = self.session()
+        if not session or session.enrollment_only:
+            return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session else '/login')
+        if not session.can_manage:
+            return self.reply(HTTPStatus.FORBIDDEN)
+        status, message = HTTPStatus.OK, ''
+        if post:
+            if not self.allowed_post_origin():
+                return self.reply(HTTPStatus.FORBIDDEN)
+            try:
+                form = self.read_form(limit=16384)
+                csrf = form.get('csrf','')
+                if not csrf.isascii() or not secrets.compare_digest(csrf, session.csrf):
+                    return self.reply(HTTPStatus.FORBIDDEN)
+                with closing(model.admin.connect(self.server.database)) as db, db:
+                    admin_network.change(db, session.account, form)
+                return self.reply(HTTPStatus.SEE_OTHER, location='/access/network')
+            except (ValueError, sqlite3.IntegrityError) as error:
+                status = HTTPStatus.BAD_REQUEST
+                message = 'This approval already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+        body = admin_network.page(self.server.database, session, message)
+        return self.reply(status, views.shell('Network access', body, active='/access', session=session,
+                                              menu=pilot_admin_menu(session, commercial=True)))
+
     def login_view(self, error=''):
         return views.login(error, password_auth=self.server.password_auth)
 
@@ -366,6 +420,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_POST(self):
         with self.server.mutations:
+            if self.path == '/access/network':
+                return self.network_access(post=True)
             if self.path == '/client-plans':
                 return self.client_plans(post=True)
             if self.path == '/pilot':
@@ -374,6 +430,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == '/access/network':
+            return self.network_access()
         if url.path == '/client-plans':
             return self.client_plans()
         if url.path == '/pilot':
@@ -1607,6 +1665,13 @@ class SuiteServer(app.Preview):
         self.browser_origin = pilot_origin or f'{self.scheme}://127.0.0.1:{self.server_port}'
         if admin_host:
             authority = admin_host if self.server_port == 443 else f'{admin_host}:{self.server_port}'
+            self.public_admin_host = None
+            if os.environ.get('ESP_ADMIN_PUBLIC_GATE') == '1':
+                self.gateway_secret = os.environ.get('ESP_ADMIN_GATEWAY_SECRET', '')
+                if self.server_port == 443 or not re.fullmatch(r'[a-f0-9]{64}', self.gateway_secret) or not tls:
+                    raise ValueError('Admin gateway requires TLS, a private backend port and a configured gateway secret.')
+                self.public_admin_host = admin_host
+                self.allowed_hosts.add(admin_host)
             self.allowed_hosts.add(authority)
             self.browser_origin = f'https://{authority}'
         self.unsubscribe_origin = self.browser_origin if customer_portal and self.scheme == 'https' else None

@@ -548,7 +548,7 @@ def password_inputs(*, email=False, confirm=False, required=True):
     return ''.join(fields)
 
 
-def access(accounts, session, message='', *, issued=None, password_auth=False):
+def access(accounts, session, message='', *, issued=None, password_auth=False, network=False):
     entries = []
     for row in accounts:
         state = badge('Active', 'good') if row['active'] else badge('Suspended', 'danger')
@@ -574,7 +574,8 @@ def access(accounts, session, message='', *, issued=None, password_auth=False):
     issued_panel = ''
     if issued:
         issued_panel = f'<div class="notice warning"><strong>Access code for {esc(issued[0])} · shown once</strong><code id="issued-access-code">{esc(issued[1])}</code></div>'
-    return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{notice(message)}{issued_panel}
+    network_link = '<p><a href="/access/network">Approved PCs and IP addresses</a></p>' if network else ''
+    return shell('Access', f'''<div class="page-title"><div><h1>Staff access</h1><p class="muted">Super Admin accounts, roles and authenticator enrollment.</p></div></div>{network_link}{notice(message)}{issued_panel}
 <section class="panel"><div class="panel-head"><h2>Accounts</h2></div>{table_region('Accounts')}<table><thead><tr>
 <th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th>
 <th scope="col">MFA</th><th scope="col">Actions</th></tr></thead><tbody>{''.join(entries)}</tbody></table></div></section>
