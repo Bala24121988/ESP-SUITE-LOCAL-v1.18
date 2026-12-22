@@ -202,13 +202,21 @@ class Handler(BaseHTTPRequestHandler):
             f"{self.server.scheme}://{self.headers['Host']}"
         ]
 
+    def auth_cookie(self, name):
+        # Identity providers may set JSON-valued cookies alongside our opaque tokens.
+        matches = []
+        for header in self.headers.get_all('Cookie') or []:
+            for pair in header.split(';'):
+                key, separator, value = pair.strip().partition('=')
+                if separator and key == name:
+                    matches.append(value)
+        if len(matches) == 1 and re.fullmatch(r'[A-Za-z0-9_-]{43}', matches[0]):
+            return matches[0]
+        return None
+
     def session(self):
-        try:
-            cookies = SimpleCookie(self.headers.get('Cookie', ''))
-            value = cookies[self.session_cookie_name].value
-        except (CookieError, KeyError):
-            return None
-        if value.isascii() and len(value) == 43:
+        value = self.auth_cookie(self.session_cookie_name)
+        if value:
             now = time.monotonic()
             for session in self.server.sessions.values():
                 if hmac.compare_digest(value, session.token) and now < session.expires:
@@ -313,10 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.finish_sign_in(staff)
 
     def login_attempt(self):
-        try:
-            key = SimpleCookie(self.headers.get('Cookie', ''))[f'{self.session_cookie_name}_signin'].value
-        except (CookieError, KeyError):
-            return None, None
+        key = self.auth_cookie(f'{self.session_cookie_name}_signin')
         attempt = self.server.login_attempts.get(key)
         if attempt and attempt.expires <= time.monotonic():
             self.server.login_attempts.pop(key, None)

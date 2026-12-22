@@ -407,6 +407,7 @@ def main():
         assert 'Continue with Google' in client.page('/login')
         page = client.page('/auth/google')
         nonce = re.search(r'data-nonce="([^"]+)"',page)[1]
+        client.cookies = {'g_state': '{"i_l":0}', **client.cookies}
         verify.return_value = dict(nonce=nonce,sub='fixture-google-sub',email_verified=True,
                                    iss='https://accounts.google.com',aud=verified.google.client_id,
                                    email='google-fixture@gmail.com',given_name='Ali')
@@ -421,6 +422,7 @@ def main():
         status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
         assert status == 400 and 'session has expired' in error_page and 'Start Google sign-in again' in error_page
         page = client.page('/auth/google')
+        client.cookies['g_state'] = client.cookies.pop('g_state')
         verify.return_value['nonce'] = re.search(r'data-nonce="([^"]+)"',page)[1]
         assert client.request('/auth/google',{'credential':'fixture'})[0] == 303
         assert 'Ali' in client.page('/')
