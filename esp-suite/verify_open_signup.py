@@ -416,7 +416,10 @@ def main():
         google_fields = dict(first_name='Ali', email='google-fixture@gmail.com', agreement=suite.suite_onboarding.VERSION)
         assert client.request('/signup',google_fields)[0] == 201
         page = client.page('/auth/google')
-        assert client.request('/auth/google',{'credential':'fixture'})[0] == 400
+        status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 400 and 'did not match this sign-in session' in error_page
+        status, _, error_page = client.request('/auth/google',{'credential':'fixture'})
+        assert status == 400 and 'session has expired' in error_page and 'Start Google sign-in again' in error_page
         page = client.page('/auth/google')
         verify.return_value['nonce'] = re.search(r'data-nonce="([^"]+)"',page)[1]
         assert client.request('/auth/google',{'credential':'fixture'})[0] == 303

@@ -639,8 +639,21 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 self.server.mailbox.request(email)
             key = gateway.issue(claims)
             return self.reply(HTTPStatus.SEE_OTHER, location='/signup', login_cookie=key)
-        except (ValueError, ImportError):
-            return self.reply(HTTPStatus.BAD_REQUEST,self.login_view('Google sign-in is unavailable. Retry or use email.'))
+        except (ValueError, ImportError) as error:
+            messages = {
+                'Restart Google sign-in.': 'This Google sign-in session has expired or its cookie is missing. Start again in this tab.',
+                'Google sign-in could not be verified. Try again.': 'ESP could not verify the Google response. Start Google sign-in again.',
+                'Google could not confirm this identity.': 'The Google account response did not match this sign-in session. Start again in this tab.',
+                'Enter a valid work email address.': 'ESP could not use the email address returned by Google.',
+                'Verification email is temporarily unavailable. Try again later.': 'ESP could not send the verification email. Try again later.',
+                'Verification requests are busy. Try again in ten minutes.': 'Email verification is busy. Try again in ten minutes.',
+                'Sign-in is busy. Try again in a few minutes.': 'Google sign-in is busy. Try again in a few minutes.',
+            }
+            message = messages.get(str(error), 'ESP could not process this Google sign-in. Start again or use email.')
+            content = (f'<section class="login panel"><h1>Google sign-in</h1><p>{message}</p>'
+                       '<p><a class="button" href="/auth/google">Start Google sign-in again</a></p>'
+                       '<p><a href="/signup">Use email instead</a></p></section>')
+            return self.reply(HTTPStatus.BAD_REQUEST, suite_customer_layout('Google sign-in', content))
 
     def signup_code(self):
         if not self.allowed_post_origin():
