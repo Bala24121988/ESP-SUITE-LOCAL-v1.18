@@ -294,7 +294,7 @@ class SuiteAdminHandler(app.Handler):
         self.close_connection = True
         return False
 
-    def network_access(self, post=False):
+    def network_access(self, post=False, download=False):
         if not self.server.commercial or not self.allowed_host():
             return self.reply(HTTPStatus.FORBIDDEN)
         session = self.session()
@@ -302,6 +302,10 @@ class SuiteAdminHandler(app.Handler):
             return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session else '/login')
         if not session.can_manage:
             return self.reply(HTTPStatus.FORBIDDEN)
+        if download:
+            name = 'ESP-PC-Enrollment.exe'
+            return self.reply(HTTPStatus.OK, Path(__file__).with_name(name).read_bytes(),
+                              media='application/octet-stream', download=name)
         status, message = HTTPStatus.OK, ''
         if post:
             if not self.allowed_post_origin():
@@ -430,6 +434,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == '/access/network/enrollment.exe':
+            return self.network_access(download=True)
         if url.path == '/access/network':
             return self.network_access()
         if url.path == '/client-plans':

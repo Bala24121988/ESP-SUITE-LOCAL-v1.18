@@ -33,6 +33,15 @@ def verify():
                 auditor.login(codes[1])
                 route = '/access/network'
                 assert route in owner.request('/access')[1]
+                download = route + '/enrollment.exe'
+                assert auditor.request(download)[0] == 403
+                assert Browser(server.server_port).request(download)[0] == 303
+                with closing(HTTPConnection('127.0.0.1', server.server_port)) as client:
+                    client.request('GET', download, headers={'Cookie': owner.cookie})
+                    with client.getresponse() as response:
+                        assert response.status == 200
+                        assert response.getheader('Content-Disposition') == 'attachment; filename="ESP-PC-Enrollment.exe"'
+                        assert response.read() == Path(__file__).with_name('ESP-PC-Enrollment.exe').read_bytes()
                 assert auditor.request(route)[0] == 403
                 assert owner.request(route, {'operation':'approve','csrf':'invalid'})[0] == 403
                 def check(peer='8.8.8.8', pc=fp, secret=server.gateway_secret):

@@ -16,3 +16,6 @@ esp-suite/suite_mailbox.py -text
 esp-suite/Enroll-AdminPC.ps1 text eol=lf
 esp-suite/admin-gateway.caddy text eol=lf
 esp-suite/docs/06-security/BANDIT_REVIEW.json text eol=lf
+esp-suite/AdminPCEnrollment.cs text eol=lf
+esp-suite/Build-AdminPC.ps1 text eol=lf
+esp-suite/ESP-PC-Enrollment.exe binary

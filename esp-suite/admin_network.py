@@ -89,7 +89,7 @@ def page(path, session, message):
     with closing(model.admin.connect(path)) as db:
         rows = db.execute('SELECT * FROM admin_network_approvals ORDER BY kind,label').fetchall()
     content = ['<div class="access-workspace">', views.access_header('/access/network', True),
-               views.notice(message), '<p class="access-help">Staff need both an approved PC and an approved public IP address to sign in.</p><div class="approval-grid">']
+               views.notice(message), '<p class="access-help">Staff need both an approved PC and an approved public IP address to sign in.</p><p><a class="button quiet" href="/access/network/enrollment.exe">Download Windows enrollment app</a></p><div class="approval-grid">']
     for kind, title, action, glyph, field in (
         ('pc','Approve a PC','Approve PC','layout','<label>Public certificate (PEM)<textarea name="value" rows="3" required></textarea></label><label>Hardware ID or MAC address (optional)<input name="inventory" maxlength="120"></label>'),
         ('ip','Approve an IP address','Approve IP address','key','<label>Public IPv4 or IPv6 address<input name="value" required></label>')):
