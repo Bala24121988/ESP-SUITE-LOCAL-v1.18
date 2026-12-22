@@ -34,6 +34,10 @@ NAVIGATION = (('/', 'Overview'), ('/tenants', 'Tenants'), ('/queue', 'Queue'), (
               ('/billing', 'Billing'), ('/audit', 'Audit'))
 # One stroke icon set (24 px grid, inherits currentColor). Inline SVG keeps the strict CSP intact.
 ICONS = {
+    'plus': '<path d="M12 5v14M5 12h14"/>',
+    'x': '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    'upload': '<path d="M12 15V4.5M7.5 9 12 4.5 16.5 9"/><path d="M4.5 14.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4.5"/>',
+    'download': '<path d="M12 4.5V15M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 14.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4.5"/>',
     'grid': '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
     'building': '<rect x="4.5" y="3" width="15" height="18" rx="1.5"/><path d="M9 7.5h1.5M13.5 7.5H15M9 11.5h1.5M13.5 11.5H15M10 21v-4h4v4"/>',
     'inbox': '<path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5"/><path d="M6 5h12l2.5 8.5V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-5.5z"/>',

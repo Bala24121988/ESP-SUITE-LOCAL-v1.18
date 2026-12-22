@@ -247,6 +247,8 @@ def consent_source_label(source):
 
 def contacts(data, session, *, commercial=False):
     rows, lists, *segment_data = data
+    if segment_data:
+        return audience(rows, lists, *segment_data, session, commercial=commercial)
     columns = ('Email address', 'Consent', 'Source', 'Recorded')
     details = [(esc(row['recipient']), 'Suppressed' if row['suppressed'] else esc(row['status'].capitalize()),
                 esc(consent_source_label(row['source'])), date(row['updated_at'])) for row in rows]
@@ -301,6 +303,132 @@ def contacts(data, session, *, commercial=False):
             fields += '<label>Contact first name<input name="first_name" maxlength="80"></label>'
             tools += controls('Contact profile', form('/contacts', session, fields, operation_button('profile-save', 'Save contact profile')))
             content += f'<div class="tool-grid">{tools}</div>'
+    return content
+
+
+def modal(ident, title, body, *, wide=False):
+    """A dialog opened by linking to #ident. It works without scripts through the CSS :target state."""
+    size = ' modal-wide' if wide else ''
+    return (f'<div class="modal-sheet" id="{ident}"><a class="modal-backdrop" href="#audience" tabindex="-1" aria-hidden="true"></a>'
+            f'<section class="modal-card{size}" role="dialog" aria-labelledby="{ident}-title">'
+            f'<header class="modal-head"><h2 id="{ident}-title">{esc(title)}</h2>'
+            f'<a class="modal-close" href="#audience" aria-label="Close {esc(title.lower())}">{views.icon("x")}</a></header>'
+            f'{body}</section></div>')
+
+
+def consent_check(text):
+    return (f'<label class="consent-check"><input type="checkbox" name="consent" value="yes" required> '
+            f'<span>{esc(text)}</span></label>')
+
+
+def add_contact_dialog(session):
+    body = f'''<form class="operation modal-form" method="post" action="/contacts">{token(session.csrf)}
+<div class="modal-body"><div class="name-pair">
+<label>First name<input name="first_name" maxlength="80" autocomplete="off"></label>
+<label>Last name<input name="last_name" maxlength="80" autocomplete="off"></label></div>
+<label class="email-field"><span><abbr class="required-mark" title="required">*</abbr>Email address</span>
+<input type="email" name="recipient" maxlength="254" required autocomplete="off"></label>
+<p class="field-hint">Already in your audience? Their name is updated and their consent is kept.</p></div>
+<footer class="modal-foot">{consent_check('This person agreed to receive email from us.')}
+<button class="primary" name="operation" value="add">Add contact</button></footer></form>'''
+    return modal('add-contact', 'Add a contact', body)
+
+
+def import_dialog(session, lists):
+    options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
+    placeholder = ('email,first_name,last_name&#10;emery.harris@example.com,Emery,Harris&#10;'
+                   'morgan.nelson@example.com,Morgan,Nelson')
+    body = f'''<form class="operation modal-form" method="post" action="/contacts">{token(session.csrf)}
+<div class="modal-body import-body">
+<p class="import-intro"><span>Paste your contacts from Excel or Google Sheets below. Include a header row if you have one.</span>
+<a href="/contacts/sample.csv" download>Download a sample file</a></p>
+<label class="paste-field"><span class="sr-only">Contacts to import</span>
+<textarea name="csv" id="import-csv" rows="9" maxlength="12000" required spellcheck="false" placeholder="{placeholder}"></textarea></label>
+<p class="file-pick" hidden><label class="button quiet">{views.icon("upload")}Upload a CSV file instead
+<input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+<span class="muted" id="import-file-status" role="status"></span></p>
+<p class="field-hint">Columns: email address, first name, last name. Up to 200 contacts at a time.</p>
+<div class="name-pair"><label>Add to list<select name="existing_list"><option value="">Create a new list</option>{options}</select></label>
+<label>New list name <span class="muted">(optional)</span><input name="name" maxlength="80" placeholder="Named after the import date"></label></div></div>
+<footer class="modal-foot">{consent_check('These people agreed to receive email from us.')}
+<button class="primary" name="operation" value="import">Import contacts</button></footer></form>'''
+    return modal('import-contacts', 'Import contacts', body, wide=True)
+
+
+STATUS_TONES = {'Granted': 'good', 'Withdrawn': 'neutral', 'Suppressed': 'danger'}
+
+
+def audience(rows, lists, segments, pagination, session, *, commercial=False):
+    """Simple audience page: add one person, paste or upload many, export everyone."""
+    manage = session.can_manage
+    filtered = bool(pagination['q'] or pagination['consent'])
+    total = pagination['count']
+    actions = ''
+    if manage:
+        actions = (f'<a class="button quiet" href="/contacts/export" download>{views.icon("download")}Export CSV</a>'
+                   f'<a class="button quiet" href="#import-contacts">{views.icon("upload")}Import contacts</a>'
+                   f'<a class="button primary" href="#add-contact">{views.icon("plus")}Add contact</a>')
+    summary = 'matching contacts' if filtered else ('contact' if total == 1 else 'contacts')
+    head = (f'<section class="audience-head" id="audience"><div><h2>Audience</h2>'
+            f'<p class="muted"><strong>{total:,}</strong> {summary} · {len(lists):,} {"list" if len(lists) == 1 else "lists"}</p></div>'
+            f'<div class="audience-actions">{actions}</div></section>')
+    if not rows and not filtered:
+        buttons = ''
+        if manage:
+            buttons = ('<div class="empty-actions"><a class="button primary" href="#import-contacts">Paste contacts</a>'
+                       f'<a class="button quiet" href="#import-contacts">{views.icon("plus")}Add file</a>'
+                       '<a class="button quiet" href="#add-contact">Add one contact</a></div>')
+        listing = ('<section class="audience-empty"><div class="import-art" aria-hidden="true">'
+                   '<span class="art-sheet">' + '<i></i>' * 12 + '</span>'
+                   f'<span class="art-file">{views.icon("upload")}</span></div>'
+                   '<h2>Paste in contacts or upload your file</h2>'
+                   '<p class="muted">We match existing contacts by email address. Need help getting started? '
+                   '<a href="/contacts/sample.csv" download>Download a sample file.</a></p>' + buttons + '</section>')
+    else:
+        details = []
+        for row in rows:
+            name = ' '.join(part for part in (row['first_name'] or '', row['last_name'] or '') if part)
+            status = 'Suppressed' if row['suppressed'] else row['status'].capitalize()
+            tags = ''.join(f'<span class="tag-chip">{esc(tag)}</span>' for tag in (row['tags'] or '').split())
+            details.append((esc(name) if name else '<span class="muted">No name</span>',
+                            f'<span class="contact-email">{esc(row["recipient"])}</span>',
+                            views.badge(status, STATUS_TONES.get(status, 'neutral')),
+                            esc(consent_source_label(row['source'])), date(row['updated_at']),
+                            tags or '<span class="muted">None</span>'))
+        listing = (f'<section class="panel audience-table">{contact_filters(pagination)}'
+                   + table(('Name', 'Email address', 'Status', 'Source', 'Added', 'Tags'), details,
+                           'No contacts match this search.') + '</section>')
+    content = head + listing
+    list_names = {row['id']: row['name'] for row in lists}
+    list_table = table(('List', 'Contacts'), [(esc(row['name']), row['total']) for row in lists], 'No contact lists yet.')
+    rules = table(('Segment', 'Contact list', 'Recipient domain', 'Tag', 'Eligible'),
+                  [(esc(row['name']), esc(list_names.get(row['list'], 'Any')),
+                    esc(row['domain'] or 'Any'), esc(row['tag'] or 'Any'), row['eligible']) for row in segments],
+                  'No saved segments.')
+    content += ('<div class="audience-section"><h2>Lists and segments</h2><p class="muted">Group contacts for campaigns.</p></div>'
+                f'<div class="audience-grid"><section class="panel stacked"><div class="panel-head"><h2>Contact lists</h2></div>{list_table}</section>'
+                f'<section class="panel stacked"><div class="panel-head"><h2>Segments</h2></div>{rules}</section></div>')
+    if manage:
+        selector = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
+        fields = input_field('Segment name', 'name', 80)
+        fields += f'<label>Base list<select name="list"><option value="">Any list</option>{selector}</select></label>'
+        placeholder = 'example.com' if commercial else 'Any .test domain'
+        fields += f'<label>Recipient domain<input name="domain" maxlength="253" placeholder="{placeholder}"></label>'
+        fields += '<label>Required tag<input name="tag" maxlength="48" placeholder="Any tag"></label>'
+        tools = controls('Save audience segment', form('/contacts', session, fields,
+                                                        operation_button('segment-save', 'Save segment', 'primary')))
+        fields = input_field('Contact email', 'recipient', 254, field_type='email')
+        fields += input_field('Tag', 'tag', 48)
+        buttons = operation_button('tag-add', 'Add contact tag') + operation_button('tag-remove', 'Remove contact tag')
+        tools += controls('Contact tags', form('/contacts', session, fields, buttons))
+        fields = input_field('Email address', 'recipient', 254, field_type='email')
+        fields += ('<label>Consent<select name="status"><option value="granted">Granted</option>'
+                   '<option value="withdrawn">Withdrawn</option></select></label>')
+        fields += input_field('Consent source', 'source', 100)
+        tools += controls('Record consent', form('/contacts', session, fields, operation_button('save', 'Save consent', 'primary')))
+        content += ('<div class="audience-section"><h2>Audience tools</h2><p class="muted">Tag contacts, build segments '
+                    'and record consent changes such as an unsubscribe request.</p></div>'
+                    f'<div class="tool-grid">{tools}</div>' + add_contact_dialog(session) + import_dialog(session, lists))
     return content
 
 
@@ -815,7 +943,7 @@ def signup_forms(data, session):
 
 
 def page(path, tenant, session, payload, *, message='', result=None, layout_view=layout, integrated=False,
-         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None, sending_setup=None):
+         password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None, sending_setup=None, script=None):
     title = dict(MENU + (('/messages', 'Messages'), ('/forms', 'Signup forms')))[path]
     if path == '/':
         content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None))
@@ -835,12 +963,20 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
             checklist = []
             for key, label, href in items:
                 if sending_setup[key]:
-                    checklist.append(f'<li>{esc(label)} &middot; Complete</li>')
-                elif key == 'profile':
-                    checklist.append('<li>Complete your company mailing address below.</li>' if session.can_manage
-                                     else '<li>Ask your workspace owner to complete the company mailing address.</li>')
+                    step = (f'<span class="step-mark">{views.icon("check")}</span><span class="step-text">{esc(label)}</span>'
+                            + views.badge('Complete', 'good'))
+                    checklist.append(f'<li class="done">{step}</li>')
+                    continue
+                if key == 'profile':
+                    text = ('Complete your company mailing address below.' if session.can_manage
+                            else 'Ask your workspace owner to complete the company mailing address.')
+                    step = f'<span class="step-text">{esc(text)}</span>'
                 else:
-                    checklist.append(f'<li><a href="{href}">{esc(label)}</a></li>')
+                    step = f'<a class="step-text" href="{href}">{esc(label)}</a><span class="step-go" aria-hidden="true"></span>'
+                checklist.append(f'<li><span class="step-mark"></span>{step}</li>')
+            done = sum(1 for key, *_ in items if sending_setup[key])
+            progress = (f'<div class="setup-progress"><span>{done} of {len(items)} complete</span>'
+                        f'<progress max="{len(items)}" value="{done}">{done} of {len(items)}</progress></div>')
             address_form = ''
             if not sending_setup['profile'] and session.can_manage:
                 fields = ''.join(f'<label>{esc(suite_onboarding.COMPANY[k])}<input name="{k}" required maxlength="160"></label>'
@@ -849,8 +985,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
                            'I accept the <a href="/terms" target="_blank" rel="noopener">Terms</a> and acknowledge the '
                            '<a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</label>')
                 address_form = form('/sending-profile', session, fields, '<button class="primary">Save mailing address</button>')
-            content = controls('Sending setup', '<p>Your workspace is open. Sending eligibility is checked automatically.</p><ul>'
-                               + ''.join(checklist) + '</ul>' + address_form) + content
+            content = controls('Sending setup', '<p>Your workspace is open. Sending eligibility is checked automatically.</p>'
+                               + progress + '<ol class="setup-steps">' + ''.join(checklist) + '</ol>' + address_form) + content
         elif approval is not None:
             content = approval_panel(session, approval, paid_plan, volumes or {}) + content
     elif path == '/team':
@@ -908,7 +1044,7 @@ Use the campaign draft to try the workflow.</p></section>'''
     heading, description = ('Workspace overview', tenant['name']) if path == '/' else (title, tenant['name'])
     return layout_view(title, f'''<div class="page-title"><div><h1>{esc(heading)}</h1>
 <p class="muted">{esc(description)}</p></div></div>{workspace_status}{notice(message)}{content}''',
-                       active=path, session=session)
+                       active=path, session=session, **({'script': script} if script else {}))
 
 
 def trial_status(approval, path):

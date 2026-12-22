@@ -531,11 +531,12 @@ class CustomerHandler(app.Handler):
         if workspace is None:
             return self.reply(HTTPStatus.FORBIDDEN)
         payload = self.page_data(page, workspace['id'])
+        script = self.page_scripts.get(page)
         return self.reply(status, ui.page(page, workspace, session, payload, message=message, result=result,
                                           layout_view=self.page_layout, integrated=self.restrict_inactive,
                                           password_auth=self.server.password_auth,
-                                          commercial=getattr(self.server, 'commercial', False),
-                                          **self.page_options(workspace)))
+                                          commercial=getattr(self.server, 'commercial', False), script=script,
+                                          **self.page_options(workspace)), script=bool(script))
 
     def page_options(self, workspace):
         """Extra presentation options for a workspace. Subclasses describe trial workspaces here."""
@@ -548,6 +549,7 @@ class CustomerHandler(app.Handler):
         return ''
 
     page_layout = staticmethod(ui.layout)
+    page_scripts = {}
 
     def page_data(self, page, tenant):
         path = self.server.database

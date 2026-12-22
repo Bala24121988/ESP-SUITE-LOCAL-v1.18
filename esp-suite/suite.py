@@ -52,7 +52,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -149,6 +149,8 @@ def upgrade_db(db, version):
     if version < 22:
         for statement in staff_device.SCHEMA:
             db.execute(statement)
+    if version < 23 and 'last_name' not in {row[1] for row in db.execute('PRAGMA table_info(suite_contact_profiles)')}:
+        db.execute(suite_campaigns.LAST_NAME_COLUMN)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -660,6 +662,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return partial(suite_messages.queue_workspace_message, unsubscribe_origin=self.server.unsubscribe_origin)
 
     page_layout = staticmethod(suite_customer_layout)
+    page_scripts = {'/contacts': '/static/contacts-import.js'}
 
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
@@ -1138,6 +1141,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if page == '/templates' and operation == 'save':
             return suite_templates.save(self.server.database, tenant, form, commercial=commercial)
         if page == '/contacts':
+            if operation == 'add':
+                return suite_campaigns.add_contact(self.server.database, tenant, form, commercial=commercial)
+            if operation == 'import':
+                return suite_campaigns.import_people(self.server.database, tenant, form, commercial=commercial)
             if operation == 'profile-save':
                 return suite_templates.save_profile(self.server.database, tenant, form, commercial=commercial)
             if operation == 'segment-save':
@@ -1226,7 +1233,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if url.path in ('/terms', '/privacy') and self.allowed_host():
             title, content = suite_onboarding.policy(url.path)
             return self.reply(HTTPStatus.OK, suite_customer_layout(title, content))
-        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js') and self.allowed_host():
+        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js') and self.allowed_host():
             script = Path(__file__).resolve().parent / 'static' / url.path.rsplit('/',1)[-1]
             return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path == '/plans' and self.server.pilot:
@@ -1277,6 +1284,22 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if not self.server.demo_signup:
                 return self.reply(HTTPStatus.NOT_FOUND)
             return self.reply(HTTPStatus.OK, self.workspace_request())
+        if url.path in ('/contacts/export', '/contacts/sample.csv'):
+            if not self.allowed_host():
+                return self.reply(HTTPStatus.FORBIDDEN)
+            session = self.session()
+            if session is None:
+                return self.reply(HTTPStatus.SEE_OTHER, location='/login')
+            if session.enrollment_only:
+                return self.reply(HTTPStatus.SEE_OTHER, location='/account')
+            if url.path == '/contacts/sample.csv':
+                return self.reply(HTTPStatus.OK, suite_campaigns.SAMPLE_CSV, media='text/csv; charset=utf-8',
+                                  download='contacts-sample.csv')
+            workspace = customer.scope(self.server.database, session.account)
+            if workspace is None or not session.can_manage:
+                return self.reply(HTTPStatus.FORBIDDEN)
+            return self.reply(HTTPStatus.OK, suite_campaigns.export_contacts(self.server.database, workspace['id']),
+                              media='text/csv; charset=utf-8', download='contacts.csv')
         if url.path in ('/analytics', '/analytics/export'):
             if not self.allowed_host():
                 return self.reply(HTTPStatus.FORBIDDEN)

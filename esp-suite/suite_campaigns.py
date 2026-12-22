@@ -1,7 +1,10 @@
 """Saved audience rules and campaign review for the integrated suite."""
 
 from contextlib import closing
+import csv
+from datetime import datetime, timezone
 from html.parser import HTMLParser
+from io import StringIO
 import re
 import time
 
@@ -98,6 +101,158 @@ def update_tag(path, tenant, form, *, remove=False, commercial=False):
             admin.audit(db, tenant, 'suite_contact_tag', 'removed' if remove else 'added')
 
 
+IMPORT_LIMIT = 200
+LAST_NAME_COLUMN = "ALTER TABLE suite_contact_profiles ADD COLUMN last_name TEXT NOT NULL DEFAULT ''"
+
+
+def person_name(value, label):
+    value = (value or '').strip()
+    if len(value) > 80 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError(f'Use a single-line {label} of at most 80 characters.')
+    return value
+
+
+def add_person(db, tenant, address, first, last, source):
+    """Add or update one contact. Existing consent and its source are kept unless the contact had withdrawn."""
+    row = db.execute('SELECT status FROM v18_consent WHERE tenant=? AND recipient=?', (tenant, address)).fetchone()
+    if row is None or row['status'] != 'granted':
+        customer.save_contact(db, tenant, {'recipient': address, 'status': 'granted', 'source': source})
+    if first or last:
+        db.execute('''INSERT INTO suite_contact_profiles(tenant,recipient,first_name,last_name) VALUES (?,?,?,?)
+                      ON CONFLICT(tenant,recipient) DO UPDATE SET
+                      first_name=CASE WHEN excluded.first_name<>'' THEN excluded.first_name ELSE first_name END,
+                      last_name=CASE WHEN excluded.last_name<>'' THEN excluded.last_name ELSE last_name END''',
+                   (tenant, address, first, last))
+
+
+def require_permission(form):
+    if form.get('consent') != 'yes':
+        raise ValueError('Confirm that these people agreed to receive email from you.')
+
+
+def add_contact(path, tenant, form, *, commercial=False):
+    require_permission(form)
+    address = customer.workspace_address(form.get('recipient', ''), commercial=commercial)
+    first = person_name(form.get('first_name'), 'first name')
+    last = person_name(form.get('last_name'), 'last name')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        add_person(db, tenant, address, first, last, 'Added manually')
+        admin.audit(db, tenant, 'suite_contact_added', 'complete')
+
+
+HEADER_NAMES = {'email': 'email', 'email_address': 'email', 'e-mail': 'email', 'first_name': 'first_name',
+                'firstname': 'first_name', 'first': 'first_name', 'last_name': 'last_name', 'lastname': 'last_name',
+                'last': 'last_name', 'surname': 'last_name'}
+
+
+def pasted_rows(text):
+    """Read pasted CSV or spreadsheet rows (tab-separated). A header row is optional."""
+    lines = [line for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n') if line.strip()]
+    if not lines:
+        raise ValueError('Paste at least one contact.')
+    delimiter = '\t' if '\t' in lines[0] else ';' if ';' in lines[0] and ',' not in lines[0] else ','
+    try:
+        table = list(csv.reader(lines, delimiter=delimiter, strict=True))
+    except csv.Error as error:
+        raise ValueError('The pasted contacts could not be read.') from error
+    first = [cell.strip() for cell in table[0]]
+    if any('@' in cell for cell in first):
+        columns = ['email', 'first_name', 'last_name']
+        body = table
+        start = 1
+    else:
+        columns = [HEADER_NAMES.get(cell.lower().replace(' ', '_')) for cell in first]
+        if 'email' not in columns:
+            raise ValueError('Add an Email column, or paste rows that start with the email address.')
+        body = table[1:]
+        start = 2
+    for number, cells in enumerate(body, start):
+        row = {}
+        for name, cell in zip(columns, cells):
+            if name and name not in row:
+                row[name] = cell.strip()
+        yield number, row
+
+
+def import_people(path, tenant, form, *, commercial=False):
+    """Import pasted contacts. The original email,status,source format keeps its exact behaviour."""
+    text = form.get('csv', '').lstrip('\ufeff')
+    header = text.lstrip().split('\n', 1)[0].strip().lower().replace(' ', '')
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if header == 'email,status,source':
+            return customer.import_contacts(db, tenant, form, commercial=commercial)
+        require_permission(form)
+        people = {}
+        for number, row in pasted_rows(text):
+            if not row.get('email'):
+                raise ValueError(f'Row {number} has no email address.')
+            try:
+                address = customer.workspace_address(row['email'], commercial=commercial)
+            except ValueError as error:
+                raise ValueError(f'Row {number}: {error}') from error
+            if address in people:
+                raise ValueError(f'Row {number}: {address} appears more than once.')
+            people[address] = (person_name(row.get('first_name'), 'first name'),
+                               person_name(row.get('last_name'), 'last name'))
+            if len(people) > IMPORT_LIMIT:
+                raise ValueError(f'Import at most {IMPORT_LIMIT} contacts at a time.')
+        if not people:
+            raise ValueError('Paste at least one contact.')
+        existing = form.get('existing_list', '')
+        if existing:
+            list_id = customer.slug(existing)
+            found = db.execute('SELECT name FROM customer_lists WHERE tenant=? AND id=?', (tenant, list_id)).fetchone()
+            if found is None:
+                raise ValueError('Contact list unavailable.')
+            label = found['name']
+        else:
+            list_id = customer.slug(new_id('list'))
+            label = form.get('name', '').strip()[:80] or 'Import ' + datetime.now(timezone.utc).strftime('%d %b %Y %H:%M')
+        for address, (first, last) in people.items():
+            try:
+                add_person(db, tenant, address, first, last, 'CSV import')
+            except ValueError as error:
+                raise ValueError(f'{address}: {error}') from error
+        db.execute('''INSERT INTO customer_lists VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET name=excluded.name''',
+                   (tenant, list_id, label))
+        db.executemany('INSERT OR IGNORE INTO customer_list_members VALUES (?,?,?)',
+                       ((tenant, list_id, address) for address in sorted(people)))
+        admin.audit(db, tenant, 'preview-list-import', 'complete')
+    return None
+
+
+SAMPLE_CSV = 'email,first_name,last_name\r\nalex@example.com,Alex,Morgan\r\nsam@example.com,Sam,Lee\r\n'
+
+
+def spreadsheet_safe(value):
+    """Prefix cells that spreadsheet programs would run as formulas."""
+    value = '' if value is None else str(value)
+    return "'" + value if value[:1] in ('=', '+', '-', '@', '\t', '\r') else value
+
+
+def export_contacts(path, tenant):
+    content = StringIO(newline='')
+    writer = csv.writer(content)
+    writer.writerow(('email', 'first_name', 'last_name', 'status', 'source', 'updated_utc', 'tags'))
+    with closing(admin.connect(path)) as db:
+        rows = db.execute('''SELECT c.recipient,c.status,c.source,c.updated_at,
+                                 p.first_name,p.last_name,s.recipient IS NOT NULL AS suppressed,
+                                 (SELECT GROUP_CONCAT(tag,' ') FROM suite_contact_tags t
+                                  WHERE t.tenant=c.tenant AND t.recipient=c.recipient) AS tags
+                              FROM v18_consent c
+                              LEFT JOIN suite_contact_profiles p ON p.tenant=c.tenant AND p.recipient=c.recipient
+                              LEFT JOIN suppressions s ON s.tenant=c.tenant AND s.recipient=c.recipient
+                              WHERE c.tenant=? ORDER BY c.recipient''', (tenant,))
+        for row in rows:
+            updated = datetime.fromtimestamp(row['updated_at'], timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            writer.writerow([spreadsheet_safe(value) for value in (
+                row['recipient'], row['first_name'], row['last_name'], 'suppressed' if row['suppressed'] else row['status'],
+                row['source'], updated, row['tags'])])
+    return content.getvalue()
+
+
 def contact_page(path, tenant, query):
     search = query.get('q', [''])[0].strip().lower()[:100]
     consent = query.get('consent', [''])[0]
@@ -130,6 +285,8 @@ def contact_page(path, tenant, query):
                              SELECT c.*,s.recipient IS NOT NULL AS suppressed,
                               (SELECT first_name FROM suite_contact_profiles p
                                WHERE p.tenant=c.tenant AND p.recipient=c.recipient) AS first_name,
+                              (SELECT last_name FROM suite_contact_profiles p
+                               WHERE p.tenant=c.tenant AND p.recipient=c.recipient) AS last_name,
                               (SELECT GROUP_CONCAT(tag,', ') FROM suite_contact_tags t
                                WHERE t.tenant=c.tenant AND t.recipient=c.recipient) AS tags
                              FROM page_contacts c
