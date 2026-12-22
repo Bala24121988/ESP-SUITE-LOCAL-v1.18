@@ -193,6 +193,12 @@ class Remediation(unittest.TestCase):
                     payload['recipient'],sha256(base64.b64decode(payload['message'])).hexdigest()))
                 db.execute("INSERT INTO v18_dispatch(submission,state,created_at,updated_at) VALUES(?,'held',1,1)",(ident,))
         args=(self.path,policy,self.tenant,ident,key['secret'])
+        with self.assertRaisesRegex(ValueError,'DNS verification'):
+            workspace_broker.admit(*args,submit=accept)
+        self.assertEqual(calls,[])
+        with closing(admin.connect(self.path)) as db,db:
+            db.execute("UPDATE v18_domains SET verification_hash=? WHERE tenant=? AND domain=?",
+                       (sha256(b'isolated DNS proof fixture').hexdigest(),self.tenant,domain))
         with self.assertRaisesRegex(ValueError,'credential'):
             workspace_broker.admit(*args[:-1],'invalid',submit=accept)
         self.assertEqual(workspace_broker.admit(*args,submit=accept),'matched held reservation')
