@@ -44,6 +44,13 @@ def admit(workspace, policy, tenant, ident, key, submit=edge_request):
             AND NOT EXISTS(SELECT 1 FROM suite_lab_rehearsals r WHERE r.submission=s.id)""",(tenant,ident)).fetchone()
         if not job or not allowed(db,job):
             raise ValueError('An eligible held workspace reservation is required.')
+        sender_domain = job['sender'].rsplit('@', 1)[1]
+        proof = db.execute("""SELECT verification_hash FROM v18_domains
+            WHERE tenant=? AND domain=? AND active=1 AND verified_at IS NOT NULL""",
+            (tenant, sender_domain)).fetchone()
+        # Demo domains can have a verification timestamp without a DNS challenge.
+        if not proof or not re.fullmatch(r'[0-9a-f]{64}', proof[0] or ''):
+            raise ValueError('The sender domain needs DNS verification by this workspace.')
         paid=suite_plans.paid_plan(db,tenant,int(time.time()),require_provider=True)
         if not paid or paid['mode']!='razorpay-live' or not suite_plans.active_tenant(db,tenant):
             raise ValueError('Verified live payment and an approved workspace are required.')
