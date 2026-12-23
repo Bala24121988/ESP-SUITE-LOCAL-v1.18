@@ -82,8 +82,12 @@ def main():
                             '/billing', '/pilot', '/client-plans', '/access', '/audit', '/account')
             for server, cookie, routes in ((admin, admin_cookie, admin_routes), (portal, owner_cookie, customer_routes)):
                 for route in routes:
-                    status, headers, _ = request(server, context, route, cookie=cookie)
+                    status, headers, body = request(server, context, route, cookie=cookie)
                     assert status == 200, (route, status)
+                    if route == '/campaigns':
+                        assert "script-src 'self'" in headers['Content-Security-Policy']
+                        assert 'src="/static/campaign-time.js"' in body
+                        assert request(server, context, '/static/campaign-time.js', cookie=cookie)[0] == 200
                     assert headers['Cache-Control'] == 'no-store'
                     assert headers['X-Content-Type-Options'] == 'nosniff'
                     assert "frame-ancestors 'none'" in headers['Content-Security-Policy']
