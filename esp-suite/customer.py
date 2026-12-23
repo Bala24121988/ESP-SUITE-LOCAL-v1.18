@@ -112,7 +112,8 @@ def records(path, tenant, page):
                      WHERE c.tenant=?''', (tenant,)).fetchone(),
                 'sending': db.execute('''SELECT
                      (SELECT COUNT(*) FROM v18_domains WHERE tenant=? AND active=1 AND verified_at IS NOT NULL) AS verified,
-                     (SELECT COUNT(*) FROM v18_credentials WHERE tenant=? AND active=1 AND revoked_at IS NULL) AS active''',
+                     (SELECT COUNT(*) FROM v18_credentials WHERE tenant=? AND keyhash IS NOT NULL
+                      AND active=1 AND revoked_at IS NULL) AS active''',
                      (tenant, tenant)).fetchone(),
             }
         if page == '/team':
@@ -299,13 +300,14 @@ def simulate_recipient(db, tenant, key, sender, recipient, stamp):
     db.execute("INSERT INTO v18_usage VALUES (?,?,1,'api')", (tenant, stamp))
 
 
-def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None):
+def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None, reserve=None):
     campaign = db.execute('SELECT * FROM customer_campaigns WHERE tenant=? AND id=?',
                           (tenant, form.get('id', ''))).fetchone()
     if campaign is None:
         raise ValueError('Campaign unavailable.')
     key = form.get('key', '')
-    require_api_key(db, tenant, key)
+    if reserve is None:
+        require_api_key(db, tenant, key)
     if campaign['state'] in ('simulated', 'queued'):
         return
     if approve_campaign:
@@ -315,14 +317,22 @@ def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None):
         raise ValueError('The scheduled UTC time has yet to arrive.')
     if campaign['state'] not in ('draft', 'scheduled'):
         raise ValueError('Only drafts and due scheduled campaigns can be simulated.')
-    reserve = partial(enqueue, db, tenant, key, marketing=True) if enqueue else None
+    if enqueue:
+        reserve = partial(enqueue, db, tenant, key, marketing=True)
     record_campaign(db, campaign, stamp, reserve=reserve, key=key)
 
 
 def record_campaign(db, campaign, stamp, *, reserve=None, key=None):
     tenant = campaign['tenant']
-    recipients = db.execute('SELECT recipient FROM customer_campaign_recipients WHERE tenant=? AND campaign=?',
-                            (tenant, campaign['id'])).fetchall()
+    # Preserve the original audience for reporting, but skip subsequent opt-outs.
+    recipients = db.execute('''SELECT r.recipient FROM customer_campaign_recipients r
+                               WHERE r.tenant=? AND r.campaign=? AND NOT EXISTS (
+                                   SELECT 1 FROM v18_optout o JOIN suppressions s
+                                   ON s.tenant=o.tenant AND s.recipient=o.recipient
+                                   WHERE o.tenant=r.tenant AND o.recipient=r.recipient AND o.used_at IS NOT NULL
+                               )''', (tenant, campaign['id'])).fetchall()
+    if not recipients:
+        raise ValueError('No recipients remain after unsubscribes.')
     for row in recipients:
         address = row['recipient']
         if reserve:

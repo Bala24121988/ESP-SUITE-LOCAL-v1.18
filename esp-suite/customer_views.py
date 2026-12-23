@@ -790,13 +790,14 @@ def campaigns(data, session, integrated=False, *, commercial=False):
             fields = hidden('id', row['id'])
             if approved and row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
                 label = 'Queue campaign' if commercial else 'Queue held campaign' if integrated else 'Simulate campaign'
-                action = form('/campaigns', session, fields + input_field('API key', 'key', 128, field_type='password'),
+                queue_fields = fields if commercial else fields + input_field('API key', 'key', 128, field_type='password')
+                action = form('/campaigns', session, queue_fields,
                               operation_button('hold' if integrated else 'simulate', label, 'primary'))
             if row['state'] == 'scheduled':
                 action += form('/campaigns', session, fields, operation_button('pause', 'Pause schedule'))
             action += form('/campaigns', session, fields, operation_button('cancel', 'Cancel campaign', 'danger-text'))
             schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
-            if integrated:
+            if integrated and not commercial:
                 schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
             if approved:
                 action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
@@ -965,18 +966,19 @@ def totals_cards(items):
     return views.metric_cards(items)
 
 
-def overview(data, integrated=False, can_manage=False):
+def overview(data, integrated=False, can_manage=False, *, commercial=False):
     totals = {row['state']: row['total'] for row in data['campaigns']}
     complete = ('Queued campaigns', totals.get('queued', 0)) if integrated else ('Simulated campaigns', totals.get('simulated', 0))
     cards = totals_cards((('Draft campaigns', totals.get('draft', 0)),
                           complete,
                           ('Scheduled campaigns', totals.get('scheduled', 0)),
                           ('Eligible contacts', data['contacts']['eligible'])))
-    checks = (
+    checks = [
         ('/sending', 'Verify a sending domain', data['sending']['verified']),
-        ('/sending', 'Activate an API key', data['sending']['active']),
         ('/contacts', 'Record recipient consent', data['contacts']['eligible']),
-    )
+    ]
+    if not commercial:
+        checks.insert(1, ('/sending', 'Activate an API key', data['sending']['active']))
     done = sum(1 for *_, count in checks if count)
     steps = ''.join(f'<li class="setup-step{" is-done" if count else ""}">{views.icon("check-circle" if count else "circle")}'
                     f'<a href="{path}">{label}</a>{views.badge("Done", "good") if count else views.badge("To do")}</li>'
@@ -1102,7 +1104,8 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
          password_auth=False, commercial=False, approval=None, paid_plan=None, volumes=None, setup_goal=None, sending_setup=None, script=None):
     title = dict(MENU + (('/messages', 'Messages'), ('/forms', 'Signup forms')))[path]
     if path == '/':
-        content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None))
+        content = overview(payload, integrated, session.can_manage and (tenant['active'] or approval is not None),
+                           commercial=commercial)
         suggestions = {'audience': ('/contacts','Add your first contacts'), 'brand': ('/templates/edit','Design a branded email'),
                        'sales': ('/campaigns','Draft a sales campaign'), 'return': ('/campaigns','Draft a re-engagement campaign'),
                        'connect': ('/developers','Explore the API'), 'send': ('/templates/edit','Prepare your first email')}

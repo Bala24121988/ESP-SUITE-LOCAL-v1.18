@@ -37,6 +37,8 @@ The checks cover tenant boundaries, roles, required consent, late suppression, c
 
 ### Reduce repeat approvals
 
+Signed-in commercial workspace managers queue and schedule campaigns with their existing session. The scheduler rechecks the manager's membership and account revision when a campaign is due. External APIs require their own credentials.
+
 Commercial workspaces automatically record the campaign decision when the customer queues or schedules a draft. This applies to first sends, repeat campaigns and previously pending requests. There is no manual submission or review timer. Rejected campaigns require revision. Sender verification, consent, suppression, credential checks and quotas still apply at reservation and dispatch. Saving a draft alone never sends it.
 
 #### Pilot review controls
@@ -177,7 +179,7 @@ sudo unshare --net -- sh -c 'ip link set lo up && python3 -B verify_onboarding_r
 
 Read the [maintained architecture and implementation plan](docs/ARCHITECTURE.md) for boundaries, data consistency, outstanding integrations and evidence ownership.
 
-Campaigns queued by the HTTPS customer portal and its scheduler carry local HTTPS one-click unsubscribe headers. A token-authorized POST withdraws consent and suppresses that recipient for the sending tenant. Transactional mail retains its existing header model. Use a certificate matching `127.0.0.1` when testing the generated links. The local result does not replace production DKIM and provider acceptance.
+Campaigns queued by the HTTPS customer portal and its scheduler carry local HTTPS one-click unsubscribe headers. The plain-text and HTML footers also link to a public Unsubscribe button. Opening the link is safe for automated previews. The button or a mailbox one-click POST withdraws consent, removes the recipient from every list in that workspace and retains a suppression record. Existing audience snapshots skip opted-out recipients at queue time. An empty audience stops sending. Transactional mail retains its existing header model. Use a certificate matching `127.0.0.1` when testing the generated links. The local result does not replace production DKIM and provider acceptance.
 
 To run the packaged checks from an extracted archive on a disposable Linux network namespace with OpenSSL installed:
 

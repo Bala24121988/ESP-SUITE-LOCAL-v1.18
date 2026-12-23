@@ -109,9 +109,20 @@ def reserve_message(db, credential, request_id, sender, recipient, subject, text
     admission.recipient_policy(db, credential, sender, recipient, now)
     if unsubscribe_origin:
         token = commercial_admin.issue_optout_token(db, tenant, recipient, now)
-        for name, value in unsubscribe_headers(unsubscribe_origin, token).items():
+        headers = unsubscribe_headers(unsubscribe_origin, token)
+        for name, value in headers.items():
             mime[name] = value
+        if request_id.startswith('campaign:'):
+            # Add the per-recipient link after calculating the stable retry fingerprint.
+            link = headers['List-Unsubscribe'].strip('<>') + '/confirm'
+            for part in mime.walk():
+                if part.get_content_type() == 'text/plain':
+                    part.set_content(text.rstrip() + '\n\nUnsubscribe: ' + link)
+                elif part.get_content_type() == 'text/html':
+                    footer = f'<p><a href="{link}">Unsubscribe</a></p>'
+                    part.set_content(html_body.removesuffix('</body></html>') + footer + '</body></html>', subtype='html')
         raw = mime.as_bytes()
+        admission.validate_message(raw, sender, recipient)
     content_hash = sha256(raw).hexdigest()
     db.execute('''INSERT INTO v18_submissions
                   (id,tenant,state,created_at,credential,channel,sender,recipient,content_hash)

@@ -135,11 +135,21 @@ def verify_held_workflow(path, tenant, owner, rival):
     data = portal.page_data('/campaigns', tenant)
     page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
     assert 'Request approval' not in page and 'Queue campaign' in page and 'Set schedule' in page
-    portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': 'campaign', 'key': key['secret']})
+    assert 'name="key"' not in page and 'API key' not in page
+    queue = {'operation': 'hold', 'id': 'campaign'}
+    stale = SimpleNamespace(account=owner, revision=session.revision + 1)
+    with assertions.assertRaisesRegex(ValueError, 'authorization'):
+        portal.apply_operation('/campaigns', tenant, stale, queue)
+    with assertions.assertRaisesRegex(ValueError, 'authorization'):
+        portal.apply_operation('/campaigns', rival, session, queue)
+    portal.apply_operation('/campaigns', tenant, session, queue)
+    portal.apply_operation('/campaigns', tenant, session, queue)
     portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'repeat'})
     suite.suite_campaigns.submit_review(path, tenant, 'repeat', owner)
-    schedule = {'operation': 'schedule', 'id': 'repeat', 'key': key['secret'],
+    schedule = {'operation': 'schedule', 'id': 'repeat',
                 'scheduled_at': time.strftime('%Y-%m-%dT%H:%M', time.gmtime(time.time() + 3600))}
+    with assertions.assertRaisesRegex(ValueError, 'authorization'):
+        portal.apply_operation('/campaigns', tenant, stale, schedule)
     portal.apply_operation('/campaigns', tenant, session, schedule)
     with closing(model.admin.connect(path)) as db:
         assert db.execute("""SELECT count(*) FROM suite_campaign_reviews WHERE tenant=?
@@ -173,16 +183,22 @@ def verify_held_workflow(path, tenant, owner, rival):
         assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 3
     assert sum(row[2] for row in suite.suite_reports.summarize(path, tenant, 7)) == 5
     assert not any(row[1] for row in suite.suite_reports.summarize(path, rival, 7))
+    model.manage_credential(path, tenant, 'credential-revoke', credential=key['credential_id'])
+    dashboard = customer_views.overview(portal.page_data('/', tenant), integrated=True, commercial=True)
+    assert 'Activate an API key' not in dashboard
     portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'due'})
     portal.apply_operation('/campaigns', tenant, session, schedule | {'id': 'due'})
     assert suite.suite_scheduler.process_due(path, int(time.time()) + 3700, commercial=True,
                                             unsubscribe_origin=portal.server.unsubscribe_origin) == 1
     portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'denied', 'recipient': 'unknown@example.net'})
     with assertions.assertRaisesRegex((ValueError, suite.customer.admission.Rejected), 'consent'):
-        portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': 'denied', 'key': key['secret']})
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': 'denied'})
     with closing(model.admin.connect(path)) as db:
         assert db.execute("SELECT state FROM customer_campaigns WHERE tenant=? AND id='due'", (tenant,)).fetchone()[0] == 'queued'
         assert not db.execute("SELECT 1 FROM suite_campaign_reviews WHERE tenant=? AND campaign='denied'", (tenant,)).fetchone()
+        assert db.execute('SELECT count(*) FROM v18_credentials WHERE tenant=? AND keyhash IS NULL', (tenant,)).fetchone()[0] == 1
+        assert model.admin.authenticate(db, '', 'api') is None
+    assert [row['id'] for row in model.tenant_details(path, tenant, commercial=True)[3]] == [key['credential_id']]
 
 
 def main():

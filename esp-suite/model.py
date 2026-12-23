@@ -123,7 +123,7 @@ def tenant_details(path, tenant, *, commercial=False):
             domains = db.execute('SELECT domain, verified_at, active FROM v18_domains WHERE tenant=? ORDER BY domain',
                                  (tenant,)).fetchall()
         credentials = db.execute('''SELECT id,channel,active,revoked_at FROM v18_credentials
-                                    WHERE tenant=? ORDER BY created_at,id''', (tenant,)).fetchall()
+                                    WHERE tenant=? AND keyhash IS NOT NULL ORDER BY created_at,id''', (tenant,)).fetchall()
         return row, domains, compliance.usage(db, tenant), credentials
 
 

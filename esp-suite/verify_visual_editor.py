@@ -150,7 +150,8 @@ def exercise(path, portal, codes):
         db.execute('BEGIN IMMEDIATE')
         def queue():
             return suite.suite_messages.queue_workspace_message(db, TENANT, token['secret'], 'campaign:media',
-                'demo@northstar.example.test', RECIPIENT, 'image-design', 1, int(time.time()))
+                'demo@northstar.example.test', RECIPIENT, 'image-design', 1, int(time.time()),
+                marketing=True, unsubscribe_origin='https://workspace.example.test')
 
         submission = queue()
         assert queue() == submission
@@ -158,6 +159,9 @@ def exercise(path, portal, codes):
         msg = BytesParser(policy=policy.default).parsebytes(raw)
         assert 'A <sample> for Ada' in msg.get_body(('plain',)).get_content()
         markup = msg.get_body(('html',)).get_content()
+        optout = str(msg['List-Unsubscribe']).strip('<>') + '/confirm'
+        assert f'href="{optout}">Unsubscribe</a>' in markup
+        assert optout in msg.get_body(('plain',)).get_content()
         assert 'A &lt;sample&gt; for Ada' in markup and '<li>First point</li>' in markup
         content_id = suite.suite_templates.image_content_id(image_id)
         assert markup.count(f'cid:{content_id}') == 4

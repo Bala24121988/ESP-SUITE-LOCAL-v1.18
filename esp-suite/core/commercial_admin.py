@@ -76,6 +76,9 @@ def run(path,op,p,resolver=dns_txt):
             db.execute('UPDATE v18_optout SET used_at=COALESCE(used_at,?) WHERE digest=?',(now,digest(token)))
             db.execute('INSERT OR IGNORE INTO suppressions(tenant,recipient) VALUES(?,?)',(t,r))
             db.execute("UPDATE v18_consent SET status='withdrawn',source='unsubscribe',updated_at=? WHERE tenant=? AND recipient=?",(now,t,r))
+            # The standalone transport database has no customer mailing lists.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_list_members'").fetchone():
+                db.execute('DELETE FROM customer_list_members WHERE tenant=? AND recipient=?', (t,r))
             result={'status':'unsubscribed'}
         else:
             need(isinstance(t,str) and db.execute('SELECT 1 FROM v18_tenants WHERE id=?',(t,)).fetchone(),'Unknown tenant')
