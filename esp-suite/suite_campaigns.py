@@ -322,7 +322,7 @@ def save_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origi
         db.execute('BEGIN IMMEDIATE')
         create = draft_for_segment if form.get('segment') else customer.draft_campaign
         campaign = create(db, tenant, form, commercial=commercial)
-        if requires_review(db, tenant):
+        if not commercial and requires_review(db, tenant):
             rule = reusable_rule(db, tenant, campaign, unsubscribe_origin=unsubscribe_origin)
             if rule:
                 record_submission(db, tenant, campaign, actor, rule)
@@ -411,9 +411,29 @@ def reusable_rule(db, tenant, campaign, event=None, *, unsubscribe_origin=None):
             int(time.time()) - REUSE_DAYS * 86400, bool(unsubscribe_origin))).fetchone()
 
 
-def require_approval(db, tenant, campaign, *, unsubscribe_origin=None):
+def require_approval(db, tenant, campaign, *, unsubscribe_origin=None, automatic_actor=None):
     review = db.execute('SELECT state,reason,reviewed_by FROM suite_campaign_reviews WHERE tenant=? AND campaign=?',
                         (tenant, campaign)).fetchone()
+    if automatic_actor is not None:
+        if review and review['state'] == 'changes' and review['reason']:
+            raise ValueError('Revise the rejected campaign before sending.')
+        if review and review['state'] == 'approved':
+            return
+        # The transport requires a decision row. Commit it only with a successful
+        # schedule or reservation, and leave reviewed_by empty for system decisions.
+        if not db.execute("""SELECT 1 FROM customer_campaigns WHERE tenant=? AND id=?
+                             AND state IN ('draft','paused','scheduled')""", (tenant, campaign)).fetchone():
+            raise ValueError('Campaign unavailable.')
+        now = int(time.time())
+        db.execute("""INSERT INTO suite_campaign_reviews
+                      (tenant,campaign,state,submitted_by,submitted_at,reviewed_by,reviewed_at,reason)
+                      VALUES (?,?,'approved',?,?,NULL,?,NULL)
+                      ON CONFLICT(tenant,campaign) DO UPDATE SET state='approved',reviewed_by=NULL,
+                      reviewed_at=excluded.reviewed_at,reason=NULL""",
+                   (tenant, campaign, automatic_actor, now, now))
+        review_event(db, tenant, campaign, automatic_actor, 'Automatic approval', now)
+        admin.audit(db, tenant, 'suite_campaign_automatic_review', 'approved')
+        return
     if review and review['state'] == 'approved' and review['reviewed_by'] is None:
         event = (review['reason'] or '').removeprefix(AUTO_REASON)
         if not reusable_rule(db, tenant, campaign, event, unsubscribe_origin=unsubscribe_origin):
@@ -513,8 +533,11 @@ def decide_review(path, tenant, campaign, actor, decision, reason, *, reuse=Fals
     if decision not in ('approved', 'changes'):
         raise ValueError('Choose a campaign review decision.')
     comment = reason.strip()
-    if len(comment) > 280 or (decision == 'changes' and not comment):
-        raise ValueError('Enter a reason of 1–280 characters for a change request.')
+    if len(comment) > 280:
+        raise ValueError('Review comments must be 280 characters or fewer.')
+    if decision == 'changes' and not comment:
+        # A null reason marks a revised draft that can be submitted again.
+        comment = 'Revise the draft or create a new campaign before resubmitting.'
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('''SELECT c.state,r.state AS review_state,r.reason FROM customer_campaigns c

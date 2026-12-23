@@ -24,10 +24,11 @@ INDEX = 'CREATE INDEX suite_campaigns_due ON customer_campaigns (scheduled_at,te
 BATCH = 16
 
 
-def arm(path, tenant, session, form, *, unsubscribe_origin=None):
+def arm(path, tenant, session, form, *, unsubscribe_origin=None, commercial=False):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        suite_campaigns.require_approval(db, tenant, form.get('id', ''), unsubscribe_origin=unsubscribe_origin)
+        suite_campaigns.require_approval(db, tenant, form.get('id', ''), unsubscribe_origin=unsubscribe_origin,
+                                        automatic_actor=session.account if commercial else None)
         credential = customer.require_api_key(db, tenant, form.get('key', ''))
         customer.schedule_campaign(db, tenant, form)
         db.execute('''INSERT INTO suite_schedules VALUES (?,?,?,?,?,NULL)
@@ -67,7 +68,7 @@ def active_authority(db, schedule):
     return credential
 
 
-def process_due(path, now, *, unsubscribe_origin=None):
+def process_due(path, now, *, unsubscribe_origin=None, commercial=False):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         schedules = db.execute('''SELECT c.*,s.credential,s.actor,s.actor_revision FROM customer_campaigns c
@@ -77,7 +78,8 @@ def process_due(path, now, *, unsubscribe_origin=None):
         for schedule in schedules:
             db.execute('SAVEPOINT scheduled_campaign')
             try:
-                suite_campaigns.require_approval(db, schedule['tenant'], schedule['id'], unsubscribe_origin=unsubscribe_origin)
+                suite_campaigns.require_approval(db, schedule['tenant'], schedule['id'], unsubscribe_origin=unsubscribe_origin,
+                                                automatic_actor=schedule['actor'] if commercial else None)
                 credential = active_authority(db, schedule)
                 reserve = partial(suite_messages.queue_template, db, credential, unsubscribe_origin=unsubscribe_origin)
                 customer.record_campaign(db, schedule, now, reserve=reserve)
@@ -92,7 +94,7 @@ def process_due(path, now, *, unsubscribe_origin=None):
         return len(schedules)
 
 
-def serve(path, mutations, stopped, *, unsubscribe_origin=None):
+def serve(path, mutations, stopped, *, unsubscribe_origin=None, commercial=False):
     reporting_error = False
     while not stopped.is_set():
         with mutations:
@@ -100,8 +102,9 @@ def serve(path, mutations, stopped, *, unsubscribe_origin=None):
                 break
             try:
                 now = int(time.time())
-                suite_campaigns.process_template_reviews(path, now, unsubscribe_origin=unsubscribe_origin)
-                process_due(path, now, unsubscribe_origin=unsubscribe_origin)
+                if not commercial:
+                    suite_campaigns.process_template_reviews(path, now, unsubscribe_origin=unsubscribe_origin)
+                process_due(path, now, unsubscribe_origin=unsubscribe_origin, commercial=commercial)
                 reporting_error = False
             except sqlite3.Error:
                 if not reporting_error:

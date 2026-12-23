@@ -93,9 +93,13 @@ def exercise(path, management, portal, codes):
         assert owner.post('/campaigns', 'request-review', id='segment-campaign')[0] == 303
     admin_page = operator.request(target)[1]
     assert 'Original subject' in admin_page and BASE in admin_page and LATER not in admin_page
+    assert '>Approve</button>' in admin_page and '>Reject</button>' in admin_page
+    assert 'Allow repeat use' not in admin_page and 'Review reason' not in admin_page
+    assert 'consent evidence reference' not in admin_page
+    assert auditor.post(target, 'campaign-review-changes', id='segment-campaign')[0] == 403
     assert auditor.post(target, 'campaign-review-approve', id='segment-campaign')[0] == 403
-    assert operator.post(target, 'campaign-review-changes', id='segment-campaign', reason='Update the subject.')[0] == 303
-    assert 'Update the subject.' in owner.request('/campaigns')[1]
+    assert operator.post(target, 'campaign-review-changes', id='segment-campaign')[0] == 303
+    assert 'Rejected' in owner.request('/campaigns')[1]
     assert owner.post('/campaigns', 'request-review', id='segment-campaign')[0] == 400
     assert revise('segment-campaign')[0] == 400
     assert owner.post('/templates', 'save', **(template | {'subject': 'Approved subject'}))[0] == 303

@@ -587,7 +587,7 @@ class SuiteAdminHandler(app.Handler):
                 + views.operation_button('ai-grant', 'Add credits'))
         workspace += customer_views.controls('AI draft credits', credit_form)
         review = suite_campaigns.review_queue(self.server.database, tenant['id'])
-        workspace += customer_views.review_panel(tenant['id'], session, review)
+        workspace += customer_views.review_panel(tenant['id'], session, review, commercial=self.server.commercial)
         return views.detail(data, session, message, result, workspace=workspace, commercial=self.server.commercial)
 
     def tenant_operation(self, tenant, form, session):
@@ -1179,15 +1179,19 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if operation == 'revise':
                 return suite_campaigns.revise_draft(self.server.database, tenant, session.account, form, commercial=commercial)
             if operation == 'request-review':
+                if commercial:
+                    return
                 return suite_campaigns.submit_review(self.server.database, tenant, form.get('id', ''), session.account,
                                                      unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'schedule':
-                return suite_scheduler.arm(self.server.database, tenant, session, form, unsubscribe_origin=self.server.unsubscribe_origin)
+                return suite_scheduler.arm(self.server.database, tenant, session, form,
+                                           unsubscribe_origin=self.server.unsubscribe_origin, commercial=commercial)
             if operation == 'hold':
                 suite_scheduler.check_manual_hold(self.server.database, tenant, form.get('id', ''))
+                approval = partial(suite_campaigns.require_approval, unsubscribe_origin=self.server.unsubscribe_origin,
+                                   automatic_actor=session.account if commercial else None)
                 return customer.apply(self.server.database, page, tenant, session.account, form,
-                                      enqueue=self.enqueue, approve_campaign=partial(suite_campaigns.require_approval,
-                                                                                   unsubscribe_origin=self.server.unsubscribe_origin))
+                                      enqueue=self.enqueue, approve_campaign=approval)
         return super().apply_operation(page, tenant, session, form)
 
     def do_POST(self):
@@ -2155,7 +2159,8 @@ def main():
                     worker.start()
                     stopped = Event()
                     scheduler = Thread(target=suite_scheduler.serve, args=(path, mutations, stopped),
-                                       kwargs={'unsubscribe_origin': portal.unsubscribe_origin}, name='campaign-scheduler')
+                                       kwargs={'unsubscribe_origin': portal.unsubscribe_origin, 'commercial': args.commercial},
+                                       name='campaign-scheduler')
                     scheduler.start()
                     inbox = None
                     if payment_provider:
