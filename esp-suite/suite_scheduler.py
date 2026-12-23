@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from functools import partial
+import secrets
 import sqlite3
 import time
 
@@ -24,12 +25,37 @@ INDEX = 'CREATE INDEX suite_campaigns_due ON customer_campaigns (scheduled_at,te
 BATCH = 16
 
 
+def require_manager(db, tenant, account, revision):
+    actor = db.execute("""SELECT 1 FROM customer_members m JOIN staff s ON s.id=m.account
+                          JOIN v18_tenants t ON t.id=m.tenant AND t.active=1
+                          WHERE m.tenant=? AND m.account=? AND s.active=1 AND s.surface='customer'
+                            AND s.role='admin' AND s.revision=?""", (tenant, account, revision)).fetchone()
+    if not actor:
+        raise ValueError('The owner’s scheduling authorization changed.')
+
+
+def workspace_credential(db, tenant, session):
+    require_manager(db, tenant, session.account, session.revision)
+    # Late delivery checks need a revocable tenant identity. A NULL hash can
+    # never authenticate an external API request. The caller holds BEGIN IMMEDIATE.
+    row = db.execute("""SELECT id,tenant,channel FROM v18_credentials WHERE tenant=? AND channel='api'
+                        AND keyhash IS NULL AND active=1 AND revoked_at IS NULL""", (tenant,)).fetchone()
+    if row:
+        return row
+    ident = secrets.token_hex(16)
+    db.execute("""INSERT INTO v18_credentials(id,tenant,channel,keyhash,active,created_at)
+                  VALUES(?,?,'api',NULL,1,?)""", (ident, tenant, int(time.time())))
+    admin.audit(db, tenant, 'workspace_campaign_identity', 'created')
+    return {'id': ident, 'tenant': tenant, 'channel': 'api'}
+
+
 def arm(path, tenant, session, form, *, unsubscribe_origin=None, commercial=False):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         suite_campaigns.require_approval(db, tenant, form.get('id', ''), unsubscribe_origin=unsubscribe_origin,
                                         automatic_actor=session.account if commercial else None)
-        credential = customer.require_api_key(db, tenant, form.get('key', ''))
+        credential = (workspace_credential(db, tenant, session) if commercial
+                      else customer.require_api_key(db, tenant, form.get('key', '')))
         customer.schedule_campaign(db, tenant, form)
         db.execute('''INSERT INTO suite_schedules VALUES (?,?,?,?,?,NULL)
                       ON CONFLICT(tenant,campaign) DO UPDATE SET credential=excluded.credential,
@@ -59,12 +85,7 @@ def active_authority(db, schedule):
                             (schedule['credential'], schedule['tenant'])).fetchone()
     if credential is None:
         raise ValueError('The workspace or scheduled API key is inactive.')
-    actor = db.execute('''SELECT 1 FROM customer_members m JOIN staff s ON s.id=m.account
-                          WHERE m.tenant=? AND m.account=? AND s.active=1 AND s.surface='customer'
-                            AND s.role='admin' AND s.revision=?''',
-                       (schedule['tenant'], schedule['actor'], schedule['actor_revision'])).fetchone()
-    if actor is None:
-        raise ValueError('The owner’s scheduling authorization changed.')
+    require_manager(db, schedule['tenant'], schedule['actor'], schedule['actor_revision'])
     return credential
 
 

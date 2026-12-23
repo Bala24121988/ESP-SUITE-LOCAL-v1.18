@@ -1190,6 +1190,13 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 suite_scheduler.check_manual_hold(self.server.database, tenant, form.get('id', ''))
                 approval = partial(suite_campaigns.require_approval, unsubscribe_origin=self.server.unsubscribe_origin,
                                    automatic_actor=session.account if commercial else None)
+                if commercial:
+                    with closing(model.admin.connect(self.server.database)) as db, db:
+                        db.execute('BEGIN IMMEDIATE')
+                        credential = suite_scheduler.workspace_credential(db, tenant, session)
+                        reserve = partial(suite_messages.queue_template, db, credential,
+                                          unsubscribe_origin=self.server.unsubscribe_origin)
+                        return customer.process_campaign(db, tenant, form, reserve=reserve, approve_campaign=approval)
                 return customer.apply(self.server.database, page, tenant, session.account, form,
                                       enqueue=self.enqueue, approve_campaign=approval)
         return super().apply_operation(page, tenant, session, form)

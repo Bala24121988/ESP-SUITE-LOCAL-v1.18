@@ -37,6 +37,8 @@ The checks cover tenant boundaries, roles, required consent, late suppression, c
 
 ### Reduce repeat approvals
 
+Signed-in commercial workspace managers queue and schedule campaigns with their existing session. The scheduler rechecks the manager's membership and account revision when a campaign is due. External APIs require their own credentials.
+
 Commercial workspaces automatically record the campaign decision when the customer queues or schedules a draft. This applies to first sends, repeat campaigns and previously pending requests. There is no manual submission or review timer. Rejected campaigns require revision. Sender verification, consent, suppression, credential checks and quotas still apply at reservation and dispatch. Saving a draft alone never sends it.
 
 #### Pilot review controls
