@@ -80,10 +80,15 @@ def dns_provider_picker(offers):
             actions = ''.join(
                 f'<li><a href="{esc(url)}" rel="noreferrer">{esc(name)}</a></li>'
                 for name, url in links)
-            body = f'<p>Choose a sending domain to open {esc(provider)} for approval.</p><ul>{actions}</ul>'
+            body = (f'<p>Choose your sending domain, then sign in at {esc(provider)} and approve the records. '
+                    f'ESP will verify them automatically.</p><ul>{actions}</ul>')
+        elif provider == 'Hostinger':
+            body = ('<p>Hostinger sign-in is unavailable for these domains. '
+                    'ESP needs approval from Hostinger to add records automatically.</p>')
         else:
             body = '<p>No sending domain currently has an approval link for this provider.</p>'
-        choices.append(f'<details name="dns-provider"><summary>{esc(provider)}</summary>{body}</details>')
+        status = 'Available' if links else 'Unavailable'
+        choices.append(f'<details name="dns-provider"><summary>{esc(provider)} — {status}</summary>{body}</details>')
     return ('<button class="primary" type="button" popovertarget="dns-providers">Add records to host</button>'
             '<div id="dns-providers" class="editor-dialog" popover role="dialog" aria-labelledby="dns-provider-title">'
             '<h3 id="dns-provider-title">Choose your DNS provider</h3>' + ''.join(choices)

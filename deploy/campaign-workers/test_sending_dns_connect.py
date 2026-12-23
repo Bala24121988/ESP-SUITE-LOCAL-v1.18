@@ -1,6 +1,7 @@
 """Offline provider handoff regression with a disposable signer and DNS fixtures."""
 import base64
 import hashlib
+import html
 import json
 from pathlib import Path
 import subprocess
@@ -59,8 +60,11 @@ class ProviderApproval(unittest.TestCase):
                 return sending_dns_panel(tenant, domains, root, can_manage=manager)
             self.assertIn('Add records to host', render())
             self.assertIn('Ready for approval at Example DNS', render())
-            self.assertIn('<summary>Hostinger</summary>', render())
-            self.assertIn('</a></li>', render())
+            self.assertIn('<summary>Hostinger — Unavailable</summary>', render())
+            self.assertIn('Hostinger sign-in is unavailable', render())
+            self.assertIn('<summary>Example DNS — Available</summary>', render())
+            self.assertIn(f'href="{html.escape(link["url"])}" rel="noreferrer">{name}</a>', render())
+            self.assertNotIn('type="password"', render())
             self.assertNotIn('Add records to host', render(manager=False))
             self.assertNotIn(link['provider'], render(manager=False))
             self.assertNotIn(link['provider'], render('other'))
