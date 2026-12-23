@@ -1194,6 +1194,14 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                     with closing(model.admin.connect(self.server.database)) as db, db:
                         db.execute('BEGIN IMMEDIATE')
                         credential = suite_scheduler.workspace_credential(db, tenant, session)
+                        if form.get('from_paused') == '1':
+                            # Disarm the old schedule only if this send commits successfully.
+                            args = (tenant, form.get('id', ''))
+                            changed = db.execute("""UPDATE customer_campaigns SET state='draft', scheduled_at=NULL
+                                                    WHERE tenant=? AND id=? AND state='paused'""", args)
+                            if changed.rowcount != 1:
+                                raise ValueError('Campaign status changed. Refresh the campaign list.')
+                            db.execute('DELETE FROM suite_schedules WHERE tenant=? AND campaign=?', args)
                         reserve = partial(suite_messages.queue_template, db, credential,
                                           unsubscribe_origin=self.server.unsubscribe_origin)
                         return customer.process_campaign(db, tenant, form, reserve=reserve, approve_campaign=approval)

@@ -41,11 +41,17 @@ def form(path, session, fields, buttons):
     return f'<form class="operation" method="post" action="{path}">{token(session.csrf)}{fields}{buttons}</form>'
 
 
-def table(columns, rows, empty, *, stack=True):
+def table(columns, rows, empty, *, stack=True, inline_actions=False):
     header = ''.join(f'<th scope="col">{esc(value)}</th>' for value in columns)
     # data-label lets narrow screens stack each row as label/value pairs instead of scrolling sideways.
     cell = (lambda label, value: f'<td data-label="{esc(label)}">{value}</td>') if stack else (lambda label, value: f'<td>{value}</td>')
-    body = ''.join(f'<tr>{"".join(cell(label, value) for label, value in zip(columns, values))}</tr>' for values in rows)
+    def render_row(values):
+        cells = ''.join(cell(label, value) for label, value in zip(columns, values))
+        if inline_actions and values[-1]:
+            return (f'<tr>{cells}</tr><tr class="campaign-controls"><td data-label="" '
+                    f'colspan="{len(columns)}">{values[-1]}</td></tr>')
+        return f'<tr>{cells}</tr>'
+    body = ''.join(render_row(values) for values in rows)
     if not body:
         body = f'<tr><td class="table-empty" colspan="{len(columns)}">{esc(empty)}</td></tr>'
     return f'{views.table_region(", ".join(columns) + " table", stack=stack)}<table><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>'
@@ -802,15 +808,15 @@ def campaigns(data, session, integrated=False, *, commercial=False):
             fields = hidden('id', row['id'])
             if approved and commercial:
                 immediate = ''
-                if row['state'] == 'draft':
-                    immediate = form('/campaigns', session, fields, operation_button('hold', 'Send now', 'primary'))
+                if row['state'] in ('draft', 'paused'):
+                    send_fields = fields + (hidden('from_paused', '1') if row['state'] == 'paused' else '')
+                    immediate = form('/campaigns', session, send_fields, operation_button('hold', 'Send now', 'primary'))
                 timing = fields + input_field('Date and time', 'scheduled_at', 16, field_type='datetime-local')
                 timing += (f'<label>Time zone<select name="time_zone" data-zone-key="{zone_key}" required>'
                            '<option value="UTC">UTC</option></select></label>')
                 schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
                 later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
-                action = (f'<div class="campaign-delivery">{immediate}<details>'
-                          f'<summary class="button quiet">{later}</summary>{schedule}</details></div>')
+                action = f'{immediate}<details><summary class="button quiet">{later}</summary>{schedule}</details>'
             elif approved:
                 if row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
                     label = 'Queue held campaign' if integrated else 'Simulate campaign'
@@ -832,7 +838,8 @@ def campaigns(data, session, integrated=False, *, commercial=False):
 value="{esc(row['name'])}" required></label><label>Revised sender<input name="sender" type="email" maxlength="254"
 value="{esc(row['sender'])}" required></label>'''
                 revision += template_select(revisions, 'Revised template', row['template'])
-                action += '<details><summary>Revise draft</summary>' + form('/campaigns', session, revision,
+                style = ' class="button quiet"' if commercial else ''
+                action += f'<details><summary{style}>Revise draft</summary>' + form('/campaigns', session, revision,
                                                                             operation_button('revise', 'Save revised draft')) + '</details>'
         label = context.get('audiences', {}).get(row['id'], list_names.get(row['list']))
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
@@ -840,11 +847,18 @@ value="{esc(row['sender'])}" required></label>'''
         if commercial and scheduled:
             scheduled = f'<div class="campaign-time" data-zone-key="{zone_key}">{scheduled}</div>'
         if row['state'] == 'paused' and schedules.get(row['id']):
-            scheduled += f'<small>{esc(schedules[row["id"]])}</small>'
+            reason = schedules[row['id']]
+            if commercial and reason == 'Sender domain not verified':
+                domain = row['sender'].rsplit('@', 1)[-1]
+                reason = f'{domain} is unverified. Use Revise draft to change the sender or verify the domain in Sending.'
+            scheduled += f'<small>{esc(reason)}</small>'
         elif integrated and row['state'] == 'scheduled':
             label = 'Automatic queueing armed' if row['id'] in schedules else 'Manual schedule'
             scheduled += f'<small>{label}</small>'
-        if action:
+        if action and commercial:
+            action = (f'<div class="campaign-delivery" role="group" '
+                      f'aria-label="Actions for {esc(row["name"])}">{action}</div>')
+        elif action:
             ident = 'campaign-' + re.sub(r'[^A-Za-z0-9_-]', '-', row['id'])
             dialogs.append(modal(ident, 'Manage ' + row['name'], f'<div class="modal-body manage-body">{action}</div>', wide=True))
             action = (f'<a class="button quiet" href="#{ident}">Manage<span class="sr-only"> {esc(row["name"])}</span></a>')
@@ -857,7 +871,8 @@ value="{esc(row['sender'])}" required></label>'''
                       views.badge(state, CAMPAIGN_TONES.get(row['state'], 'neutral')) + review_details, scheduled, action))
     can_create = session.can_manage and revisions
     if items:
-        listing = table(('Campaign', 'Audience', 'Subject', 'Revision', 'State', 'Schedule', 'Actions'), items, 'No campaigns.')
+        columns = ('Campaign', 'Audience', 'Subject', 'Revision', 'State', 'Schedule')
+        listing = table(columns if commercial else (*columns, 'Actions'), items, 'No campaigns.', inline_actions=commercial)
         content = f'<section class="panel">{listing}</section>' + ''.join(dialogs)
     elif revisions:
         action = open_button('create-campaign', 'Create campaign') if can_create else ''

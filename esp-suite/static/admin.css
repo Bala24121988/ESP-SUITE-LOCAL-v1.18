@@ -1250,12 +1250,21 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
 .manage-body > .operation + .operation, .manage-body > details:not(.confirm) { padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .manage-body > details:not(.confirm) > summary { cursor: pointer; font-weight: var(--weight-semibold); }
 .campaign-delivery { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-3); }
-.campaign-delivery details { min-width: 0; flex: 1 1 135px; }
+.stack-on-phone .campaign-controls td { display: table-cell; white-space: normal; }
+.campaign-delivery > .operation { margin: 0; }
+.campaign-delivery details { min-width: 0; }
+.campaign-delivery > details[open] { flex-basis: 100%; }
+.campaign-delivery .confirm-pop { position: static; margin-top: var(--space-2); width: auto; box-shadow: none; }
 .campaign-delivery summary { cursor: pointer; }
 .campaign-delivery details[open] .operation { margin-top: var(--space-3); }
 .campaign-delivery :is(input, select) { width: 100%; min-width: 0; }
 .campaign-delivery label { min-width: 0; }
-.campaign-delivery + .operation { margin-top: var(--space-4); }
+@media (max-width: 600px) {
+  .stack-on-phone .campaign-controls td { display: block; }
+  .campaign-delivery { gap: var(--space-2); }
+  .campaign-delivery > details[open] .operation { flex-direction: column; align-items: stretch; }
+  .campaign-delivery > details[open] label { flex: auto; }
+}
 
 /* 20 Surveys: builder, results and the public survey form (ENG-059) ----- */
 .breadcrumb-link { display: inline-block; margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--weight-semibold); text-decoration: none; }
