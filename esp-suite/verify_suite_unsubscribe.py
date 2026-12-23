@@ -117,6 +117,19 @@ def exercise(path, server, context, code):
         assert db.execute('SELECT COUNT(*) FROM v18_optout').fetchone()[0] == 3
 
     form = b'List-Unsubscribe=One-Click'
+    with closing(model.admin.connect(path)) as db, db:
+        for tenant in (TENANT, 'papertrail'):
+            for ident in ('news', 'offers'):
+                db.execute('INSERT INTO customer_lists VALUES (?,?,?)', (tenant, ident, ident))
+                db.execute('INSERT INTO customer_list_members VALUES (?,?,?)', (tenant, ident, ADDRESS))
+        db.execute('INSERT INTO customer_list_members VALUES (?,?,?)', (TENANT, 'news', SECOND))
+        assert first_path + '/confirm' in message(db, 'manual-release').get_body(('plain',)).get_content()
+    assert operate(server, context, cookie, '/campaigns', operation='draft', id='mixed', name='Mixed',
+                   sender=SENDER, list='news', template='email-template') == 303
+    assert operate(server, context, cookie, '/campaigns', operation='schedule', id='mixed',
+                   scheduled_at=due, key=key['secret']) == 303
+    status, _, page = callback(server, context, first_path + '/confirm')
+    assert status == 200 and b'>Unsubscribe</button>' in page
     status, headers, _ = callback(server, context, first_path)
     assert status == 405 and headers['Allow'] == 'POST'
     assert callback(server, context, first_path, body=b'List-Unsubscribe=Wrong')[0] == 400
@@ -129,6 +142,15 @@ def exercise(path, server, context, code):
     status, headers, body = callback(server, context, first_path, body=form)
     assert status == 204 and headers['Referrer-Policy'] == 'no-referrer' and body == b''
     assert callback(server, context, first_path, body=form)[0] == 204
+    assert suite_scheduler.process_due(path, scheduled, unsubscribe_origin=server.unsubscribe_origin) == 1
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute('SELECT tenant FROM customer_list_members WHERE recipient=?', (ADDRESS,)).fetchall()[0][0] == 'papertrail'
+        assert not db.execute('SELECT 1 FROM customer_list_members WHERE tenant=? AND recipient=?', (TENANT, ADDRESS)).fetchone()
+        assert message(db, 'mixed')['To'] == SECOND
+        assert not db.execute("""SELECT 1 FROM customer_campaign_recipients WHERE tenant=? AND campaign='mixed'
+                                 AND recipient=? AND submission IS NOT NULL""", (TENANT, ADDRESS)).fetchone()
+    status, _, page = callback(server, context, second_path + '/confirm', body=form, extra={'Cookie': cookie})
+    assert status == 200 and b'removed from this sender' in page
     multipart = (b'--fixture\r\nContent-Disposition: form-data; name="List-Unsubscribe"\r\n\r\nOne-Click\r\n'
                  b'--fixture--\r\n')
     assert callback(server, context, second_path, body=multipart,
@@ -147,7 +169,7 @@ def exercise(path, server, context, code):
                    name='Blocked', sender=SENDER, recipient=ADDRESS, template='email-template') == 303
     assert operate(server, context, cookie, '/campaigns', operation='hold', id='blocked-after-optout', key=key['secret']) == 400
     with closing(model.admin.connect(path)) as db:
-        assert db.execute("SELECT COUNT(*) FROM v18_submissions s JOIN suite_message_data m ON m.submission=s.id").fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM v18_submissions s JOIN suite_message_data m ON m.submission=s.id").fetchone()[0] == 5
         assert db.execute("SELECT COUNT(*) FROM v18_dispatch WHERE attempts>0").fetchone()[0] == 0
 
 

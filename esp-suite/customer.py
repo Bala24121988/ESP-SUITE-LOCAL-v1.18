@@ -324,8 +324,15 @@ def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None, r
 
 def record_campaign(db, campaign, stamp, *, reserve=None, key=None):
     tenant = campaign['tenant']
-    recipients = db.execute('SELECT recipient FROM customer_campaign_recipients WHERE tenant=? AND campaign=?',
-                            (tenant, campaign['id'])).fetchall()
+    # Preserve the original audience for reporting, but skip subsequent opt-outs.
+    recipients = db.execute('''SELECT r.recipient FROM customer_campaign_recipients r
+                               WHERE r.tenant=? AND r.campaign=? AND NOT EXISTS (
+                                   SELECT 1 FROM v18_optout o JOIN suppressions s
+                                   ON s.tenant=o.tenant AND s.recipient=o.recipient
+                                   WHERE o.tenant=r.tenant AND o.recipient=r.recipient AND o.used_at IS NOT NULL
+                               )''', (tenant, campaign['id'])).fetchall()
+    if not recipients:
+        raise ValueError('No recipients remain after unsubscribes.')
     for row in recipients:
         address = row['recipient']
         if reserve:

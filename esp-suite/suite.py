@@ -1300,6 +1300,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if url.path.startswith('/subscribe/'):
             return self.signup_page()
         if url.path.startswith('/unsubscribe/'):
+            if (self.allowed_host() and self.server.unsubscribe_origin and self.path.endswith('/confirm')
+                    and one_click.ROUTE.fullmatch(self.path.removesuffix('/confirm'))):
+                return self.unsubscribe_page()
             return self.unsubscribe_reply(HTTPStatus.METHOD_NOT_ALLOWED if self.allowed_host()
                                           and self.server.unsubscribe_origin and one_click.ROUTE.fullmatch(self.path)
                                           else HTTPStatus.NOT_FOUND)
@@ -1772,15 +1775,27 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             self.send_header('Allow', 'POST')
         self.end_headers()
 
+    def unsubscribe_page(self, *, completed=False):
+        title = 'You’re unsubscribed' if completed else 'Unsubscribe from campaign emails'
+        body = ('<p>You have been removed from this sender’s mailing lists.</p>' if completed else
+                '<p>Stop receiving campaign emails from this workspace.</p>'
+                '<form method="post"><button class="primary" name="List-Unsubscribe" '
+                'value="One-Click">Unsubscribe</button></form>')
+        return self.reply(HTTPStatus.OK, f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>{title}</title><link rel="stylesheet" href="/static/admin.css"></head>
+<body><main class="login panel"><h1>{title}</h1>{body}</main></body></html>''')
+
     def unsubscribe(self):
-        route = one_click.ROUTE.fullmatch(self.path)
+        browser = self.path.endswith('/confirm')
+        route = one_click.ROUTE.fullmatch(self.path.removesuffix('/confirm'))
         if not route or not self.server.unsubscribe_origin or not self.allowed_host():
             return self.unsubscribe_reply(HTTPStatus.NOT_FOUND)
         lengths = self.headers.get_all('Content-Length') or []
         content_types = self.headers.get_all('Content-Type') or []
         if (len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,5}', lengths[0])
                 or not 0 < int(lengths[0]) <= one_click.MAX_BODY or len(content_types) != 1
-                or self.headers.get_all('Transfer-Encoding') or self.headers.get_all('Cookie')
+                or self.headers.get_all('Transfer-Encoding') or (not browser and self.headers.get_all('Cookie'))
                 or self.headers.get_all('Authorization')):
             return self.unsubscribe_reply(HTTPStatus.BAD_REQUEST)
         try:
@@ -1794,6 +1809,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.unsubscribe_reply(HTTPStatus.BAD_REQUEST)
         except (OSError, sqlite3.Error):
             return self.unsubscribe_reply(HTTPStatus.SERVICE_UNAVAILABLE)
+        if browser:
+            return self.unsubscribe_page(completed=True)
         return self.unsubscribe_reply(HTTPStatus.NO_CONTENT)
 
     def message_submission(self):
