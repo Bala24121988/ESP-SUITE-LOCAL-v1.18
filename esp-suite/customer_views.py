@@ -788,19 +788,28 @@ def campaigns(data, session, integrated=False, *, commercial=False):
             review_label = '' if approved else 'Rejected'
         if session.can_manage and row['state'] in ('draft', 'scheduled', 'paused'):
             fields = hidden('id', row['id'])
-            if approved and row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
-                label = 'Queue campaign' if commercial else 'Queue held campaign' if integrated else 'Simulate campaign'
-                queue_fields = fields if commercial else fields + input_field('API key', 'key', 128, field_type='password')
-                action = form('/campaigns', session, queue_fields,
-                              operation_button('hold' if integrated else 'simulate', label, 'primary'))
+            if approved and commercial:
+                immediate = ''
+                if row['state'] == 'draft':
+                    immediate = form('/campaigns', session, fields, operation_button('hold', 'Send now', 'primary'))
+                timing = fields + input_field('Date and time (UTC)', 'scheduled_at', 16, field_type='datetime-local')
+                schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
+                later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
+                action = (f'<div class="campaign-delivery">{immediate}<details>'
+                          f'<summary class="button quiet">{later}</summary>{schedule}</details></div>')
+            elif approved:
+                if row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
+                    label = 'Queue held campaign' if integrated else 'Simulate campaign'
+                    queue_fields = fields + input_field('API key', 'key', 128, field_type='password')
+                    action = form('/campaigns', session, queue_fields,
+                                  operation_button('hold' if integrated else 'simulate', label, 'primary'))
+                schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
+                if integrated:
+                    schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
+                action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if row['state'] == 'scheduled':
                 action += form('/campaigns', session, fields, operation_button('pause', 'Pause schedule'))
             action += form('/campaigns', session, fields, operation_button('cancel', 'Cancel campaign', 'danger-text'))
-            schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
-            if integrated and not commercial:
-                schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
-            if approved:
-                action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if integrated and row['state'] in ('draft', 'paused'):
                 if not commercial and (not review or (review['state'] == 'changes' and not review['reason'])
                                        or (approved and review['reviewed_by'] is None)):

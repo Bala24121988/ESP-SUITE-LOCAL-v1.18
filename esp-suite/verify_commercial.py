@@ -134,7 +134,9 @@ def verify_held_workflow(path, tenant, owner, rival):
     portal.server.pilot = False
     data = portal.page_data('/campaigns', tenant)
     page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
-    assert 'Request approval' not in page and 'Queue campaign' in page and 'Set schedule' in page
+    assert 'Request approval' not in page and 'Queue campaign' not in page
+    assert 'value="hold">Send now</button>' in page and '>Send later</summary>' in page
+    assert 'Date and time (UTC)' in page and 'value="schedule">Schedule</button>' in page
     assert 'name="key"' not in page and 'API key' not in page
     queue = {'operation': 'hold', 'id': 'campaign'}
     stale = SimpleNamespace(account=owner, revision=session.revision + 1)
