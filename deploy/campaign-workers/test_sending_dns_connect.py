@@ -1,7 +1,6 @@
 """Offline provider handoff regression with a disposable signer and DNS fixtures."""
 import base64
 import hashlib
-import html
 import json
 from pathlib import Path
 import subprocess
@@ -56,33 +55,25 @@ class ProviderApproval(unittest.TestCase):
             record['connect'] = link
             path = root / hashlib.sha256(('owner\0' + name).encode()).hexdigest()
             path.write_text(json.dumps(record))
-            def render(tenant='owner', manager=True):
-                return sending_dns_panel(tenant, domains, root, can_manage=manager)
-            self.assertIn('Add records to host', render())
-            self.assertIn('Ready for approval at Example DNS', render())
-            self.assertIn('<summary>Hostinger — Unavailable</summary>', render())
-            self.assertIn('Hostinger sign-in is unavailable', render())
-            self.assertIn('<summary>Example DNS — Available</summary>', render())
-            self.assertIn(f'href="{html.escape(link["url"])}" rel="noreferrer">{name}</a>', render())
-            self.assertNotIn('type="password"', render())
-            self.assertNotIn('Add records to host', render(manager=False))
-            self.assertNotIn(link['provider'], render(manager=False))
-            self.assertNotIn(link['provider'], render('other'))
+            def render(tenant='owner'):
+                return sending_dns_panel(tenant, domains, root)
+
+            page = render()
+            self.assertNotIn('Add records to host', page)
+            self.assertNotIn('Automatic DNS setup', page)
+            self.assertNotIn(link['provider'], page)
+            self.assertIn('postal-verification abc', page)
+            self.assertIn('v=DKIM1; p=abc+/=', page)
+            self.assertEqual(page.count('data-copy='), 6)
+            self.assertNotIn('postal-verification abc', render('other'))
+            self.assertIn('Waiting for the first DNS check', render('other'))
             record['checked'] -= 1000
             path.write_text(json.dumps(record))
-            self.assertNotIn(link['provider'], render())
-            self.assertIn('Waiting for an updated DNS check', render())
-            record['checked'] = int(time.time())
-            del record['connect']
-            path.write_text(json.dumps(record))
-            self.assertIn('Automatic DNS setup', render())
-            self.assertIn('Provider approval is currently unavailable', render())
-            self.assertIn('workspace manager', render(manager=False))
-            self.assertIn('Waiting for the first DNS check', render('other'))
+            self.assertIn('Refresh delayed', render())
             for row in record['records']:
                 row[3] = 'OK'
             path.write_text(json.dumps(record))
-            self.assertIn('All three records are verified', render())
+            self.assertEqual(render().count('>Verified<'), 3)
 
 
 if __name__ == '__main__':

@@ -1445,6 +1445,35 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
 .row-actions .operation { margin: 0; }
 .embed-body { margin: 0; background: transparent; }
 .embed-main { padding: var(--space-4); }
+
+/* Sending domains */
+.configuration-list > li:has(input[name="domain"]) > .operation + .operation { margin-top: 0; }
+.configuration-list > li:has(input[name="domain"]) > div:first-child { margin-right: auto; overflow-wrap: anywhere; }
+.dns-guide > summary { font-weight: 650; color: var(--brand-strong); cursor: pointer; }
+.dns-guide :is(ol, ul) { padding-left: 1.4em; margin-block: 12px; }
+.dns-guide li + li { margin-top: 8px; }
+.dns-records > p { margin: 6px 0; color: var(--text-secondary); line-height: 1.55; }
+.dns-records .section-head, .dns-domain > header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+}
+.dns-domain { margin: 20px 0; border: 1px solid var(--border); border-radius: 12px; }
+.dns-domain > header { padding: 14px 16px; border-radius: 12px 12px 0 0; background: var(--surface-sunken); }
+.dns-domain :is(h3, h4) { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.dns-domain small { color: var(--text-muted); }
+.dns-domain > p { padding: 16px; }
+.dns-record {
+  display: grid; grid-template-columns: 140px minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px; align-items: start; padding: 16px; border-top: 1px solid var(--divider);
+}
+.dns-purpose { display: grid; justify-items: start; gap: 8px; }
+.dns-record .copy-field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.dns-record .copy-field label { font-size: 12px; color: var(--text-secondary); }
+.dns-record .copy-row { flex-direction: row; }
+.dns-record .copy-row button { align-self: flex-start; }
+@media (max-width: 1080px) {
+  .dns-record { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .dns-purpose { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+}
 @media (max-width: 600px) {
   .copy-row { flex-direction: column; }
   .copy-row button { align-self: stretch; }

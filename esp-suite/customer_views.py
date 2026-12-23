@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 
 import suite_onboarding
 import suite_reports
+import suite_share
 from billing import plan_display_name
 from model import new_id
 from views import date, dollars, esc, notice, operation_button, token
@@ -53,7 +54,7 @@ def controls(title, content):
 
 
 def sending_dns_guide():
-    return controls('Connect your sending domain', '''
+    return '''<details class="panel form-panel dns-guide"><summary>How to connect your sending domain</summary>
 <ol>
 <li><strong>Choose your domain.</strong> For an address like hello@example.com, enter example.com under Sending domains and select <strong>Create TXT challenge</strong>.</li>
 <li><strong>Open the DNS provider that hosts your domain’s nameservers.</strong> It may be different from the company where you bought the domain. Keep this workspace open while you edit DNS.</li>
@@ -69,81 +70,48 @@ def sending_dns_guide():
 <li><a href="https://www.hostinger.com/support/1583664-how-to-manage-txt-records-at-hostinger/" target="_blank" rel="noopener noreferrer">Hostinger — manage TXT records in hPanel</a></li>
 <li><a href="https://www.namecheap.com/support/knowledgebase/article.aspx/317/2237/how-do-i-add-txtspfdkimdmarc-records-for-my-domain/" target="_blank" rel="noopener noreferrer">Namecheap — add TXT, SPF and DKIM records</a></li>
 <li><a href="https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/" target="_blank" rel="noopener noreferrer">Cloudflare — create a DNS record</a></li>
-</ul>''')
+</ul></details>'''
 
 
-def dns_provider_picker(offers):
-    choices = []
-    for provider in dict.fromkeys(['Hostinger', 'GoDaddy', 'Cloudflare', *offers]):
-        links = offers.get(provider, [])
-        if links:
-            actions = ''.join(
-                f'<li><a href="{esc(url)}" rel="noreferrer">{esc(name)}</a></li>'
-                for name, url in links)
-            body = (f'<p>Choose your sending domain, then sign in at {esc(provider)} and approve the records. '
-                    f'ESP will verify them automatically.</p><ul>{actions}</ul>')
-        elif provider == 'Hostinger':
-            body = ('<p>Hostinger sign-in is unavailable for these domains. '
-                    'ESP needs approval from Hostinger to add records automatically.</p>')
-        else:
-            body = '<p>No sending domain currently has an approval link for this provider.</p>'
-        status = 'Available' if links else 'Unavailable'
-        choices.append(f'<details name="dns-provider"><summary>{esc(provider)} — {status}</summary>{body}</details>')
-    return ('<button class="primary" type="button" popovertarget="dns-providers">Add records to host</button>'
-            '<div id="dns-providers" class="editor-dialog" popover role="dialog" aria-labelledby="dns-provider-title">'
-            '<h3 id="dns-provider-title">Choose your DNS provider</h3>' + ''.join(choices)
-            + '<button type="button" popovertarget="dns-providers" popovertargetaction="hide">Close</button></div>')
-
-
-def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *, can_manage=False):
+def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
     sections = []
-    offers = {}
     for domain in domains:
         if not domain['active'] or not domain['verified_at']:
             continue
         name = domain['domain']
         key = hashlib.sha256((tenant + '\0' + name).encode()).hexdigest()
-        setup = '<p>Waiting for the first DNS check.</p>'
         try:
             snapshot = json.loads((directory / key).read_text(encoding='utf-8'))
             if snapshot['domain'] != name:
                 raise ValueError('Domain mismatch')
-            rows = []
-            for purpose, host, value, status in snapshot['records']:
+            records = []
+            for index, (purpose, host, value, status) in enumerate(snapshot['records']):
                 status = 'Verified' if status == 'OK' else status
-                rows.append((esc(purpose), 'TXT', f'<code>{esc(host)}</code>',
-                             f'<textarea rows="2" readonly aria-label="{esc(purpose)} TXT value">{esc(value)}</textarea>',
-                             views.badge(esc(status), 'good' if status == 'Verified' else 'warning')))
+                badge = views.badge(esc(status), 'good' if status == 'Verified' else 'warning')
+                ident = f'dns-{len(sections)}-{index}'
+                host_field = suite_share.copy_field('Full DNS name', host, ident + '-name')
+                value_field = suite_share.copy_field('TXT value', value, ident + '-value', multiline=purpose == 'DKIM')
+                records.append(f'<section class="dns-record"><div class="dns-purpose"><h4>{esc(purpose)}</h4>'
+                               f'{badge}</div>{host_field}{value_field}</section>')
             checked = snapshot['checked']
             stamp = 'Last checked ' + date(checked)
             if time.time() - checked > 900:
-                stamp += ' · Refresh delayed. These are the last recorded results.'
-            details = table(('Purpose', 'Type', 'Full DNS name', 'Value', 'Last result'), rows, '') + f'<p>{stamp}</p>'
-            connect = snapshot.get('connect')
-            if len(rows) == 3 and all(record[3] in ('OK', 'Verified') for record in snapshot['records']):
-                setup = '<p>All three records are verified.</p>'
-            elif not can_manage:
-                setup = '<p>A workspace manager can start setup when provider approval is available.</p>'
-            elif not 0 <= time.time() - checked <= 900:
-                setup = '<p>Waiting for an updated DNS check before offering provider approval.</p>'
-            elif connect and connect['url'].startswith('https://'):
-                offers.setdefault(connect['provider'], []).append((name, connect['url']))
-                setup = f'<p>Ready for approval at {esc(connect["provider"])}.</p>'
-            else:
-                setup = '<p>Provider approval is currently unavailable for this domain. You can use the TXT records below.</p>'
+                stamp += ' ? Refresh delayed'
+            details = ''.join(records)
         except (OSError, ValueError, KeyError, TypeError):
+            stamp = 'Waiting for the first DNS check'
             details = '<p>Preparing DNS instructions. Refresh in a few minutes.</p>'
-        sections.append(f'<h3>{esc(name)}</h3><section class="panel"><h4>Automatic DNS setup</h4>{setup}</section>{details}')
+        sections.append(f'<section class="dns-domain"><header><h3>{esc(name)}</h3>'
+                        f'<small>{stamp}</small></header>{details}</section>')
     if not sections:
         return ''
-    picker = dns_provider_picker(offers) if can_manage else ''
-    return controls('Email authentication records', picker + '<p>Add Postal ownership and DKIM as separate TXT records. '
-        'Copy the entire DKIM value into one record. For SPF, look for a TXT value beginning with '
-        '<code>v=spf1</code> at the indicated host. If one exists, keep its existing senders and add the '
-        'listed <code>include:</code> before its final <code>all</code> mechanism. Otherwise, add the SPF '
-        'value shown as a new TXT record.</p>' + ''.join(sections)
-        + '<p>After saving, allow time for DNS changes to appear. ESP checks about every two minutes. '
-          'Refresh to see the latest result for each record.</p><a href="/sending">Refresh DNS results</a>')
+    return ('''<section class="panel form-panel dns-records">
+<div class="section-head"><h2>Email authentication records</h2>
+<a class="button quiet" href="/sending">Refresh DNS results</a></div>
+<p>Add Postal ownership and DKIM as separate TXT records. Copy the full DKIM key into one record.</p>
+<p>If SPF already exists, add the <code>include:</code> entry before the final <code>all</code> mechanism.
+Otherwise, add the SPF value below as a new TXT record.</p>'''
+            + ''.join(sections) + '<p>ESP checks DNS about every two minutes.</p></section>')
 
 
 def pilot_registration(message='', *, fields=None, code=None, registered=False, password_auth=False, commercial=False):
@@ -1189,9 +1157,9 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
         key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
                      '<p>API key setup opens when your sending requirements are complete.</p>')
-        records = sending_dns_panel(row['id'], domains, can_manage=session.can_manage) if commercial else ''
+        records = sending_dns_panel(row['id'], domains) if commercial else ''
         guide = sending_dns_guide() if commercial else ''
-        content = views.result_panel(result, commercial=commercial) + guide + domain_panel + records + key_panel
+        content = views.result_panel(result, commercial=commercial) + domain_panel + guide + records + key_panel
     elif path == '/billing':
         content = billing_page(payload, session, integrated)
     elif path == '/forms':

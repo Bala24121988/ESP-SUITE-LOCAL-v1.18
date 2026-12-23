@@ -672,7 +672,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return partial(suite_messages.queue_workspace_message, unsubscribe_origin=self.server.unsubscribe_origin)
 
     page_layout = staticmethod(suite_customer_layout)
-    page_scripts = {'/contacts': '/static/contacts-import.js', '/forms': '/static/share.js'}
+    page_scripts = {'/contacts': '/static/contacts-import.js', '/forms': '/static/share.js',
+                    '/sending': '/static/share.js'}
 
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
