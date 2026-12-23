@@ -559,11 +559,12 @@ class CustomerHandler(app.Handler):
         if workspace is None:
             return self.reply(HTTPStatus.FORBIDDEN)
         payload = self.page_data(page, workspace['id'])
-        script = self.page_scripts.get(page)
+        commercial = getattr(self.server, 'commercial', False)
+        script = self.page_scripts.get(page) if commercial or page != '/campaigns' else None
         return self.reply(status, ui.page(page, workspace, session, payload, message=message, result=result,
                                           layout_view=self.page_layout, integrated=self.restrict_inactive,
                                           password_auth=self.server.password_auth,
-                                          commercial=getattr(self.server, 'commercial', False), script=script,
+                                          commercial=commercial, script=script,
                                           **self.page_options(workspace)), script=bool(script))
 
     def page_options(self, workspace):
