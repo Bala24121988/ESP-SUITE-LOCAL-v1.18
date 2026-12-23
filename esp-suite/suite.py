@@ -673,7 +673,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     page_layout = staticmethod(suite_customer_layout)
     page_scripts = {'/contacts': '/static/contacts-import.js', '/forms': '/static/share.js',
-                    '/sending': '/static/share.js'}
+                    '/sending': '/static/share.js', '/campaigns': '/static/campaign-time.js'}
 
     def login_view(self, error=''):
         return views.login(error, layout=suite_customer_layout, signup=self.server.demo_signup, pilot=self.server.pilot,
@@ -1266,7 +1266,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if url.path in ('/terms', '/privacy') and self.allowed_host():
             title, content = suite_onboarding.policy(url.path)
             return self.reply(HTTPStatus.OK, suite_customer_layout(title, content))
-        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js','/static/survey-builder.js','/static/share.js') and self.allowed_host():
+        if url.path in ('/static/workspace-onboarding.js','/static/workspace-google.js','/static/contacts-import.js',
+                        '/static/survey-builder.js','/static/share.js','/static/campaign-time.js') and self.allowed_host():
             script = Path(__file__).resolve().parent / 'static' / url.path.rsplit('/',1)[-1]
             return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path == '/plans' and self.server.pilot:

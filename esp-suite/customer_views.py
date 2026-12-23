@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import time
+from functools import lru_cache
+from zoneinfo import available_timezones
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -767,6 +769,12 @@ def template_select(revisions, label='Template', selected=None, *, field='templa
     return f'<label>{esc(label)}<select name="{esc(field)}">{options}</select></label>'
 
 
+@lru_cache(maxsize=1)
+def campaign_zones():
+    return sorted(zone for zone in available_timezones()
+                  if '/' in zone and not zone.startswith(('right/', 'posix/')))
+
+
 def campaigns(data, session, integrated=False, *, commercial=False):
     rows, revisions, lists, *schedule_data = data
     schedules = schedule_data[0] if schedule_data else {}
@@ -788,19 +796,30 @@ def campaigns(data, session, integrated=False, *, commercial=False):
             review_label = '' if approved else 'Rejected'
         if session.can_manage and row['state'] in ('draft', 'scheduled', 'paused'):
             fields = hidden('id', row['id'])
-            if approved and row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
-                label = 'Queue campaign' if commercial else 'Queue held campaign' if integrated else 'Simulate campaign'
-                queue_fields = fields if commercial else fields + input_field('API key', 'key', 128, field_type='password')
-                action = form('/campaigns', session, queue_fields,
-                              operation_button('hold' if integrated else 'simulate', label, 'primary'))
+            if approved and commercial:
+                immediate = ''
+                if row['state'] == 'draft':
+                    immediate = form('/campaigns', session, fields, operation_button('hold', 'Send now', 'primary'))
+                timing = fields + input_field('Date and time', 'scheduled_at', 16, field_type='datetime-local')
+                timing += ('<label>Time zone<select name="time_zone" required>'
+                           '<option value="UTC">UTC</option></select></label>')
+                schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
+                later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
+                action = (f'<div class="campaign-delivery">{immediate}<details>'
+                          f'<summary class="button quiet">{later}</summary>{schedule}</details></div>')
+            elif approved:
+                if row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
+                    label = 'Queue held campaign' if integrated else 'Simulate campaign'
+                    queue_fields = fields + input_field('API key', 'key', 128, field_type='password')
+                    action = form('/campaigns', session, queue_fields,
+                                  operation_button('hold' if integrated else 'simulate', label, 'primary'))
+                schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
+                if integrated:
+                    schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
+                action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if row['state'] == 'scheduled':
                 action += form('/campaigns', session, fields, operation_button('pause', 'Pause schedule'))
             action += form('/campaigns', session, fields, operation_button('cancel', 'Cancel campaign', 'danger-text'))
-            schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
-            if integrated and not commercial:
-                schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
-            if approved:
-                action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if integrated and row['state'] in ('draft', 'paused'):
                 if not commercial and (not review or (review['state'] == 'changes' and not review['reason'])
                                        or (approved and review['reviewed_by'] is None)):
@@ -814,6 +833,8 @@ value="{esc(row['sender'])}" required></label>'''
         label = context.get('audiences', {}).get(row['id'], list_names.get(row['list']))
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
         scheduled = date(row['scheduled_at']) if row['scheduled_at'] else ''
+        if commercial and scheduled:
+            scheduled = f'<div class="campaign-time">{scheduled}</div>'
         if row['state'] == 'paused' and schedules.get(row['id']):
             scheduled += f'<small>{esc(schedules[row["id"]])}</small>'
         elif integrated and row['state'] == 'scheduled':
@@ -862,6 +883,8 @@ value="{esc(row['sender'])}" required></label>'''
         actions = open_button('create-campaign', 'Create campaign')
     elif session.can_manage and not revisions:
         actions = f'<a class="button primary" href="/templates/edit">{views.icon("layout")}Design an email</a>'
+    if commercial and session.can_manage:
+        content += f'<template id="campaign-zones">{esc(json.dumps(campaign_zones()))}</template>'
     return content, actions
 
 

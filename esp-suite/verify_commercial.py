@@ -134,7 +134,17 @@ def verify_held_workflow(path, tenant, owner, rival):
     portal.server.pilot = False
     data = portal.page_data('/campaigns', tenant)
     page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
-    assert 'Request approval' not in page and 'Queue campaign' in page and 'Set schedule' in page
+    assert 'Request approval' not in page and 'Queue campaign' not in page
+    assert 'value="hold">Send now</button>' in page and '>Send later</summary>' in page
+    assert 'name="time_zone"' in page and 'value="schedule">Schedule</button>' in page
+    assert 'Asia/Kolkata' in page and 'America/New_York' in page
+    convert = suite.customer.schedule_timestamp
+    assert convert('2026-12-23T22:01', 'Asia/Kolkata') == convert('2026-12-23T16:31', 'UTC')
+    for invalid in ('2026-03-08T02:30', '2026-11-01T01:30'):
+        with assertions.assertRaises(ValueError):
+            convert(invalid, 'America/New_York')
+    with assertions.assertRaises(ValueError):
+        convert('2026-12-23T22:01', 'Unknown/Zone')
     assert 'name="key"' not in page and 'API key' not in page
     queue = {'operation': 'hold', 'id': 'campaign'}
     stale = SimpleNamespace(account=owner, revision=session.revision + 1)
@@ -146,12 +156,15 @@ def verify_held_workflow(path, tenant, owner, rival):
     portal.apply_operation('/campaigns', tenant, session, queue)
     portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'repeat'})
     suite.suite_campaigns.submit_review(path, tenant, 'repeat', owner)
-    schedule = {'operation': 'schedule', 'id': 'repeat',
-                'scheduled_at': time.strftime('%Y-%m-%dT%H:%M', time.gmtime(time.time() + 3600))}
+    due_minute = (int(time.time()) + 3600) // 60 * 60
+    schedule = {'operation': 'schedule', 'id': 'repeat', 'time_zone': 'Asia/Kolkata',
+                'scheduled_at': time.strftime('%Y-%m-%dT%H:%M', time.gmtime(due_minute + 19800))}
     with assertions.assertRaisesRegex(ValueError, 'authorization'):
         portal.apply_operation('/campaigns', tenant, stale, schedule)
     portal.apply_operation('/campaigns', tenant, session, schedule)
     with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT scheduled_at FROM customer_campaigns WHERE tenant=? AND id='repeat'",
+                          (tenant,)).fetchone()[0] == due_minute
         assert db.execute("""SELECT count(*) FROM suite_campaign_reviews WHERE tenant=?
                              AND campaign IN ('campaign','repeat') AND state='approved'
                              AND reviewed_by IS NULL""", (tenant,)).fetchone()[0] == 2
