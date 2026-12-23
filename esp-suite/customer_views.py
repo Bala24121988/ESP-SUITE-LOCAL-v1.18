@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import time
+from functools import lru_cache
+from zoneinfo import available_timezones
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -767,6 +769,12 @@ def template_select(revisions, label='Template', selected=None, *, field='templa
     return f'<label>{esc(label)}<select name="{esc(field)}">{options}</select></label>'
 
 
+@lru_cache(maxsize=1)
+def campaign_zones():
+    return sorted(zone for zone in available_timezones()
+                  if '/' in zone and not zone.startswith(('right/', 'posix/')))
+
+
 def campaigns(data, session, integrated=False, *, commercial=False):
     rows, revisions, lists, *schedule_data = data
     schedules = schedule_data[0] if schedule_data else {}
@@ -792,7 +800,9 @@ def campaigns(data, session, integrated=False, *, commercial=False):
                 immediate = ''
                 if row['state'] == 'draft':
                     immediate = form('/campaigns', session, fields, operation_button('hold', 'Send now', 'primary'))
-                timing = fields + input_field('Date and time (UTC)', 'scheduled_at', 16, field_type='datetime-local')
+                timing = fields + input_field('Date and time', 'scheduled_at', 16, field_type='datetime-local')
+                timing += ('<label>Time zone<select name="time_zone" required>'
+                           '<option value="UTC">UTC</option></select></label>')
                 schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
                 later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
                 action = (f'<div class="campaign-delivery">{immediate}<details>'
@@ -823,6 +833,8 @@ value="{esc(row['sender'])}" required></label>'''
         label = context.get('audiences', {}).get(row['id'], list_names.get(row['list']))
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
         scheduled = date(row['scheduled_at']) if row['scheduled_at'] else ''
+        if commercial and scheduled:
+            scheduled = f'<div class="campaign-time">{scheduled}</div>'
         if row['state'] == 'paused' and schedules.get(row['id']):
             scheduled += f'<small>{esc(schedules[row["id"]])}</small>'
         elif integrated and row['state'] == 'scheduled':
@@ -871,6 +883,8 @@ value="{esc(row['sender'])}" required></label>'''
         actions = open_button('create-campaign', 'Create campaign')
     elif session.can_manage and not revisions:
         actions = f'<a class="button primary" href="/templates/edit">{views.icon("layout")}Design an email</a>'
+    if commercial and session.can_manage:
+        content += f'<template id="campaign-zones">{esc(json.dumps(campaign_zones()))}</template>'
     return content, actions
 
 

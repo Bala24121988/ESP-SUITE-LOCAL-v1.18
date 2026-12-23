@@ -15,6 +15,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import app
 import billing
@@ -348,14 +349,31 @@ def record_campaign(db, campaign, stamp, *, reserve=None, key=None):
     admin.audit(db, tenant, 'customer-campaign-processed', state)
 
 
-def schedule_campaign(db, tenant, form):
-    value = form.get('scheduled_at', '')
+def schedule_timestamp(value, zone_name):
     try:
-        when = int(datetime.strptime(value, '%Y-%m-%dT%H:%M').replace(tzinfo=timezone.utc).timestamp())
-    except (ValueError, OverflowError) as error:
-        raise ValueError('Choose a rehearsal date and time in UTC.') from error
+        local = datetime.strptime(value, '%Y-%m-%dT%H:%M')
+        if zone_name != 'UTC' and zone_name not in ui.campaign_zones():
+            raise ValueError
+        zone = timezone.utc if zone_name == 'UTC' else ZoneInfo(zone_name)
+        # Round-trip both offsets to detect skipped or repeated local times.
+        choices = set()
+        for fold in (0, 1):
+            instant = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+            if instant.astimezone(zone).replace(tzinfo=None) == local:
+                choices.add(instant)
+    except (ValueError, OverflowError, OSError, ZoneInfoNotFoundError) as error:
+        raise ValueError('Choose a valid date, time and time zone.') from error
+    if not choices:
+        raise ValueError('That time is skipped by a clock change. Choose a different time.')
+    if len(choices) > 1:
+        raise ValueError('That local time occurs twice. Select UTC and enter the intended UTC time.')
+    return int(choices.pop().timestamp())
+
+
+def schedule_campaign(db, tenant, form):
+    when = schedule_timestamp(form.get('scheduled_at', ''), form.get('time_zone', 'UTC'))
     if when <= time.time():
-        raise ValueError('Choose a future UTC time.')
+        raise ValueError('Choose a future date and time in the selected time zone.')
     updated = db.execute("UPDATE customer_campaigns SET state='scheduled',scheduled_at=? WHERE tenant=? AND id=? AND state IN ('draft','paused','scheduled')",
                          (when, tenant, form.get('id', '')))
     if not updated.rowcount:
