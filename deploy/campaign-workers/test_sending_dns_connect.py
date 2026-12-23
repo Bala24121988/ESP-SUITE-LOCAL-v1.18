@@ -57,7 +57,11 @@ class ProviderApproval(unittest.TestCase):
             path.write_text(json.dumps(record))
             def render(tenant='owner', manager=True):
                 return sending_dns_panel(tenant, domains, root, can_manage=manager)
-            self.assertIn('Add records to Example DNS', render())
+            self.assertIn('Add records to host', render())
+            self.assertIn('Ready for approval at Example DNS', render())
+            self.assertIn('<summary>Hostinger</summary>', render())
+            self.assertIn('</a></li>', render())
+            self.assertNotIn('Add records to host', render(manager=False))
             self.assertNotIn(link['provider'], render(manager=False))
             self.assertNotIn(link['provider'], render('other'))
             record['checked'] -= 1000

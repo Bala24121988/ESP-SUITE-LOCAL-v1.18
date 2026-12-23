@@ -72,8 +72,27 @@ def sending_dns_guide():
 </ul>''')
 
 
+def dns_provider_picker(offers):
+    choices = []
+    for provider in dict.fromkeys(['Hostinger', 'GoDaddy', 'Cloudflare', *offers]):
+        links = offers.get(provider, [])
+        if links:
+            actions = ''.join(
+                f'<li><a href="{esc(url)}" rel="noreferrer">{esc(name)}</a></li>'
+                for name, url in links)
+            body = f'<p>Choose a sending domain to open {esc(provider)} for approval.</p><ul>{actions}</ul>'
+        else:
+            body = '<p>No sending domain currently has an approval link for this provider.</p>'
+        choices.append(f'<details name="dns-provider"><summary>{esc(provider)}</summary>{body}</details>')
+    return ('<button class="primary" type="button" popovertarget="dns-providers">Add records to host</button>'
+            '<div id="dns-providers" class="editor-dialog" popover role="dialog" aria-labelledby="dns-provider-title">'
+            '<h3 id="dns-provider-title">Choose your DNS provider</h3>' + ''.join(choices)
+            + '<button type="button" popovertarget="dns-providers" popovertargetaction="hide">Close</button></div>')
+
+
 def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *, can_manage=False):
     sections = []
+    offers = {}
     for domain in domains:
         if not domain['active'] or not domain['verified_at']:
             continue
@@ -103,10 +122,8 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *
             elif not 0 <= time.time() - checked <= 900:
                 setup = '<p>Waiting for an updated DNS check before offering provider approval.</p>'
             elif connect and connect['url'].startswith('https://'):
-                setup = (f'<p><a class="button primary" href="{esc(connect["url"])}" rel="noreferrer">'
-                           f'Add records to {esc(connect["provider"])}</a></p>'
-                           '<p>Sign in at your DNS provider and approve these records. '
-                           'ESP checks the published records automatically.</p>')
+                offers.setdefault(connect['provider'], []).append((name, connect['url']))
+                setup = f'<p>Ready for approval at {esc(connect["provider"])}.</p>'
             else:
                 setup = '<p>Provider approval is currently unavailable for this domain. You can use the TXT records below.</p>'
         except (OSError, ValueError, KeyError, TypeError):
@@ -114,7 +131,8 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *
         sections.append(f'<h3>{esc(name)}</h3><section class="panel"><h4>Automatic DNS setup</h4>{setup}</section>{details}')
     if not sections:
         return ''
-    return controls('Email authentication records', '<p>Add Postal ownership and DKIM as separate TXT records. '
+    picker = dns_provider_picker(offers) if can_manage else ''
+    return controls('Email authentication records', picker + '<p>Add Postal ownership and DKIM as separate TXT records. '
         'Copy the entire DKIM value into one record. For SPF, look for a TXT value beginning with '
         '<code>v=spf1</code> at the indicated host. If one exists, keep its existing senders and add the '
         'listed <code>include:</code> before its final <code>all</code> mechanism. Otherwise, add the SPF '
