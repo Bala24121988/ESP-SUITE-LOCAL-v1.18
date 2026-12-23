@@ -434,6 +434,9 @@ def main():
         assert 'Save mailing address' not in client.page('/')
         status, _, challenge = client.post('/sending', operation='domain-challenge', domain='example.org')
         assert status == 200 and 'esp-verification=' in challenge
+        assert client.post('/sending', operation='domain-delete', domain='example.org')[0] == 303
+        assert 'value="example.org"' not in client.page('/sending')
+        assert client.post('/sending', operation='domain-challenge', domain='example.org')[0] == 200
         with closing(model.admin.connect(path)) as db, db:
             db.execute("INSERT INTO v18_domains VALUES (?,?,?, ?,1)", (tenant,'example.org','fixture-proof',int(time.time())))
         client.page('/')

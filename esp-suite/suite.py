@@ -706,7 +706,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def edit_blocked(self, workspace, page, form):
         if self.exploring(workspace):
-            if self.server.commercial and page == '/sending' and form.get('operation') in ('domain-challenge', 'domain-verify'):
+            if self.server.commercial and page == '/sending' and form.get('operation') in (
+                    'domain-challenge', 'domain-verify', 'domain-delete'):
                 return ''
             if page in ('/sending', '/billing') or (page, form.get('operation')) in TRIAL_LOCKED:
                 if self.server.commercial:

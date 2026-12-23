@@ -110,6 +110,8 @@ def exercise(server):
     assert action('credential-revoke', credential=replacement)[0] == 303
     assert action('suspend')[0] == 303
     assert action('domain-disable', domain=domain)[0] == 303
+    assert action('domain-delete', domain=domain)[0] == 303
+    assert domain not in request(tenant)[2]
 
     admin_cookie = cookie
     _, headers, _ = request('/login', fields={'code': 'synthetic auditor code'}, signed_in=False)

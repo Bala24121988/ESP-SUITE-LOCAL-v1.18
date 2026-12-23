@@ -1,6 +1,7 @@
 """Offline provider handoff regression with a disposable signer and DNS fixtures."""
 import base64
 import hashlib
+import html
 import json
 from pathlib import Path
 import subprocess
@@ -57,12 +58,31 @@ class ProviderApproval(unittest.TestCase):
             path.write_text(json.dumps(record))
             def render(tenant='owner', manager=True):
                 return sending_dns_panel(tenant, domains, root, can_manage=manager)
-            self.assertIn('Add records to Example DNS', render())
+            self.assertIn('Add records to host', render())
+            self.assertIn('Ready for approval at Example DNS', render())
+            self.assertIn('<summary>Hostinger — Unavailable</summary>', render())
+            self.assertIn('Hostinger sign-in is unavailable', render())
+            self.assertIn('<summary>Example DNS — Available</summary>', render())
+            self.assertIn(f'href="{html.escape(link["url"])}" rel="noreferrer">{name}</a>', render())
+            self.assertNotIn('type="password"', render())
+            self.assertNotIn('Add records to host', render(manager=False))
             self.assertNotIn(link['provider'], render(manager=False))
             self.assertNotIn(link['provider'], render('other'))
             record['checked'] -= 1000
             path.write_text(json.dumps(record))
             self.assertNotIn(link['provider'], render())
+            self.assertIn('Waiting for an updated DNS check', render())
+            record['checked'] = int(time.time())
+            del record['connect']
+            path.write_text(json.dumps(record))
+            self.assertIn('Automatic DNS setup', render())
+            self.assertIn('Provider approval is currently unavailable', render())
+            self.assertIn('workspace manager', render(manager=False))
+            self.assertIn('Waiting for the first DNS check', render('other'))
+            for row in record['records']:
+                row[3] = 'OK'
+            path.write_text(json.dumps(record))
+            self.assertIn('All three records are verified', render())
 
 
 if __name__ == '__main__':
