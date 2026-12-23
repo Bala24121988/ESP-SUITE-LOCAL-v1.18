@@ -767,7 +767,7 @@ def template_select(revisions, label='Template', selected=None, *, field='templa
     return f'<label>{esc(label)}<select name="{esc(field)}">{options}</select></label>'
 
 
-def campaigns(data, session, integrated=False):
+def campaigns(data, session, integrated=False, *, commercial=False):
     rows, revisions, lists, *schedule_data = data
     schedules = schedule_data[0] if schedule_data else {}
     context = schedule_data[1] if len(schedule_data) > 1 else {}
@@ -783,10 +783,13 @@ def campaigns(data, session, integrated=False):
         review_label = review_labels[review['state']] if review else 'Approval needed' if not approved else ''
         if review and review['state'] == 'changes' and not review['reason']:
             review_label = 'Approval needed'
+        if commercial:
+            approved = not (review and review['state'] == 'changes' and review['reason'])
+            review_label = '' if approved else 'Rejected'
         if session.can_manage and row['state'] in ('draft', 'scheduled', 'paused'):
             fields = hidden('id', row['id'])
             if approved and row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
-                label = 'Queue held campaign' if integrated else 'Simulate campaign'
+                label = 'Queue campaign' if commercial else 'Queue held campaign' if integrated else 'Simulate campaign'
                 action = form('/campaigns', session, fields + input_field('API key', 'key', 128, field_type='password'),
                               operation_button('hold' if integrated else 'simulate', label, 'primary'))
             if row['state'] == 'scheduled':
@@ -798,7 +801,8 @@ def campaigns(data, session, integrated=False):
             if approved:
                 action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
             if integrated and row['state'] in ('draft', 'paused'):
-                if not review or (review['state'] == 'changes' and not review['reason']) or (approved and review['reviewed_by'] is None):
+                if not commercial and (not review or (review['state'] == 'changes' and not review['reason'])
+                                       or (approved and review['reviewed_by'] is None)):
                     action += form('/campaigns', session, fields, operation_button('request-review', 'Request approval'))
                 revision = fields + f'''<label>Revised campaign name<input name="name" maxlength="80"
 value="{esc(row['name'])}" required></label><label>Revised sender<input name="sender" type="email" maxlength="254"
@@ -819,7 +823,7 @@ value="{esc(row['sender'])}" required></label>'''
             dialogs.append(modal(ident, 'Manage ' + row['name'], f'<div class="modal-body manage-body">{action}</div>', wide=True))
             action = (f'<a class="button quiet" href="#{ident}">Manage<span class="sr-only"> {esc(row["name"])}</span></a>')
         review_details = f'<small>{esc(review_label)}</small>' if review_label else ''
-        if review and review['reason']:
+        if review and review['reason'] and (not commercial or not approved):
             review_details += f'<small>{esc(review["reason"])}</small>'
         state = row['state'].capitalize()
         items.append((f'<strong>{esc(row["name"])}</strong>', audience, esc(row['subject']),
@@ -853,7 +857,7 @@ value="{esc(row['sender'])}" required></label>'''
             fields += f'<label>Audience segment<select name="segment"><option value="">Choose a segment</option>{options}</select></label>'
         content += modal_form('create-campaign', 'Create a campaign', '/campaigns', session, fields,
                               operation_button('draft', 'Create draft', 'primary'),
-                              note='Choose one recipient, a list or a segment. Drafts are reviewed before sending.', wide=True)
+                              note='Choose one recipient, a list or a segment.', wide=True)
         actions = open_button('create-campaign', 'Create campaign')
     elif session.can_manage and not revisions:
         actions = f'<a class="button primary" href="/templates/edit">{views.icon("layout")}Design an email</a>'
@@ -864,12 +868,14 @@ CAMPAIGN_TONES = {'draft': 'neutral', 'scheduled': 'info', 'paused': 'warning', 
                   'cancelled': 'neutral', 'sent': 'good'}
 
 
-def review_panel(tenant, session, data):
+def review_panel(tenant, session, data, *, commercial=False):
     required, reviews = data
     path = '/tenants/' + quote(tenant, safe='')
     policy = 'Required' if required else 'Optional'
     intro = f'<p>Campaign approvals are {policy.lower()} for this workspace.</p>'
-    if session.can_manage:
+    if commercial:
+        intro = '<p>Campaigns are checked automatically when queued or scheduled.</p>'
+    elif session.can_manage:
         field = '<label>Require review<select name="required">' + ''.join(
             f'<option value="{value}"{" selected" if flag == required else ""}>{label}</option>'
             for value, flag, label in (('yes', True, 'Required'), ('no', False, 'Optional'))) + '</select></label>'
@@ -880,7 +886,9 @@ def review_panel(tenant, session, data):
         recipients = ''.join(f'<li>{esc(address)}</li>' for address in row['audience'])
         audience = f'<details><summary>{len(row["audience"])} recipients</summary><ul>{recipients}</ul></details>'
         decision = 'Rejected' if row['state'] == 'changes' and row['reason'] else esc(row['state'].capitalize())
-        if row['reason']:
+        if commercial and row['state'] == 'pending':
+            decision = 'Automatic check at queue or schedule'
+        elif row['reason']:
             decision += f'<small>{esc(row["reason"])}</small>'
         if row['history']:
             events = ''.join(f'<li>{esc(event["action"])} by {esc(event["actor"])} · {date(event["recorded_at"])}'
@@ -890,11 +898,11 @@ def review_panel(tenant, session, data):
         actions = ''
         if session.can_manage and row['state'] in ('pending', 'approved') and row['campaign_state'] in ('draft', 'paused', 'scheduled'):
             fields = hidden('id', row['campaign'])
-            if row['state'] == 'pending' and not row['timed']:
+            if not commercial and row['state'] == 'pending' and not row['timed']:
                 actions = operation_button('campaign-review-approve', 'Approve', 'primary')
             actions += operation_button('campaign-review-changes', 'Reject', 'danger-text')
             actions = form(path, session, fields, actions)
-        if session.can_manage and row['history'] and row['history'][0]['action'] == 'Approved for template reuse':
+        if not commercial and session.can_manage and row['history'] and row['history'][0]['action'] == 'Approved for template reuse':
             actions += form(path, session, hidden('id', row['campaign']),
                             operation_button('campaign-review-revoke-reuse', 'Withdraw template reuse'))
         rows.append((esc(row['name']), esc(row['sender']), esc(row['subject']) + preview, audience, decision, actions))
@@ -1143,7 +1151,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif path == '/templates':
         content = templates(payload, session, integrated)
     elif path == '/campaigns':
-        content = campaigns(payload, session, integrated)
+        content = campaigns(payload, session, integrated, commercial=commercial)
     elif path == '/automation':
         content = automation(payload, session, integrated)
     elif path == '/sending':

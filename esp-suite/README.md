@@ -37,6 +37,10 @@ The checks cover tenant boundaries, roles, required consent, late suppression, c
 
 ### Reduce repeat approvals
 
+Commercial workspaces automatically record the campaign decision when the customer queues or schedules a draft. This applies to first sends, repeat campaigns and previously pending requests. There is no manual submission or review timer. Rejected campaigns require revision. Sender verification, consent, suppression, credential checks and quotas still apply at reservation and dispatch. Saving a draft alone never sends it.
+
+#### Pilot review controls
+
 In **Super Admin → Tenants → select a workspace → Campaign review**, choose **Required** for a workspace that should screen campaigns. Inspect the pinned email and audience, then select **Approve** or **Reject**. Approval applies to the submitted campaign. Rejection requires a revised draft or a new campaign before resubmission. Rejecting a scheduled campaign pauses it.
 
 Existing repeat approvals retain their original 30-day expiry and 15-minute automatic review. Select **Withdraw template reuse** on a previously granted approval to stop future use.
