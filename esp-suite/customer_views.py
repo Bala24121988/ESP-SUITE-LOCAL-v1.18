@@ -79,6 +79,7 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *
             continue
         name = domain['domain']
         key = hashlib.sha256((tenant + '\0' + name).encode()).hexdigest()
+        setup = '<p>Waiting for the first DNS check.</p>'
         try:
             snapshot = json.loads((directory / key).read_text(encoding='utf-8'))
             if snapshot['domain'] != name:
@@ -95,14 +96,22 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *
                 stamp += ' · Refresh delayed. These are the last recorded results.'
             details = table(('Purpose', 'Type', 'Full DNS name', 'Value', 'Last result'), rows, '') + f'<p>{stamp}</p>'
             connect = snapshot.get('connect')
-            if can_manage and connect and 0 <= time.time() - checked <= 900 and connect['url'].startswith('https://'):
-                details = (f'<p><a class="primary" href="{esc(connect["url"])}" rel="noreferrer">'
+            if len(rows) == 3 and all(record[3] in ('OK', 'Verified') for record in snapshot['records']):
+                setup = '<p>All three records are verified.</p>'
+            elif not can_manage:
+                setup = '<p>A workspace manager can start setup when provider approval is available.</p>'
+            elif not 0 <= time.time() - checked <= 900:
+                setup = '<p>Waiting for an updated DNS check before offering provider approval.</p>'
+            elif connect and connect['url'].startswith('https://'):
+                setup = (f'<p><a class="button primary" href="{esc(connect["url"])}" rel="noreferrer">'
                            f'Add records to {esc(connect["provider"])}</a></p>'
                            '<p>Sign in at your DNS provider and approve these records. '
-                           'ESP checks the published records automatically.</p>' + details)
+                           'ESP checks the published records automatically.</p>')
+            else:
+                setup = '<p>Provider approval is currently unavailable for this domain. You can use the TXT records below.</p>'
         except (OSError, ValueError, KeyError, TypeError):
             details = '<p>Preparing DNS instructions. Refresh in a few minutes.</p>'
-        sections.append(f'<h3>{esc(name)}</h3>{details}')
+        sections.append(f'<h3>{esc(name)}</h3><section class="panel"><h4>Automatic DNS setup</h4>{setup}</section>{details}')
     if not sections:
         return ''
     return controls('Email authentication records', '<p>Add Postal ownership and DKIM as separate TXT records. '

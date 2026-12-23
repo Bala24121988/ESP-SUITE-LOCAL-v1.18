@@ -63,6 +63,18 @@ class ProviderApproval(unittest.TestCase):
             record['checked'] -= 1000
             path.write_text(json.dumps(record))
             self.assertNotIn(link['provider'], render())
+            self.assertIn('Waiting for an updated DNS check', render())
+            record['checked'] = int(time.time())
+            del record['connect']
+            path.write_text(json.dumps(record))
+            self.assertIn('Automatic DNS setup', render())
+            self.assertIn('Provider approval is currently unavailable', render())
+            self.assertIn('workspace manager', render(manager=False))
+            self.assertIn('Waiting for the first DNS check', render('other'))
+            for row in record['records']:
+                row[3] = 'OK'
+            path.write_text(json.dumps(record))
+            self.assertIn('All three records are verified', render())
 
 
 if __name__ == '__main__':
