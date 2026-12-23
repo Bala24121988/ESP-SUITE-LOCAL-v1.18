@@ -513,8 +513,11 @@ def decide_review(path, tenant, campaign, actor, decision, reason, *, reuse=Fals
     if decision not in ('approved', 'changes'):
         raise ValueError('Choose a campaign review decision.')
     comment = reason.strip()
-    if len(comment) > 280 or (decision == 'changes' and not comment):
-        raise ValueError('Enter a reason of 1–280 characters for a change request.')
+    if len(comment) > 280:
+        raise ValueError('Review comments must be 280 characters or fewer.')
+    if decision == 'changes' and not comment:
+        # A null reason marks a revised draft that can be submitted again.
+        comment = 'Revise the draft or create a new campaign before resubmitting.'
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('''SELECT c.state,r.state AS review_state,r.reason FROM customer_campaigns c

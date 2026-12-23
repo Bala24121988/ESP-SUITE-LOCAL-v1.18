@@ -779,7 +779,7 @@ def campaigns(data, session, integrated=False):
         action = ''
         review = reviews.get(row['id'])
         approved = review['state'] == 'approved' if review else not context.get('required')
-        review_labels = {'approved': 'Approved', 'pending': 'In review', 'changes': 'Changes requested'}
+        review_labels = {'approved': 'Approved', 'pending': 'In review', 'changes': 'Rejected'}
         review_label = review_labels[review['state']] if review else 'Approval needed' if not approved else ''
         if review and review['state'] == 'changes' and not review['reason']:
             review_label = 'Approval needed'
@@ -879,7 +879,7 @@ def review_panel(tenant, session, data):
         preview = template_preview(row)
         recipients = ''.join(f'<li>{esc(address)}</li>' for address in row['audience'])
         audience = f'<details><summary>{len(row["audience"])} recipients</summary><ul>{recipients}</ul></details>'
-        decision = esc(row['state'].capitalize())
+        decision = 'Rejected' if row['state'] == 'changes' and row['reason'] else esc(row['state'].capitalize())
         if row['reason']:
             decision += f'<small>{esc(row["reason"])}</small>'
         if row['history']:
@@ -891,15 +891,9 @@ def review_panel(tenant, session, data):
         if session.can_manage and row['state'] in ('pending', 'approved') and row['campaign_state'] in ('draft', 'paused', 'scheduled'):
             fields = hidden('id', row['campaign'])
             if row['state'] == 'pending' and not row['timed']:
-                reuse = ('<label><input type="checkbox" name="reuse" value="yes">Allow repeat use for this sender, '
-                         'revision and reviewed audience. I verified sender identity and postal address, accurate subject '
-                         'and claims, required ad disclosures, working visible unsubscribe, permission for this purpose, '
-                         'and rules for the recipients’ locations. Reuse expires after 30 days.</label>'
-                         '<label>Reviewed markets, purpose and consent evidence reference (required for reuse)'
-                         '<input name="reason" maxlength="280"></label>')
-                actions = form(path, session, fields + reuse, operation_button('campaign-review-approve', 'Approve campaign', 'primary'))
-            reason = input_field('Review reason', 'reason', 280)
-            actions += form(path, session, fields + reason, operation_button('campaign-review-changes', 'Request changes'))
+                actions = operation_button('campaign-review-approve', 'Approve', 'primary')
+            actions += operation_button('campaign-review-changes', 'Reject', 'danger-text')
+            actions = form(path, session, fields, actions)
         if session.can_manage and row['history'] and row['history'][0]['action'] == 'Approved for template reuse':
             actions += form(path, session, hidden('id', row['campaign']),
                             operation_button('campaign-review-revoke-reuse', 'Withdraw template reuse'))
