@@ -162,6 +162,10 @@ def verify_held_workflow(path, tenant, owner, rival):
     with assertions.assertRaisesRegex(ValueError, 'authorization'):
         portal.apply_operation('/campaigns', tenant, stale, schedule)
     portal.apply_operation('/campaigns', tenant, session, schedule)
+    data = portal.page_data('/campaigns', tenant)
+    page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
+    display_key = page.split('class="campaign-time" data-zone-key="', 1)[1].split('"', 1)[0]
+    assert display_key and f'name="time_zone" data-zone-key="{display_key}"' in page
     with closing(model.admin.connect(path)) as db:
         assert db.execute("SELECT scheduled_at FROM customer_campaigns WHERE tenant=? AND id='repeat'",
                           (tenant,)).fetchone()[0] == due_minute

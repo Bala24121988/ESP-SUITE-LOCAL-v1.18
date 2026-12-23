@@ -1255,7 +1255,6 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
 .campaign-delivery details[open] .operation { margin-top: var(--space-3); }
 .campaign-delivery :is(input, select) { width: 100%; min-width: 0; }
 .campaign-delivery label { min-width: 0; }
-.campaign-time small { display: block; color: var(--text-muted); }
 .campaign-delivery + .operation { margin-top: var(--space-4); }
 
 /* 20 Surveys: builder, results and the public survey form (ENG-059) ----- */

@@ -786,6 +786,10 @@ def campaigns(data, session, integrated=False, *, commercial=False):
     for row in rows:
         action = ''
         review = reviews.get(row['id'])
+        zone_key = ''
+        if commercial:
+            scope = [session.account, row['tenant'], row['id']]
+            zone_key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
         approved = review['state'] == 'approved' if review else not context.get('required')
         review_labels = {'approved': 'Approved', 'pending': 'In review', 'changes': 'Rejected'}
         review_label = review_labels[review['state']] if review else 'Approval needed' if not approved else ''
@@ -801,7 +805,7 @@ def campaigns(data, session, integrated=False, *, commercial=False):
                 if row['state'] == 'draft':
                     immediate = form('/campaigns', session, fields, operation_button('hold', 'Send now', 'primary'))
                 timing = fields + input_field('Date and time', 'scheduled_at', 16, field_type='datetime-local')
-                timing += ('<label>Time zone<select name="time_zone" required>'
+                timing += (f'<label>Time zone<select name="time_zone" data-zone-key="{zone_key}" required>'
                            '<option value="UTC">UTC</option></select></label>')
                 schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
                 later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
@@ -834,7 +838,7 @@ value="{esc(row['sender'])}" required></label>'''
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
         scheduled = date(row['scheduled_at']) if row['scheduled_at'] else ''
         if commercial and scheduled:
-            scheduled = f'<div class="campaign-time">{scheduled}</div>'
+            scheduled = f'<div class="campaign-time" data-zone-key="{zone_key}">{scheduled}</div>'
         if row['state'] == 'paused' and schedules.get(row['id']):
             scheduled += f'<small>{esc(schedules[row["id"]])}</small>'
         elif integrated and row['state'] == 'scheduled':
