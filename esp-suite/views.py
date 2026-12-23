@@ -96,6 +96,8 @@ METRIC_ICONS = {
 # disclosure so a single stray click never submits them. Works without JavaScript under the CSP.
 CONFIRMATIONS = {
     'domain-disable': 'Messages from this domain will stop being admitted.',
+    'domain-delete': 'Remove this domain from ESP and cancel its verification challenge. '
+                     'DNS records at your provider will remain in place. Adding the domain again requires verification.',
     'credential-revoke': 'Requests using this key will be rejected. This cannot be undone.',
     'credential-rotate': 'The current secret stops working and a new one is shown once.',
     'cancel': 'The held item is cancelled and will not be sent.',
@@ -127,6 +129,7 @@ EVENTS = {'suite_segment_save': 'Audience segment saved', 'suite_campaign_policy
           'suite_checkout_started': 'Sandbox checkout opened', 'suite_checkout_confirmed': 'Sandbox checkout confirmed',
           'domain-challenge': 'Domain challenge created',
           'domain-verify': 'Domain verified', 'domain-disable': 'Domain disabled',
+          'domain-delete': 'Domain deleted',
           'credential_create': 'Credential issued', 'credential-activate': 'Credential activated',
           'credential-revoke': 'Credential revoked', 'credential-rotate': 'Credential rotated',
           'suite_ai_credit_grant': 'AI credits granted'}
@@ -433,6 +436,7 @@ def domain_panel(tenant, domains, session, action_url=None, *, commercial=False)
             else:
                 action = operation_form(tenant, session, hidden + f'<label>{proof_label}<input name="proof" required maxlength="100"></label>'
                                          + operation_button('domain-verify', verify_label), action_url)
+            action += operation_form(tenant, session, hidden + operation_button('domain-delete', 'Delete domain'), action_url)
         state = badge('Verified', 'good') if verified else badge('Inactive') if row['verified_at'] else badge('Unverified', 'warning')
         items.append(f'<li><div><strong>{name}</strong> {state}</div>{action}</li>')
     form = ''

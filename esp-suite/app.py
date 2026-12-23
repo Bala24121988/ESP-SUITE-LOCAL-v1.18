@@ -26,7 +26,7 @@ FONT = STYLE.with_name('inter.woff2')
 SESSION_LIFETIME = 1800
 DAY = 86400
 YEAR = 365 * DAY
-DOMAIN_OPERATIONS = frozenset(('domain-challenge', 'domain-verify', 'domain-disable'))
+DOMAIN_OPERATIONS = frozenset(('domain-challenge', 'domain-verify', 'domain-disable', 'domain-delete'))
 CREDENTIAL_OPERATIONS = frozenset(('credential-issue', 'credential-activate', 'credential-revoke', 'credential-rotate'))
 
 

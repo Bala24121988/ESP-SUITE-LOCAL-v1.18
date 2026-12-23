@@ -85,6 +85,14 @@ def exercise(server, codes):
     proof = re.search(r'esp-verification=[a-zA-Z0-9_-]+', page)[0]
     assert north.post('/sending', 'domain-verify', domain='hello.northstar.example.test', proof=proof)[0] == 303
     assert 'hello.northstar.example.test' not in paper.request('/sending')[1]
+    extra = 'hello.northstar.example.test'
+    assert 'Confirm: Delete domain' in north.request('/sending')[1]
+    assert 'Delete domain' not in viewer.request('/sending')[1]
+    assert viewer.post('/sending', 'domain-delete', domain=extra)[0] == 403
+    assert paper.post('/sending', 'domain-delete', domain=extra)[0] == 400
+    assert north.post('/sending', 'domain-delete', domain=extra)[0] == 303
+    assert extra not in north.request('/sending')[1]
+    assert north.post('/sending', 'domain-delete', domain='northstar.example.test')[0] == 400
 
     def key(browser):
         status, page = browser.post('/sending', 'credential-issue', channel='api')

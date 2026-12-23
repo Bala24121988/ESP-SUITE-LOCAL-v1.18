@@ -171,6 +171,24 @@ def manage_domain(path, tenant, operation, domain, proof='', *, commercial=False
     name = commercial_admin.domain(domain)
     if not commercial and not name.endswith('.test'):
         raise ValueError('Use a synthetic domain ending in .test.')
+    if operation == 'domain-delete':
+        with commercial_admin.tx(path) as db:
+            # Commercial challenges can exist before the domain is registered.
+            pending = 0
+            if commercial:
+                pending = db.execute('DELETE FROM suite_commercial_domain_challenges WHERE tenant=? AND domain=?',
+                                     (tenant, name)).rowcount
+            removed = db.execute('DELETE FROM v18_domains WHERE tenant=? AND domain=? RETURNING active, verified_at',
+                                 (tenant, name)).fetchone()
+            if not pending and removed is None:
+                raise ValueError('Domain unavailable.')
+            if removed and removed['active'] and removed['verified_at'] is not None:
+                if db.execute('''SELECT 1 FROM v18_tenants WHERE id=? AND active=1 AND NOT EXISTS
+                                 (SELECT 1 FROM v18_domains WHERE tenant=? AND active=1 AND verified_at IS NOT NULL)''',
+                              (tenant, tenant)).fetchone():
+                    raise ValueError('Verify another domain or suspend the workspace before deleting its last verified domain.')
+            admin.audit(db, tenant, operation, 'success')
+        return {'deleted': True, 'domain': name}
     with closing(admin.connect(path)) as db:
         existing = db.execute('SELECT active, verified_at FROM v18_domains WHERE tenant=? AND domain=?',
                               (tenant, name)).fetchone()
