@@ -72,7 +72,7 @@ def sending_dns_guide():
 </ul>''')
 
 
-def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
+def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns'), *, can_manage=False):
     sections = []
     for domain in domains:
         if not domain['active'] or not domain['verified_at']:
@@ -94,6 +94,12 @@ def sending_dns_panel(tenant, domains, directory=Path('/run/esp-sending-dns')):
             if time.time() - checked > 900:
                 stamp += ' · Refresh delayed. These are the last recorded results.'
             details = table(('Purpose', 'Type', 'Full DNS name', 'Value', 'Last result'), rows, '') + f'<p>{stamp}</p>'
+            connect = snapshot.get('connect')
+            if can_manage and connect and 0 <= time.time() - checked <= 900 and connect['url'].startswith('https://'):
+                details = (f'<p><a class="primary" href="{esc(connect["url"])}" rel="noreferrer">'
+                           f'Add records to {esc(connect["provider"])}</a></p>'
+                           '<p>Sign in at your DNS provider and approve these records. '
+                           'ESP checks the published records automatically.</p>' + details)
         except (OSError, ValueError, KeyError, TypeError):
             details = '<p>Preparing DNS instructions. Refresh in a few minutes.</p>'
         sections.append(f'<h3>{esc(name)}</h3>{details}')
@@ -1151,7 +1157,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
         key_panel = (views.credential_panel(row['id'], keys, session, '/sending') if sending_setup is None else
                      '<p>API key setup opens when your sending requirements are complete.</p>')
-        records = sending_dns_panel(row['id'], domains) if commercial else ''
+        records = sending_dns_panel(row['id'], domains, can_manage=session.can_manage) if commercial else ''
         guide = sending_dns_guide() if commercial else ''
         content = views.result_panel(result, commercial=commercial) + guide + domain_panel + records + key_panel
     elif path == '/billing':

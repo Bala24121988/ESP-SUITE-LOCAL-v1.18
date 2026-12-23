@@ -1,0 +1,16 @@
+{
+  "providerId": "mssketch.com",
+  "providerName": "MS Sketch",
+  "serviceId": "esp-sending",
+  "serviceName": "ESP Suite email authentication",
+  "description": "Verify a sending domain and authorize ESP Suite to send mail.",
+  "version": 1,
+  "syncBlock": false,
+  "syncPubKeyDomain": "domainconnect.mssketch.com",
+  "syncRedirectDomain": "workspace.mssketch.com",
+  "records": [
+    {"type": "TXT", "host": "@", "data": "%PROOF%", "ttl": 3600},
+    {"type": "TXT", "host": "%SELECTOR%._domainkey", "data": "%DKIMVALUE%", "ttl": 3600},
+    {"type": "SPFM", "host": "@", "spfRules": "include:spf.mssketch.com"}
+  ]
+}
