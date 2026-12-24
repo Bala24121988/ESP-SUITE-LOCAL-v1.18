@@ -55,6 +55,7 @@ ICONS = {
     'chart': '<path d="M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-8"/>',
     'card': '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
     'tag': '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8.5 8.5-9 9z"/><circle cx="8" cy="8" r="1.3"/>',
+    'edit': '<path d="M4 20h4.5L19 9.5a2.1 2.1 0 0 0-3-3L5.5 17 4 20Z"/><path d="m14.5 8 1.5 1.5"/>',
     'history': '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/>',
     'code': '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
     'user': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-1.9 3.2-2.9 5.5-2.9s4.2 1 5.5 2.9"/>',
@@ -610,15 +611,23 @@ def access(accounts, session, message='', *, issued=None, password_auth=False, n
             toggle = 'staff-suspend' if row['active'] else 'staff-restore'
             toggle_label = 'Suspend' if row['active'] else 'Restore'
             hidden_account = f'<input type="hidden" name="account" value="{esc(row["id"])}">'
+            reset_hint = ('Sets a new password and clears the authenticator app.' if password_auth
+                          else 'Issues a new access code and clears the authenticator app.')
+            toggle_css = 'manage-danger' if row['active'] else 'manage-group manage-restore'
+            toggle_hint = ('Signs this person out and blocks sign-in until the account is restored.' if row['active']
+                           else 'Allows this person to sign in again with their existing role.')
             controls = f'''<details class="row-manage"><summary class="button quiet">Manage<span class="sr-only"> {esc(row['name'])}</span></summary>
-<div class="row-manage-body">
+<div class="row-manage-body manage-panel">
+<section class="manage-group">
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
 <label>Role<select name="role">{role_options(row['role'])}</select></label>
-<button class="quiet" name="operation" value="staff-role">Change role</button></form>
+<button class="quiet" name="operation" value="staff-role">Change role</button></form></section>
+<section class="manage-group"><p class="manage-label">Sign-in reset<span>{reset_hint}</span></p>
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
-{reset_fields}{operation_button('staff-reset', reset_label)}</form>
+{reset_fields}{operation_button('staff-reset', reset_label)}</form></section>
+<section class="{toggle_css}"><div><p class="manage-label">{toggle_label} account</p><p>{toggle_hint}</p></div>
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
-{operation_button(toggle, toggle_label + ' account')}</form></div></details>'''
+{operation_button(toggle, toggle_label + ' account')}</form></section></div></details>'''
         initials = ''.join(word[0] for word in row['name'].split()[:2]).upper()
         entries.append(f'''<li class="staff-person"><div class="staff-person-head">
 <span class="staff-avatar" aria-hidden="true">{esc(initials)}</span><div><strong>{esc(row['name'])}</strong>

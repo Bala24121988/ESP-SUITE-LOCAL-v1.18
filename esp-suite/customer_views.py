@@ -804,8 +804,8 @@ def campaign_log(context, campaign):
         content += f'<h3>Recent activity</h3><ol>{entries}</ol>'
     if not content:
         content = '<p>No send attempts recorded.</p>'
-    return ('<details class="campaign-log"><summary class="button quiet">Campaign log</summary>'
-            f'<div>{content}</div></details>')
+    return (f'<details class="campaign-log cd-pop"><summary class="button quiet">{views.icon("history")}Campaign log</summary>'
+            f'<div class="cd-panel cd-panel-wide"><p class="cd-panel-title">Campaign log</p>{content}</div></details>')
 
 
 def campaigns(data, session, integrated=False, *, commercial=False):
@@ -831,43 +831,49 @@ def campaigns(data, session, integrated=False, *, commercial=False):
         if commercial:
             approved = not (review and review['state'] == 'changes' and review['reason'])
             review_label = '' if approved else 'Rejected'
+        # Actions are grouped by intent: send (main), routine tools, draft changes and the destructive cancel.
+        main, tools, draft, danger = [], [], [], ''
         if session.can_manage and row['state'] in ('draft', 'scheduled', 'paused'):
             fields = hidden('id', row['id'])
             if approved and commercial:
-                immediate = ''
                 if row['state'] in ('draft', 'paused'):
                     send_fields = fields + (hidden('from_paused', '1') if row['state'] == 'paused' else '')
-                    immediate = form('/campaigns', session, send_fields, operation_button('hold', 'Send now', 'primary'))
+                    main.append(form('/campaigns', session, send_fields, operation_button('hold', 'Send now', 'primary')))
                 timing = fields + input_field('Date and time', 'scheduled_at', 16, field_type='datetime-local')
                 timing += (f'<label>Time zone<select name="time_zone" data-zone-key="{zone_key}" required>'
                            '<option value="UTC">UTC</option></select></label>')
                 schedule = form('/campaigns', session, timing, operation_button('schedule', 'Schedule', 'primary'))
                 later = 'Reschedule' if row['state'] == 'scheduled' else 'Send later'
-                action = f'{immediate}<details><summary class="button quiet">{later}</summary>{schedule}</details>'
+                main.append(f'<details class="cd-pop"><summary class="button quiet">{views.icon("calendar")}{later}</summary>'
+                            f'<div class="cd-panel"><p class="cd-panel-title">Schedule delivery</p>{schedule}</div></details>')
             elif approved:
                 if row['state'] != 'paused' and not (row['state'] == 'scheduled' and row['id'] in schedules):
                     label = 'Queue held campaign' if integrated else 'Simulate campaign'
                     queue_fields = fields + input_field('API key', 'key', 128, field_type='password')
-                    action = form('/campaigns', session, queue_fields,
-                                  operation_button('hold' if integrated else 'simulate', label, 'primary'))
+                    main.append(form('/campaigns', session, queue_fields,
+                                     operation_button('hold' if integrated else 'simulate', label, 'primary')))
                 schedule_fields = fields + input_field('Schedule in UTC', 'scheduled_at', 16, field_type='datetime-local')
                 if integrated:
                     schedule_fields += input_field('Scheduling API key', 'key', 128, field_type='password')
-                action += form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule'))
+                main.append(form('/campaigns', session, schedule_fields, operation_button('schedule', 'Set schedule')))
             if row['state'] == 'scheduled':
-                action += form('/campaigns', session, fields, operation_button('pause', 'Pause schedule'))
-            action += form('/campaigns', session, fields, operation_button('cancel', 'Cancel campaign', 'danger-text'))
+                tools.append(form('/campaigns', session, fields, operation_button('pause', 'Pause schedule')))
+            danger = form('/campaigns', session, fields, operation_button('cancel', 'Cancel campaign', 'danger-text'))
             if integrated and row['state'] in ('draft', 'paused'):
                 if not commercial and (not review or (review['state'] == 'changes' and not review['reason'])
                                        or (approved and review['reviewed_by'] is None)):
-                    action += form('/campaigns', session, fields, operation_button('request-review', 'Request approval'))
+                    draft.append(form('/campaigns', session, fields, operation_button('request-review', 'Request approval')))
                 revision = fields + f'''<label>Revised campaign name<input name="name" maxlength="80"
 value="{esc(row['name'])}" required></label><label>Revised sender<input name="sender" type="email" maxlength="254"
 value="{esc(row['sender'])}" required></label>'''
                 revision += template_select(revisions, 'Revised template', row['template'])
-                style = ' class="button quiet"' if commercial else ''
-                action += f'<details><summary{style}>Revise draft</summary>' + form('/campaigns', session, revision,
-                                                                            operation_button('revise', 'Save revised draft')) + '</details>'
+                editor = form('/campaigns', session, revision, operation_button('revise', 'Save revised draft', 'primary'))
+                if commercial:
+                    draft.append(f'<details class="cd-pop"><summary class="button quiet">{views.icon("edit")}Revise draft</summary>'
+                                 f'<div class="cd-panel cd-panel-wide"><p class="cd-panel-title">Revise draft</p>{editor}</div></details>')
+                else:
+                    draft.append(f'<details class="manage-disclosure"><summary>Revise draft'
+                                 f'<span>Change the name, sender or template</span></summary>{editor}</details>')
         label = context.get('audiences', {}).get(row['id'], list_names.get(row['list']))
         audience = f'{esc(label)} · {row["total"]} contacts' if label else esc(row['recipient'])
         scheduled = date(row['scheduled_at']) if row['scheduled_at'] else ''
@@ -885,13 +891,30 @@ value="{esc(row['sender'])}" required></label>'''
             label = 'Automatic queueing armed' if row['id'] in schedules else 'Manual schedule'
             scheduled += f'<small>{label}</small>'
         if commercial:
-            action += campaign_log(context, row['id'])
+            tools += draft
+            tools.append(campaign_log(context, row['id']))
+            groups = ''.join(f'<div class="{css}">{"".join(items)}</div>' for css, items in
+                             (('cd-main', main), ('cd-tools', tools), ('cd-danger', [danger])) if any(items))
             action = (f'<div class="campaign-delivery" role="group" '
-                      f'aria-label="Actions for {esc(row["name"])}">{action}</div>')
-        elif action:
+                      f'aria-label="Actions for {esc(row["name"])}">{groups}</div>')
+        elif main or tools or draft or danger:
             ident = 'campaign-' + re.sub(r'[^A-Za-z0-9_-]', '-', row['id'])
-            dialogs.append(modal(ident, 'Manage ' + row['name'], f'<div class="modal-body manage-body">{action}</div>', wide=True))
+            when = date(row['scheduled_at']) if row['scheduled_at'] else 'Not scheduled'
+            summary = (f'<dl class="manage-summary"><div><dt>Status</dt><dd>{views.badge(row["state"].capitalize(), CAMPAIGN_TONES.get(row["state"], "neutral"))}</dd></div>'
+                       f'<div><dt>Audience</dt><dd>{audience}</dd></div><div><dt>Subject</dt><dd>{esc(row["subject"])}</dd></div>'
+                       f'<div><dt>Schedule</dt><dd>{when}</dd></div></dl>')
+            body = summary
+            if main or tools:
+                body += f'<section class="manage-section"><h3>Send</h3><div class="manage-stack">{"".join(main + tools)}</div></section>'
+            if draft:
+                body += f'<section class="manage-section"><h3>Draft</h3><div class="manage-stack">{"".join(draft)}</div></section>'
+            if danger:
+                body += ('<section class="manage-danger"><div><h3>Cancel campaign</h3>'
+                         f'<p>The campaign stops and will not be sent. This cannot be undone.</p></div>{danger}</section>')
+            dialogs.append(modal(ident, 'Manage ' + row['name'], f'<div class="modal-body manage-body">{body}</div>', wide=True))
             action = (f'<a class="button quiet" href="#{ident}">Manage<span class="sr-only"> {esc(row["name"])}</span></a>')
+        else:
+            action = ''
         review_details = f'<small>{esc(review_label)}</small>' if review_label else ''
         if review and review['reason'] and (not commercial or not approved):
             review_details += f'<small>{esc(review["reason"])}</small>'

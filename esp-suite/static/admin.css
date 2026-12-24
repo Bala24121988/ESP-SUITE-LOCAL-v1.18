@@ -3,7 +3,7 @@
    1 Tokens · 2 Base · 3 Shell · 4 Page layout · 5 Panels and metrics · 6 Tables · 7 Status
    8 Buttons · 9 Forms · 10 Feedback · 11 Lists · 12 Sign-in · 13 Billing · 14 Email editor · 15 Responsive
    (later: onboarding, staff access) · 16 Email editor studio and template gallery · 17 Premium finish · 18 Audience (contacts) · 19 Page actions, empty states, create dialogs · 20 Surveys
-   · 21 Sharing and exports · 22 Premium refinement (both portals)
+   · 21 Sharing and exports · 22 Premium refinement (both portals) · 23 Campaign actions, popovers, manage dialog
    Breakpoints: 600px (phone), 900px (shell switches to the menu), 1200px (editor panes). */
 
 @font-face {
@@ -1248,29 +1248,7 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
   .page-actions .button { justify-content: center; }
   .empty-state { padding: var(--space-8) var(--space-4); }
 }
-.manage-body > .operation + .operation, .manage-body > details:not(.confirm) { padding-top: var(--space-4); border-top: 1px solid var(--divider); }
-.manage-body > details:not(.confirm) > summary { cursor: pointer; font-weight: var(--weight-semibold); }
-.campaign-delivery { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-3); }
-.stack-on-phone .campaign-controls td { display: table-cell; white-space: normal; }
-.campaign-delivery > .operation { margin: 0; }
-.campaign-delivery details { min-width: 0; }
-.campaign-delivery > details[open] { flex-basis: 100%; }
-.campaign-log > div { margin-top: var(--space-3); padding: var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-card); }
-.campaign-log :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
-.campaign-log li { padding: var(--space-2) 0; overflow-wrap: anywhere; }
-.campaign-log li + li { border-top: 1px solid var(--divider); }
-.campaign-log time { display: inline-block; color: var(--text-muted); margin-right: var(--space-3); }
-.campaign-delivery .confirm-pop { position: static; margin-top: var(--space-2); width: auto; box-shadow: none; }
-.campaign-delivery summary { cursor: pointer; }
-.campaign-delivery details[open] .operation { margin-top: var(--space-3); }
-.campaign-delivery :is(input, select) { width: 100%; min-width: 0; }
-.campaign-delivery label { min-width: 0; }
-@media (max-width: 600px) {
-  .stack-on-phone .campaign-controls td { display: block; }
-  .campaign-delivery { gap: var(--space-2); }
-  .campaign-delivery > details[open] .operation { flex-direction: column; align-items: stretch; }
-  .campaign-delivery > details[open] label { flex: auto; }
-}
+/* Campaign controls and the manage dialog moved to section 23. */
 
 /* 20 Surveys: builder, results and the public survey form (ENG-059) ----- */
 .breadcrumb-link { display: inline-block; margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--weight-semibold); text-decoration: none; }
@@ -1644,4 +1622,120 @@ td.table-empty, .table-empty { color: var(--text-muted); font-size: var(--text-s
   .plans-hero + .notice { border-radius: var(--radius-card); }
   .plans-actions, .plans-actions .button { width: 100%; }
   .catalog-actions { justify-items: stretch; }
+}
+
+/* 23 Campaign actions, anchored popovers and the manage dialog (ENG-061) ---
+   Campaign controls are grouped by intent: send (.cd-main), routine tools (.cd-tools) and the
+   destructive cancel (.cd-danger, pushed to the end). Disclosures open as anchored cards
+   (.cd-panel) on wider screens and expand in place on phones. No script is required. */
+.stack-on-phone .campaign-controls td { display: table-cell; white-space: normal; }
+tbody .campaign-controls > td { padding: 0 var(--space-4) var(--space-4); border-top: 0; }
+tbody tr:has(+ .campaign-controls) > td { padding-bottom: var(--space-3); }
+tbody tr.campaign-controls:hover { background: none; }
+.campaign-delivery { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: 6px; border: 1px solid var(--divider); border-radius: 12px; background: linear-gradient(180deg, #fafafd, #f6f6fa); }
+.cd-main, .cd-tools, .cd-danger { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cd-main + .cd-tools { padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--border); }
+.cd-danger { margin-inline-start: auto; }
+.campaign-delivery .operation { margin: 0; }
+.campaign-delivery :is(button, .button) { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.campaign-delivery .icon { width: 16px; height: 16px; }
+.cd-main .primary { padding-inline: 16px; }
+/* Tools and cancel are quiet until hovered, so the send action carries the weight. */
+:is(.cd-tools > .operation > button, .cd-tools > details > summary.button, .cd-danger .confirm > summary.button) {
+  border-color: transparent; background: transparent; box-shadow: none; color: var(--text-secondary);
+}
+:is(.cd-tools > .operation > button, .cd-tools > details > summary.button):hover { border-color: var(--border); background: var(--surface); color: var(--text); }
+.campaign-delivery .cd-danger .confirm > summary.button { color: var(--danger); }
+.campaign-delivery .cd-danger .confirm > summary.button:hover, .campaign-delivery .cd-danger .confirm[open] > summary.button { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }
+.cd-pop[open] > summary.button { border-color: var(--brand-border); background: var(--surface); color: var(--brand-strong); box-shadow: 0 0 0 3px rgb(81 56 210 / .1); }
+
+/* Anchored card */
+.cd-pop { position: relative; }
+.cd-panel {
+  position: absolute; z-index: 8; top: calc(100% + 8px); inset-inline-start: 0; width: min(340px, 86vw);
+  display: grid; gap: var(--space-3); padding: var(--space-4); white-space: normal;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 28px 56px -24px rgb(20 16 60 / .4), 0 2px 6px rgb(20 24 50 / .06); animation: pop-in .14s ease-out;
+}
+.cd-panel-wide { width: min(460px, 90vw); }
+/* The last row opens upward so its card stays within the page. */
+tbody tr.campaign-controls:last-child .cd-panel { top: auto; bottom: calc(100% + 8px); }
+@keyframes pop-in { from { transform: translateY(-4px); } }
+.cd-panel-title { margin: 0; color: var(--text); font-size: var(--text-md); font-weight: 650; letter-spacing: -.01em; }
+.cd-panel .operation { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-3); }
+.cd-panel .operation > label { flex: none; max-width: none; }
+.cd-panel :is(input, select) { width: 100%; min-width: 0; }
+.cd-panel .operation > button { width: 100%; min-height: 38px; font-size: var(--text-md); }
+.campaign-log :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+.campaign-log h3 { margin: var(--space-1) 0 0; color: var(--text-muted); font-size: 11px; font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.campaign-log li { padding: var(--space-2) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.campaign-log li + li { border-top: 1px solid var(--divider); }
+.campaign-log time { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+.campaign-log .cd-panel { max-height: 420px; overflow-y: auto; }
+
+/* Popovers opened inside a table are no longer clipped by its horizontal scroller. */
+@media (min-width: 600.02px) {
+  .table-scroll:has(details[open]) { overflow: visible; }
+}
+
+/* Manage dialog: context first, grouped actions, cancel in its own danger zone. */
+.manage-body { gap: var(--space-5); }
+.manage-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--space-3) var(--space-4); margin: 0; padding: 14px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-sunken); }
+.manage-summary dt { color: var(--text-muted); font-size: 11px; font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.manage-summary dd { margin: 4px 0 0; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.manage-section { display: grid; gap: var(--space-3); }
+.manage-section > h3, .manage-danger h3 { margin: 0; font-size: var(--text-md); font-weight: 650; letter-spacing: -.01em; }
+.manage-stack { display: grid; gap: var(--space-3); }
+.manage-stack > .operation { margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.manage-stack > .operation:not(:has(label)) { padding: 0; border: 0; background: none; }
+.manage-disclosure { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.manage-disclosure > summary { position: relative; display: grid; gap: 2px; padding: 12px 48px 12px 16px; list-style: none; font-weight: var(--weight-semibold); border-radius: 12px; }
+.manage-disclosure > summary::-webkit-details-marker { display: none; }
+.manage-disclosure > summary span { color: var(--text-muted); font-size: var(--text-sm); font-weight: var(--weight-regular); }
+.manage-disclosure > summary::after { content: ""; position: absolute; inset-inline-end: 20px; top: 50%; width: 8px; height: 8px; border: solid var(--text-muted); border-width: 0 1.75px 1.75px 0; transform: translateY(-70%) rotate(45deg); transition: transform var(--transition); }
+.manage-disclosure > summary:hover { background: var(--hover); }
+.manage-disclosure[open] > summary { border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--divider); }
+.manage-disclosure[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+.manage-disclosure > .operation { margin: 0; padding: var(--space-4); }
+.manage-danger { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); padding: 14px 16px; border: 1px solid var(--danger-border); border-radius: 12px; background: #fff8f9; }
+.manage-danger p { margin: 2px 0 0; color: var(--text-secondary); font-size: var(--text-sm); }
+.manage-danger .operation { margin: 0; }
+.manage-danger .confirm { display: grid; justify-items: end; }
+.manage-danger .confirm-pop { position: static; width: min(320px, 100%); margin-top: var(--space-2); box-shadow: none; }
+
+/* Row management panels (staff Manage, plan Edit): grouped settings with a separate danger zone. */
+.row-manage-body.manage-panel { gap: var(--space-3); padding: var(--space-3); background: var(--surface); box-shadow: 0 18px 40px -26px rgb(20 16 60 / .35); }
+.manage-group { display: grid; gap: var(--space-3); padding: 14px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-sunken); }
+.manage-group .operation { margin: 0; }
+.manage-label { display: grid; gap: 2px; margin: 0; color: var(--text); font-size: var(--text-md); font-weight: 650; letter-spacing: -.01em; }
+.manage-label span { color: var(--text-muted); font-size: var(--text-sm); font-weight: var(--weight-regular); letter-spacing: 0; }
+.manage-panel .manage-danger p:not(.manage-label) { margin: 2px 0 0; }
+.manage-panel .manage-danger { padding: 14px 16px; }
+.manage-restore { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.manage-restore p:not(.manage-label) { margin: 2px 0 0; color: var(--text-secondary); font-size: var(--text-sm); }
+
+/* Dialog finish shared by every :target dialog. */
+/* The page footer rule (narrowed width, muted small text) must not reach dialog footers. */
+.modal-foot { width: auto; margin: 0; color: var(--text); font-size: var(--text-md); border-radius: 0 0 16px 16px; }
+.modal-head { background: var(--panel-head, #fff); }
+.modal-head h2 { font-size: 17px; letter-spacing: -.015em; }
+.modal-close { border-color: var(--border); transition: background var(--transition), border-color var(--transition); }
+.modal-close:hover { border-color: var(--border-strong); }
+.modal-body details:not(.confirm):not(.manage-disclosure):not(.cd-pop) > summary { font-weight: var(--weight-semibold); }
+
+@media (max-width: 600px) {
+  .stack-on-phone .campaign-controls td { display: block; padding: 0 var(--space-3) var(--space-3); }
+  .stack-on-phone .campaign-controls td::before { content: none; }
+  .stack-on-phone td > .badge { justify-self: start; }
+  .stack-on-phone td > small { grid-column: 2; }
+  .campaign-delivery { flex-direction: column; align-items: stretch; }
+  .cd-main, .cd-tools, .cd-danger { width: 100%; }
+  .cd-main + .cd-tools { padding: var(--space-2) 0 0; border-inline-start: 0; border-top: 1px solid var(--border); }
+  .cd-danger { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--border); }
+  .cd-main > * { flex: 1 1 0; }
+  .cd-main :is(button, .button) { width: 100%; }
+  .cd-pop[open] { flex-basis: 100%; }
+  .cd-panel, .cd-panel-wide { position: static; width: auto; margin-top: var(--space-2); box-shadow: none; animation: none; }
+  .manage-danger { flex-direction: column; align-items: stretch; }
+  .manage-danger .confirm { justify-items: stretch; }
 }
