@@ -4,4 +4,6 @@ After=esp-commercial-workspace.service network-online.target
 
 [Service]
 Type=oneshot
+# A pass may wait on virus scans; bound it so a hung dependency cannot block the timer forever.
+TimeoutStartSec=20min
 ExecStart=/usr/bin/python3 -IB /usr/local/lib/esp-campaign-workers/campaign_bridge_launcher.py

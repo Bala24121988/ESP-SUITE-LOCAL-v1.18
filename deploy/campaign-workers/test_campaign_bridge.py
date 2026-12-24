@@ -80,11 +80,73 @@ class BridgePass(unittest.TestCase):
         self.assertEqual(calls, IDS[:1])
         self.assertIn('timed out', str(stop.exception))
 
+    def test_busy_transport_defers_the_pass_without_skipping(self):
+        calls = []
+
+        def admit(*args):
+            calls.append(args[3])
+            raise bridge.broker.TransportDeferred('HTTP 503: Admission or scanner unavailable')
+        with self.assertRaises(bridge.Deferred) as stop:
+            bridge.run('org-a', 'key', admit=admit)
+        self.assertEqual(calls, IDS[:1])
+        self.assertIn('scanner unavailable', str(stop.exception))
+
     def test_clean_pass_exits_normally(self):
         admitted = []
         with redirect_stderr(StringIO()):
             bridge.run('org-a', 'key', admit=lambda *args: admitted.append(args[3]))
         self.assertEqual(admitted, IDS)
+
+
+class EdgeReplies(unittest.TestCase):
+    """edge_request maps transport-wide replies to a deferral and message replies to a per-message error."""
+
+    def reply(self, status, body):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+
+        class Edge(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(status)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), Edge)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        real = bridge.broker.HTTPConnection
+        with patch.object(bridge.broker, 'HTTPConnection', lambda host, port, timeout: real(host, server.server_port, timeout=timeout)):
+            try:
+                bridge.broker.edge_request('key', {'id': IDS[0]})
+            finally:
+                server.server_close()
+
+    def test_scanner_unavailable_is_deferred(self):
+        with self.assertRaises(bridge.broker.TransportDeferred) as error:
+            self.reply(503, b'{"error":"Admission or scanner unavailable"}')
+        self.assertEqual(str(error.exception), 'HTTP 503: Admission or scanner unavailable')
+
+    def test_message_rejection_names_the_reason(self):
+        with self.assertRaises(ValueError) as error:
+            self.reply(422, b'{"error":"Recipient suppressed <script>"}')
+        self.assertIn('HTTP 422 (Recipient suppressed script)', str(error.exception))
+
+    def test_wait_covers_a_cold_virus_scan(self):
+        self.assertGreaterEqual(bridge.broker.EDGE_TIMEOUT, 90)
+
+
+class LauncherRelay(unittest.TestCase):
+    def test_bridge_output_reaches_the_journal(self):
+        import campaign_bridge_launcher as launcher
+        errors = StringIO()
+        with redirect_stderr(errors):
+            code = launcher.relay([sys.executable, '-c', 'import sys; print("skipped abc: reason", file=sys.stderr); sys.exit(3)'])
+        self.assertEqual(code, 3)
+        self.assertIn('skipped abc: reason', errors.getvalue())
+        self.assertIn('deferred', launcher.EXIT_MEANINGS[3])
 
 
 if __name__ == '__main__':

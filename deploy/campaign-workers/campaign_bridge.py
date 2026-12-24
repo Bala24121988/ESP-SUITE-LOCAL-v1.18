@@ -21,6 +21,10 @@ class EdgeUnavailable(Exception):
     """The local transport edge did not answer. Every later admission would fail the same way."""
 
 
+class Deferred(Exception):
+    """The edge answered that it is busy or a dependency is down. Stop the pass; nothing is skipped or lost."""
+
+
 def run(tenant, key, *, admit=None):
     admit = admit or broker.admit
     workspace = Path('/workspace/esp-suite.sqlite')
@@ -54,6 +58,8 @@ def run(tenant, key, *, admit=None):
                 if not exists:
                     try:
                         admit(workspace,policy,tenant,cursor,key)
+                    except broker.TransportDeferred as error:
+                        raise Deferred(str(error)) from error
                     except (OSError, HTTPException) as error:
                         raise EdgeUnavailable(f'{type(error).__name__}: {error}') from error
                     admitted += 1
@@ -72,6 +78,10 @@ if __name__=='__main__':
     try:
         run(tenant,Path(os.environ['CREDENTIALS_DIRECTORY'],'tenant.key').read_text().strip())
     except EdgeUnavailable as error:
-        log(f'{tenant}: transport edge at 127.0.0.1:18764 is unavailable ({error}). '
-            'Held messages stay held and are retried on the next pass; check the edge service.')
+        log(f'{tenant}: transport edge at 127.0.0.1:18764 did not answer within {broker.EDGE_TIMEOUT}s ({error}). '
+            'Held messages stay held and are retried on the next pass; check the edge, broker and scanner services.')
         raise SystemExit(2)
+    except Deferred as error:
+        log(f'{tenant}: transport deferred admission ({error}). Usually the virus scanner is busy or restarting. '
+            'Held messages stay held and are retried on the next pass.')
+        raise SystemExit(3)

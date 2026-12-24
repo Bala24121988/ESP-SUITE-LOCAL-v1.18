@@ -8,6 +8,18 @@ import subprocess
 import sys
 
 ROOT=Path('/etc/esp-campaign-workers/tenants')
+# Each admission may wait up to 150 s for the virus scan; leave room for a few messages per pass.
+BRIDGE_MAX_SECONDS=900
+EXIT_MEANINGS={1:'one or more messages skipped; see the lines above',2:'transport edge did not answer',
+               3:'transport deferred: scanner or broker busy, retried next pass'}
+
+
+def relay(cmd):
+    """Run the jailed bridge and copy its output into this unit's journal, so failures name their cause."""
+    proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
+    for line in proc.stdout:
+        print(line.rstrip()[:500],file=sys.stderr,flush=True)
+    return proc.wait()
 
 
 def launch():
@@ -45,11 +57,12 @@ def launch():
              '-p','NoNewPrivileges=yes','-p','CapabilityBoundingSet=CAP_DAC_READ_SEARCH',
              '-p','AmbientCapabilities=CAP_DAC_READ_SEARCH','-p','PrivateDevices=yes','-p','ProtectHome=yes',
              '-p','RestrictAddressFamilies=AF_INET AF_UNIX','-p','IPAddressDeny=any','-p','IPAddressAllow=127.0.0.1',
-             '-p',f'LoadCredential=tenant.key:{key}','-p','RuntimeMaxSec=180','-p','LimitCORE=0',
+             '-p',f'LoadCredential=tenant.key:{key}','-p',f'RuntimeMaxSec={BRIDGE_MAX_SECONDS}','-p','LimitCORE=0',
              '/usr/bin/python3','-IB','/usr/local/lib/esp-campaign-workers/campaign_bridge.py',key.stem]
-        code=subprocess.run(cmd).returncode
+        code=relay(cmd)
         if code:
-            print(f'{key.stem}: campaign bridge exited with status {code}',file=sys.stderr,flush=True)
+            print(f'{key.stem}: campaign bridge exited with status {code} ({EXIT_MEANINGS.get(code, "unexpected error")})',
+                  file=sys.stderr,flush=True)
             failed=True
     if failed:
         raise SystemExit('Tenant bridge failed; inspect the service journal')

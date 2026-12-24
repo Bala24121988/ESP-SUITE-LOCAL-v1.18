@@ -63,19 +63,44 @@ def sync_receipt(workspace, policy, tenant, ident, key):
         return receipt['state']
 
 
+# The edge virus-scans every message before admitting it. A cold ClamAV scan takes 15 to 60 seconds, so the
+# wait must cover the scanner's own 60 second limit plus queueing; an 18 second wait abandoned every scan.
+EDGE_TIMEOUT = 150
+# Replies that describe the transport, not the message: retry the whole pass later instead of skipping messages.
+DEFERRED_STATUSES = frozenset((429, 502, 503, 504))
+
+
+class TransportDeferred(Exception):
+    """The transport is busy or a dependency (scanner, broker) is unavailable. Nothing was admitted."""
+
+
 def edge_request(key, fields):
     # A timeout or dropped connection leaves the outcome unknown; admit() reconciles against the transport
     # ledger on the next pass, so a retry never creates a second reservation.
-    with closing(HTTPConnection('127.0.0.1',18764,timeout=18)) as client:
+    with closing(HTTPConnection('127.0.0.1',18764,timeout=EDGE_TIMEOUT)) as client:
         client.request('POST','/v1/submit',json.dumps(fields),
                        {'Authorization':'Bearer '+key,'Content-Type':'application/json'})
         with client.getresponse() as reply:
+            if reply.status in DEFERRED_STATUSES:
+                detail = edge_error(reply.read(2048))
+                raise TransportDeferred(f'HTTP {reply.status}' + (f': {detail}' if detail else ''))
             if reply.status != 200:
-                raise ValueError(f'Transport admission returned HTTP {reply.status}. Reconcile the reservation before retrying.')
+                detail = edge_error(reply.read(2048))
+                raise ValueError(f'Transport admission returned HTTP {reply.status}'
+                                 + (f' ({detail})' if detail else '') + '. Reconcile the reservation before retrying.')
             data=json.loads(reply.read(2048))
     if (data.get('id')!=fields['id'] or data.get('state')!='reserved' or data.get('delivery')!='disabled'
             or data.get('queued') is not False or data.get('encrypted_storage') is not True):
         raise ValueError('Unexpected admission result. Verify both ledgers.')
+
+
+def edge_error(body):
+    """The edge's short error text, for the journal. Never echoes message content."""
+    try:
+        text = json.loads(body).get('error', '')
+    except (ValueError, AttributeError):
+        return ''
+    return re.sub(r'[^A-Za-z0-9 .,:;()_-]', '', text)[:120] if isinstance(text, str) else ''
 
 
 def admit(workspace, policy, tenant, ident, key, submit=edge_request):
