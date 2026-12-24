@@ -781,6 +781,32 @@ def campaign_zones():
                   if '/' in zone and not zone.startswith(('right/', 'posix/')))
 
 
+def campaign_log(context, campaign):
+    events = context.get('logs', {}).get(campaign, ())
+    counts = context.get('delivery', {}).get(campaign, ())
+    explanations = {
+        'held': 'Waiting for dispatch.',
+        'accepted': 'Accepted by the mail provider. Delivery is unconfirmed.',
+        'unknown': 'Delivery is unconfirmed. Check with support before retrying.',
+        'failed': 'No additional failure details were recorded.',
+    }
+    summary = []
+    for item in counts:
+        status = item['outcome']
+        detail = item['diagnostic'] or explanations.get(status, '')
+        summary.append(f'<li><strong>{esc(status.capitalize())} ({item["total"]})</strong> '
+                       f'&middot; {item["attempts"]} dispatch attempts. {esc(detail)}</li>')
+    entries = ''.join(f'<li>{date(stamp)} <strong>{esc(action)}</strong> {esc(reason or "")}</li>'
+                      for stamp, action, reason in events)
+    content = '<h3>Current delivery status</h3><ul>' + ''.join(summary) + '</ul>' if summary else ''
+    if entries:
+        content += f'<h3>Recent activity</h3><ol>{entries}</ol>'
+    if not content:
+        content = '<p>No send attempts recorded.</p>'
+    return ('<details class="campaign-log"><summary class="button quiet">Campaign log</summary>'
+            f'<div>{content}</div></details>')
+
+
 def campaigns(data, session, integrated=False, *, commercial=False):
     rows, revisions, lists, *schedule_data = data
     schedules = schedule_data[0] if schedule_data else {}
@@ -855,7 +881,8 @@ value="{esc(row['sender'])}" required></label>'''
         elif integrated and row['state'] == 'scheduled':
             label = 'Automatic queueing armed' if row['id'] in schedules else 'Manual schedule'
             scheduled += f'<small>{label}</small>'
-        if action and commercial:
+        if commercial:
+            action += campaign_log(context, row['id'])
             action = (f'<div class="campaign-delivery" role="group" '
                       f'aria-label="Actions for {esc(row["name"])}">{action}</div>')
         elif action:
@@ -866,6 +893,14 @@ value="{esc(row['sender'])}" required></label>'''
         if review and review['reason'] and (not commercial or not approved):
             review_details += f'<small>{esc(review["reason"])}</small>'
         state = row['state'].capitalize()
+        if commercial:
+            failures = sum(item['total'] for item in context.get('delivery', {}).get(row['id'], ())
+                           if item['outcome'] == 'failed')
+            events = context.get('logs', {}).get(row['id'], ())
+            if failures:
+                review_details += f'<small>{failures} failed</small>'
+            elif events and events[0][1].endswith(' failed'):
+                review_details += f'<small>{esc(events[0][1])}</small>'
         items.append((f'<strong>{esc(row["name"])}</strong>', audience, esc(row['subject']),
                       f'{esc(row["template_name"])} · v{row["revision"]}',
                       views.badge(state, CAMPAIGN_TONES.get(row['state'], 'neutral')) + review_details, scheduled, action))

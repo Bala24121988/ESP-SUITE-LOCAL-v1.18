@@ -396,7 +396,8 @@ def reusable_rule(db, tenant, campaign, event=None, *, unsubscribe_origin=None):
           AND h.recorded_at>=?
           AND (? OR (c.sender LIKE '%.test' AND NOT EXISTS (
               SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id AND recipient NOT LIKE '%.test')))
-          AND h.event=(SELECT MAX(event) FROM suite_campaign_history WHERE tenant=h.tenant AND campaign=h.campaign)
+          AND h.event=(SELECT MAX(event) FROM suite_campaign_history WHERE tenant=h.tenant AND campaign=h.campaign
+                       AND action NOT GLOB 'Send: *')
           AND EXISTS(SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id)
           AND NOT EXISTS (
             SELECT 1 FROM customer_campaign_recipients r
@@ -457,6 +458,8 @@ def revise_draft(path, tenant, actor, form, *, commercial=False):
                             WHERE tenant=? AND id=?''', (tenant, campaign)).fetchone()
         if not row or row['state'] not in ('draft', 'paused'):
             raise ValueError('Only a draft or paused campaign can be revised.')
+        if commercial and row['state'] == 'paused':
+            preserve_pause(db, tenant, campaign)
         template, revision = customer.latest_template(db, tenant, form.get('template', ''))
         if (sender, name, template, revision) == (row['sender'], row['name'], row['template'], row['revision']):
             raise ValueError('Choose a different template revision, sender or name.')
@@ -572,7 +575,8 @@ def decide_review(path, tenant, campaign, actor, decision, reason, *, reuse=Fals
 def revoke_reuse(path, tenant, campaign, actor):
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute('SELECT action FROM suite_campaign_history WHERE tenant=? AND campaign=? ORDER BY event DESC LIMIT 1',
+        row = db.execute("""SELECT action FROM suite_campaign_history WHERE tenant=? AND campaign=?
+                            AND action NOT GLOB 'Send: *' ORDER BY event DESC LIMIT 1""",
                          (tenant, campaign)).fetchone()
         if row and row['action'] == REUSE_GRANT:
             review_event(db, tenant, campaign, actor, 'Template reuse withdrawn', int(time.time()))
@@ -601,15 +605,102 @@ def review_queue(path, tenant):
                 SELECT recipient FROM customer_campaign_recipients WHERE tenant=? AND campaign=? ORDER BY recipient
             ''', (tenant, row['campaign']))], 'history': db.execute('''
                 SELECT actor,action,reason,recorded_at FROM suite_campaign_history WHERE tenant=? AND campaign=?
-                ORDER BY event DESC LIMIT 30
+                AND action NOT GLOB 'Send: *' ORDER BY event DESC LIMIT 30
             ''', (tenant, row['campaign'])).fetchall()}
             for row in rows
         ]
 
 
-def campaign_context(path, tenant):
+def send_reason(error):
+    # Only customer-facing diagnostics belong in persistent history. Never copy
+    # arbitrary exception text, credentials, message content or provider replies.
+    message = str(error)
+    hints = {
+        'Sender domain not verified': 'Sender domain not verified. Change the sender in Revise draft or verify its domain in Sending.',
+        'Recipient consent missing': 'Recipient consent missing. Check the audience in Contacts.',
+        'Recipient suppressed': 'Recipient suppressed. Check unsubscribe and suppression status in Contacts.',
+        'The workspace or scheduled API key is inactive.': 'Scheduling access is inactive. Check workspace access before rescheduling.',
+        'The owner’s scheduling authorization changed.': 'Scheduling authorization changed. Sign in again and reschedule.',
+        'rpm quota exceeded': 'Per-minute sending limit reached. Try again later.',
+        'Invalid message size': 'The message is empty or exceeds 1 MB. Check the template and embedded images.',
+        'Invalid mailbox': 'Check the sender and recipient email addresses.',
+    }
+    if message in hints:
+        return hints[message]
+    if message in {
+        'No recipients remain after unsubscribes.', 'This workspace has reached its plan allowance for the last 30 days.',
+        'An approved workspace is required.', 'hourly quota exceeded', 'daily quota exceeded', 'monthly quota exceeded',
+        'Choose a valid date, time and time zone.', 'Choose a future date and time in the selected time zone.',
+        'That time is skipped by a clock change. Choose a different time.',
+        'That local time occurs twice. Select UTC and enter the intended UTC time.',
+        'Revise the rejected campaign before sending.', 'This campaign is armed for automatic queueing.',
+        'Campaign status changed. Refresh the campaign list.', 'This campaign cannot be scheduled.',
+        'This request ID already has different content.', 'Malformed message', 'Use a single-line subject.',
+        'Missing or duplicate address header', 'Envelope/header mismatch', 'Unsupported address header',
+        'Scanner did not approve message', 'Scanner unavailable',
+    }:
+        return message
+    return 'Campaign could not be queued. Check the sender, template and audience or contact support with the attempt time.'
+
+
+def send_event(db, tenant, campaign, actor, action, stamp, error=None):
+    review_event(db, tenant, campaign, actor, 'Send: ' + action, stamp,
+                 send_reason(error) if error is not None else None)
+
+
+def preserve_pause(db, tenant, campaign):
+    """Keep a pre-logging failure before its schedule is replaced or removed."""
+    row = db.execute("""SELECT s.reason,s.actor,c.recorded_at FROM suite_schedules s
+                        JOIN customer_campaigns c ON c.tenant=s.tenant AND c.id=s.campaign
+                        WHERE s.tenant=? AND s.campaign=? AND s.reason IS NOT NULL
+                        AND NOT EXISTS (SELECT 1 FROM suite_campaign_history h
+                            WHERE h.tenant=s.tenant AND h.campaign=s.campaign
+                            AND h.action='Send: Scheduled send failed' AND h.recorded_at=c.recorded_at)""",
+                     (tenant, campaign)).fetchone()
+    if row:
+        send_event(db, tenant, campaign, row['actor'], 'Scheduled send failed', row['recorded_at'], row['reason'])
+
+
+def campaign_logs(db, tenant):
+    logs = {}
+    for row in db.execute("""
+        SELECT * FROM (
+            SELECT campaign, action, reason, recorded_at, event,
+                   row_number() OVER (PARTITION BY campaign ORDER BY recorded_at DESC,event DESC) AS position
+            FROM suite_campaign_history WHERE tenant=? AND action GLOB 'Send: *'
+        ) WHERE position<=20 ORDER BY recorded_at DESC,event DESC
+    """, (tenant,)):
+        logs.setdefault(row['campaign'], []).append(
+            (row['recorded_at'], row['action'][6:], row['reason']))
+    # Older installations kept only the current pause reason.
+    for row in db.execute("""SELECT c.id,c.recorded_at,s.reason FROM customer_campaigns c
+                            JOIN suite_schedules s ON s.tenant=c.tenant AND s.campaign=c.id
+                            WHERE c.tenant=? AND c.state='paused' AND s.reason IS NOT NULL""", (tenant,)):
+        if len(logs.get(row['id'], ())) < 20 and not any(event[1] == 'Scheduled send failed' for event in logs.get(row['id'], ())):
+            logs.setdefault(row['id'], []).append((row['recorded_at'], 'Scheduled send failed', send_reason(row['reason'])))
+    return logs
+
+
+def delivery_counts(db, tenant):
+    counts = {}
+    for row in db.execute("""
+        SELECT r.campaign, CASE WHEN s.state IN ('failed','delivered') THEN s.state ELSE d.state END AS outcome,
+               count(*) AS total, sum(d.attempts) AS attempts,
+               CASE WHEN d.last_error='Interrupted dispatch; reconciliation required' THEN 'Interrupted dispatch'
+                    WHEN d.last_error='postal outcome unknown' THEN 'Postal outcome unknown' END AS diagnostic
+        FROM customer_campaign_recipients r
+        JOIN v18_submissions s ON s.id=r.submission AND s.tenant=r.tenant AND s.recipient=r.recipient
+        JOIN v18_dispatch d ON d.submission=s.id
+        WHERE r.tenant=? GROUP BY r.campaign,outcome,diagnostic ORDER BY r.campaign,outcome
+    """, (tenant,)):
+        counts.setdefault(row['campaign'], []).append(row)
+    return counts
+
+
+def campaign_context(path, tenant, *, commercial=False):
     with closing(admin.connect(path)) as db:
         review = {row['campaign']: row for row in db.execute('SELECT * FROM suite_campaign_reviews WHERE tenant=?', (tenant,))}
         titles = {row['campaign']: row['label'] for row in db.execute('SELECT * FROM suite_campaign_segments WHERE tenant=?', (tenant,))}
         required = requires_review(db, tenant)
-    return {'required': required, 'reviews': review, 'audiences': titles, 'segments': segments(path, tenant)}
+        delivery = {'logs': campaign_logs(db, tenant), 'delivery': delivery_counts(db, tenant)} if commercial else {}
+    return {'required': required, 'reviews': review, 'audiences': titles, 'segments': segments(path, tenant), **delivery}

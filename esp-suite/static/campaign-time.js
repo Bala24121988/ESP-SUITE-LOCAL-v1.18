@@ -1,6 +1,13 @@
 'use strict';
 
 const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const logFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: browserZone, day: 'numeric', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
+});
+for (const time of document.querySelectorAll('.campaign-log time')) {
+  time.textContent = logFormat.format(new Date(time.dateTime));
+}
 
 // Populate the full list only for opened dialogs on long campaign pages.
 const zones = JSON.parse(document.querySelector('#campaign-zones')?.content.textContent || '[]');

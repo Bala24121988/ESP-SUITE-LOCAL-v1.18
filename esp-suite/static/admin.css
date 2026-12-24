@@ -1254,6 +1254,11 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
 .campaign-delivery > .operation { margin: 0; }
 .campaign-delivery details { min-width: 0; }
 .campaign-delivery > details[open] { flex-basis: 100%; }
+.campaign-log > div { margin-top: var(--space-3); padding: var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-card); }
+.campaign-log :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+.campaign-log li { padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.campaign-log li + li { border-top: 1px solid var(--divider); }
+.campaign-log time { display: inline-block; color: var(--text-muted); margin-right: var(--space-3); }
 .campaign-delivery .confirm-pop { position: static; margin-top: var(--space-2); width: auto; box-shadow: none; }
 .campaign-delivery summary { cursor: pointer; }
 .campaign-delivery details[open] .operation { margin-top: var(--space-3); }

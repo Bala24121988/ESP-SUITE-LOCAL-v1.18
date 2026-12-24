@@ -1134,7 +1134,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             payload['pilot'] = (suite_pilot.sample_held(self.server.database, tenant), suite_pilot.sample_domain(tenant))
         if page == '/campaigns':
             schedule = suite_scheduler.schedule_details(self.server.database, tenant)
-            return (*payload, schedule, suite_campaigns.campaign_context(self.server.database, tenant))
+            return (*payload, schedule, suite_campaigns.campaign_context(self.server.database, tenant,
+                                                                         commercial=self.server.commercial))
         if page == '/billing':
             return payload, suite_billing.checkouts(self.server.database, tenant)
         if page == '/analytics':
@@ -1191,8 +1192,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 approval = partial(suite_campaigns.require_approval, unsubscribe_origin=self.server.unsubscribe_origin,
                                    automatic_actor=session.account if commercial else None)
                 if commercial:
-                    with closing(model.admin.connect(self.server.database)) as db, db:
-                        db.execute('BEGIN IMMEDIATE')
+                    with suite_scheduler.campaign_attempt(self.server.database, tenant, session, form,
+                                                          'Send now', commercial=True) as db:
                         credential = suite_scheduler.workspace_credential(db, tenant, session)
                         if form.get('from_paused') == '1':
                             # Disarm the old schedule only if this send commits successfully.
