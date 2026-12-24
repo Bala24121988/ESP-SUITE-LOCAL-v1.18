@@ -11,7 +11,12 @@ from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2] / 'esp-suite'),
                 str(Path(__file__).resolve().parents[2] / 'esp-suite' / 'core')]
+# campaign_bridge puts the installed worker directory first on sys.path when imported. Load the checkout's
+# copies first so these tests check the files about to be installed, not the ones already on the host.
+import workspace_broker  # noqa: F401
+import campaign_bridge_launcher  # noqa: F401
 import campaign_bridge as bridge
+assert Path(bridge.broker.__file__).resolve().parents[1] == Path(__file__).resolve().parents[2], bridge.broker.__file__
 
 IDS = ['0' * 31 + str(index) for index in range(1, 4)]
 
