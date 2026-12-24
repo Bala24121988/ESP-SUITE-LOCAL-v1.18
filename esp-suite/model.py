@@ -89,11 +89,18 @@ def seed_preview(db, path):
                        (submission, state, stamp, stamp))
 
 
+# Held longer than this on the live service means a delivery worker is not releasing messages.
+STALLED_SECONDS = 15 * 60
+
+
 def overview(path, search=''):
     with closing(admin.connect(path)) as db:
         metrics = db.execute('''SELECT COUNT(*) AS tenants, COALESCE(SUM(active), 0) AS active,
                     (SELECT COUNT(*) FROM v18_submissions WHERE state='delivered') AS delivered,
-                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held') AS held FROM v18_tenants''').fetchone()
+                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held') AS held,
+                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held' AND created_at<?) AS stalled,
+                    (SELECT MIN(created_at) FROM v18_dispatch WHERE state='held') AS oldest_held
+                    FROM v18_tenants''', (int(time.time()) - STALLED_SECONDS,)).fetchone()
         tenants = db.execute('''SELECT t.id,t.name,t.active,
              (SELECT domain FROM v18_domains WHERE tenant=t.id ORDER BY domain LIMIT 1) AS domain,
              EXISTS(SELECT 1 FROM v18_domains WHERE tenant=t.id AND verified_at IS NOT NULL AND active=1) AS verified,
@@ -313,5 +320,12 @@ def suppress_recipient(path, tenant, address, *, commercial=False):
             raise ValueError(str(error)) from None
         if not commercial and not recipient.rsplit('@', 1)[1].endswith('.test'):
             raise ValueError('Use a synthetic recipient at a .test domain.')
-        event_id = sha256(f'demo-manual-suppression\n{tenant}\n{recipient}'.encode()).hexdigest()
+        # One event per suppression period: a repeat while suppressed is a duplicate, but suppressing again after a
+        # reviewed re-subscribe lifted it must record a new event. The first period keeps the original event ID.
+        manual = db.execute("""SELECT COUNT(*) FROM v18_complaints WHERE tenant=? AND recipient=?
+                                AND reason='manual_suppression'""", (tenant, recipient)).fetchone()[0]
+        active = db.execute('SELECT 1 FROM suppressions WHERE tenant=? AND recipient=?', (tenant, recipient)).fetchone()
+        generation = manual - 1 if active and manual else manual
+        seed = f'demo-manual-suppression\n{tenant}\n{recipient}' + (f'\n{generation}' if generation else '')
+        event_id = sha256(seed.encode()).hexdigest()
         compliance.complaint(db, tenant, event_id, recipient, 'manual_suppression')

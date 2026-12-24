@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from html import escape
 from pathlib import Path
+import time
 from urllib.parse import quote, urlencode
 
 from billing import plan_display_name
@@ -62,6 +63,10 @@ ICONS = {
     'copy': '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     'trash': '<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1l1-12"/>',
     'chevron-down': '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
+    'chevron-right': '<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>',
+    'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+    'filter': '<path d="M4 5.5h16l-6.2 7.3V19l-3.6-1.8v-4.4Z"/>',
+    'shield': '<path d="M12 3.5 19 6v5.5c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
     'more': '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
     'eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
     'sparkle': '<path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2Z"/>',
@@ -105,6 +110,8 @@ METRIC_ICONS = {
 # Operations that remove access, stop work or cannot be undone. They render as a two-step
 # disclosure so a single stray click never submits them. Works without JavaScript under the CSP.
 CONFIRMATIONS = {
+    'server-restart': 'This service restarts now. Requests it is handling are interrupted for a few seconds.',
+    'server-start': 'This starts the unit now. Timer jobs run once immediately.',
     'domain-disable': 'Messages from this domain will stop being admitted.',
     'domain-delete': 'Remove this domain from ESP and cancel its verification challenge. '
                      'DNS records at your provider will remain in place. Adding the domain again requires verification.',
@@ -381,13 +388,79 @@ def audit_table(activity):
 <th scope="col">Recorded</th></tr></thead><tbody>{activity_rows(activity)}</tbody></table></div>'''
 
 
-def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0):
+def waited(stamp):
+    """Plain duration since a timestamp for operator notes: 25 min, 3 h, 2 days."""
+    if not stamp:
+        return 'unknown'
+    minutes = max(0, int(time.time() - stamp) // 60)
+    if minutes < 60:
+        return f'{minutes} min'
+    if minutes < 48 * 60:
+        return f'{minutes // 60} h'
+    return f'{minutes // 1440} days'
+
+
+SERVER_TONES = {'ok': 'good', 'busy': 'info', 'attention': 'danger', 'missing': 'warning'}
+
+
+def server_section(rows, session, *, compact=False, groups=(), message=''):
+    """ESP server health with allow-listed Start and Restart buttons. compact shows only the delivery pipeline."""
+    head = (f'<div class="panel-head"><div><h2>{icon("activity")}ESP server</h2>'
+            '<p class="muted">Live status of the services that deliver email.</p></div>'
+            + ('<a href="/server">Open ESP server</a>' if compact else '<a href="/server">Refresh status</a>') + '</div>')
+    if rows is None:
+        return (f'<section class="panel server-panel" id="esp-server">{head}<p class="server-unavailable">{icon("alert")}'
+                '<span>Server status is not available from this process. On the VPS, check <code>systemctl list-units \'esp-*\'</code>. '
+                'Controls appear here once the workspace service can reach systemd.</span></p></section>')
+    problems = [row for row in rows if row['critical'] and row['state'] in ('attention', 'missing')]
+    alert = ''
+    if problems:
+        names = ', '.join(esc(row['label']) for row in problems[:4]) + (' and more' if len(problems) > 4 else '')
+        alert = (f'<div class="notice warning" role="alert">{icon("alert")}<span><strong>{len(problems)} delivery '
+                 f'{"service needs" if len(problems) == 1 else "services need"} attention:</strong> {names}. '
+                 'Start or restart them below; messages wait safely until the pipeline is healthy.</span></div>')
+    sections = []
+    for key, title in groups:
+        if compact and key != 'pipeline':
+            continue
+        items = []
+        for row in (row for row in rows if row['group'] == key):
+            buttons = ''
+            if session.can_manage and row['state'] != 'missing':
+                for action in row['actions']:
+                    label = {'restart': 'Restart', 'start': 'Run now' if row['unit'].endswith('.service') else 'Start'}[action]
+                    if row['state'] == 'ok' and action == 'start' and row['unit'].endswith('.timer'):
+                        continue
+                    buttons += (f'<form class="operation" method="post" action="/server">{token(session.csrf)}'
+                                f'<input type="hidden" name="unit" value="{esc(row["unit"])}">'
+                                f'{operation_button("server-" + action, label)}</form>')
+            items.append(f'<li class="server-unit is-{row["state"]}"><span class="server-dot" aria-hidden="true"></span>'
+                         f'<div class="server-unit-main"><strong>{esc(row["label"])}</strong><small>{esc(row["purpose"])}</small>'
+                         f'<code>{esc(row["unit"])}</code></div><div class="server-unit-state">{badge(esc(row["text"]), SERVER_TONES[row["state"]])}'
+                         + (f'<small>since {esc(row["since"])}</small>' if row['since'] and row['state'] != 'missing' else '')
+                         + f'</div><div class="server-unit-actions">{buttons}</div></li>')
+        if items:
+            sections.append(f'<div class="server-group"><h3>{esc(title)}</h3><ul class="server-units">{"".join(items)}</ul></div>')
+    return (f'<section class="panel server-panel" id="esp-server">{head}{notice(message)}{alert}{"".join(sections)}'
+            '<p class="server-foot muted">Only these services can be started or restarted here, and every action is recorded in the audit log. '
+            'Stopping services, rebooting and other server changes stay on the VPS.</p></section>')
+
+
+def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0, server=None, server_groups=()):
     stats, tenants, activity, queue = data
     review = ''
     if awaiting:
         noun = 'organization is' if awaiting == 1 else 'organizations are'
         review = (f'<div class="notice info" role="status">{icon("inbox")}<span>{awaiting:,} {noun} awaiting approval. '
                   f'<a href="/pilot">Review registrations</a></span></div>')
+    stalled = stats['stalled'] if 'stalled' in stats.keys() else 0
+    if commercial and stalled:
+        noun = 'message has' if stalled == 1 else 'messages have'
+        review += (f'<div class="notice warning" role="alert">{icon("alert")}<span><strong>Delivery is stalled.</strong> '
+                   f'{stalled:,} {noun} waited more than 15 minutes for the delivery service; the oldest has waited {waited(stats["oldest_held"])}. '
+                   'Customers see their campaigns as delayed. On the server, check '
+                   '<code>journalctl -u esp-campaign-bridge.service</code> and the transport edge. '
+                   '<a href="/queue?state=held">Open held messages</a></span></div>')
     numbers = (('Tenants', stats['tenants']), ('Active tenants', stats['active']),
                ('Delivered', stats['delivered']), ('Held', stats['held']))
     cards = metric_cards(numbers)
@@ -406,9 +479,10 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False, awaitin
 <div class="lower"><section class="panel"><div class="panel-head"><h2>Recent audit activity</h2><a href="/audit">View audit log</a></div>{audit_table(activity[:5])}</section>
 <section class="panel"><div class="panel-head"><h2>Queue health</h2><a href="/queue">Open queue</a></div><dl class="queue-list">
 {health('Held messages', stats['held'], False)}
+{health('Waiting over 15 minutes', stalled, commercial)}
 {health('Unknown outcomes', queue['unknown_delivery_jobs'], True)}
 {health('Missing dispatch jobs', queue['missing_dispatch_jobs'], True)}
-</dl></section></div>''', active='/', session=session, menu=menu)
+</dl></section></div>{server_section(server, session, compact=True, groups=server_groups) if commercial else ''}''', active='/', session=session, menu=menu)
 
 
 def tenants(rows, search, session):
@@ -690,13 +764,16 @@ def queue(rows, current, session, message='', *, rehearsals=None, reports=False)
         outcome = row['delivery'].capitalize()
         if row['delivery'] != row['state']:
             outcome += f' · {row["state"]}'
+        wait = ''
+        if row['state'] == 'held' and time.time() - row['updated_at'] > 15 * 60:
+            wait = f'<small class="queue-wait">Waiting {waited(row["updated_at"])}</small>'
         tone = OUTCOME_TONES.get(row['delivery'], 'neutral')
         if scenario:
             # Simulated outcomes keep their explicit prefix and never use the delivered (success) tone.
             outcome, tone = 'Simulation · ' + outcome, 'info'
         outcome = badge(outcome, tone)
         items.append(f'''<tr><th scope="row"><code class="identifier" title="{esc(row['submission'])}">{esc(row['submission'])}</code></th>
-<td><a href="/tenants/{quote(row['tenant'], safe='')}">{esc(row['name'])}</a></td><td><span class="cell-pair">{outcome}</span></td>
+<td><a href="/tenants/{quote(row['tenant'], safe='')}">{esc(row['name'])}</a></td><td><span class="cell-pair">{outcome}{wait}</span></td>
 <td class="numeric">{row['attempts']}</td><td class="nowrap">{date(row['updated_at'])}</td><td>{control}</td></tr>''')
     options = ''.join(f'<option value="{item}"{(" selected" if item == current else "")}>{item.capitalize()}</option>' for item in QUEUE_STATES)
     summary = 'Local delivery lab. Simulations use a test provider.' if rehearsals is not None else 'Unknown delivery outcomes require reconciliation.'
@@ -710,7 +787,32 @@ def queue(rows, current, session, message='', *, rehearsals=None, reports=False)
 </tr></thead><tbody>{''.join(items) or empty_row(6, 'No matching jobs.')}</tbody></table></div></section>''', active='/queue', session=session)
 
 
-def abuse(data, session, message=''):
+def resubscribe_queue(requests, session):
+    """Pending workspace requests to email a suppressed address again. Approval lifts the suppression."""
+    if requests is None:
+        return ''
+    cards = []
+    for row in requests:
+        decision = ''
+        if session.can_manage:
+            fields = token(session.csrf) + f'<input type="hidden" name="operation" value="resubscribe-review"><input type="hidden" name="id" value="{esc(row["id"])}">'
+            decision = (f'<div class="rq-actions"><form method="post" action="/abuse">{fields}'
+                        '<button class="primary" name="decision" value="approve">' + icon('check') + 'Approve and lift</button></form>'
+                        f'<details class="rq-decline"><summary class="button quiet">Decline</summary><form class="operation" method="post" action="/abuse">{fields}'
+                        '<label>Reason shown to the workspace<input name="reason" minlength="5" maxlength="300" required '
+                        'placeholder="e.g. Please collect a new signup through your form."></label>'
+                        '<button class="primary danger" name="decision" value="decline">Decline request</button></form></details></div>')
+        cards.append(f'''<article class="rq-card"><header><div><strong>{esc(row["recipient"])}</strong>
+<span class="muted">{esc(row["tenant_name"])} · requested {date(row["requested_at"])}</span></div>{badge(row["why"], "danger" if "spam" in row["why"] else "warning")}</header>
+<blockquote class="rq-evidence">{esc(row["evidence"])}</blockquote>{decision}</article>''')
+    body = ''.join(cards) or '<p class="muted rq-empty">' + icon('check-circle') + 'No requests are waiting.</p>'
+    return (f'<section class="panel rq-panel"><div class="panel-head"><div><h2>Re-subscribe requests</h2>'
+            '<p class="muted">Workspaces asking to email a suppressed address again. Check the evidence of fresh consent. '
+            'Be strict with spam complaints.</p></div>' + badge(f'{len(requests)} waiting', 'warning' if requests else 'neutral')
+            + f'</div><div class="rq-list">{body}</div></section>')
+
+
+def abuse(data, session, message='', requests=None):
     tenants, entries = data
     rows = ''.join(f'<tr><th scope="row">{esc(row["recipient"])}</th><td>{esc(row["name"])}</td><td class="nowrap">{date(row["ts"]) if row["ts"] else "—"}</td></tr>'
                    for row in entries) or empty_row(3, 'No suppressions recorded.')
@@ -721,7 +823,7 @@ def abuse(data, session, message=''):
 {token(session.csrf)}<label>Tenant<select name="tenant" required>{options}</select></label>
 <label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.com" required maxlength="254"></label>
 <button class="primary">Suppress recipient</button></form></section>'''
-    return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}
+    return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}{resubscribe_queue(requests, session)}
 <section class="panel"><div class="panel-head"><h2>Suppressed recipients</h2></div>{table_region('Suppressed recipients')}<table><thead><tr><th scope="col">Recipient</th><th scope="col">Tenant</th><th scope="col">Recorded</th></tr>
 </thead><tbody>{rows}</tbody></table></div></section>{form}''', active='/abuse', session=session)
 

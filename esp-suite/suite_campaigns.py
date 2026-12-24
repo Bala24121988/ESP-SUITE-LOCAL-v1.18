@@ -10,6 +10,7 @@ import time
 
 import customer
 from model import admin, commercial_admin, new_id
+import suite_engagement
 import suite_templates
 
 
@@ -131,6 +132,21 @@ def require_permission(form):
         raise ValueError('Confirm that these people agreed to receive email from you.')
 
 
+LIST_FIELD = 'in-list-'
+MAX_CONTACT_LISTS = 5
+
+
+def chosen_lists(db, tenant, form):
+    """Lists ticked in the Add contact dialog. Each checkbox has its own field name because forms reject repeated names."""
+    chosen = sorted(name[len(LIST_FIELD):] for name, value in form.items() if name.startswith(LIST_FIELD) and value == 'yes')
+    if len(chosen) > MAX_CONTACT_LISTS:
+        raise ValueError(f'Choose up to {MAX_CONTACT_LISTS} lists at a time.')
+    for ident in chosen:
+        if not db.execute('SELECT 1 FROM customer_lists WHERE tenant=? AND id=?', (tenant, ident)).fetchone():
+            raise ValueError('Contact list unavailable.')
+    return chosen
+
+
 def add_contact(path, tenant, form, *, commercial=False):
     require_permission(form)
     address = customer.workspace_address(form.get('recipient', ''), commercial=commercial)
@@ -138,8 +154,25 @@ def add_contact(path, tenant, form, *, commercial=False):
     last = person_name(form.get('last_name'), 'last name')
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        lists = chosen_lists(db, tenant, form)
         add_person(db, tenant, address, first, last, 'Added manually', commercial=commercial)
+        db.executemany('INSERT OR IGNORE INTO customer_list_members VALUES (?,?,?)', ((tenant, ident, address) for ident in lists))
         admin.audit(db, tenant, 'suite_contact_added', 'complete')
+
+
+def create_list(path, tenant, form):
+    """Create an empty audience list. Its id comes from the name, so names stay unique within a workspace."""
+    name = customer.nonempty(form.get('name', ''), 80)
+    ident = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40].strip('-')
+    if len(ident) < 3:
+        ident = new_id('list')[:48].lower()
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT 1 FROM customer_lists WHERE tenant=? AND (id=? OR lower(name)=lower(?))',
+                      (tenant, ident, name)).fetchone():
+            raise ValueError('A list with this name already exists.')
+        db.execute('INSERT INTO customer_lists VALUES (?,?,?)', (tenant, customer.slug(ident), name))
+        admin.audit(db, tenant, 'suite_list_created', 'complete')
 
 
 HEADER_NAMES = {'email': 'email', 'email_address': 'email', 'e-mail': 'email', 'first_name': 'first_name',
@@ -259,6 +292,7 @@ def contact_page(path, tenant, query):
     consent = query.get('consent', [''])[0]
     if consent not in ('granted', 'withdrawn', 'suppressed'):
         consent = ''
+    chosen = query.get('list', [''])[0][:48]
     raw_page = query.get('page', ['1'])[0]
     page = max(int(raw_page), 1) if raw_page.isascii() and raw_page.isdigit() and len(raw_page) < 6 else 1
     size = 50
@@ -277,7 +311,18 @@ def contact_page(path, tenant, query):
             params.append(consent)
     with closing(admin.connect(path)) as db:
         db.execute('BEGIN')
+        if chosen and db.execute('SELECT 1 FROM customer_lists WHERE tenant=? AND id=?', (tenant, chosen)).fetchone():
+            subset += ' AND EXISTS(SELECT 1 FROM customer_list_members m WHERE m.tenant=c.tenant AND m.recipient=c.recipient AND m.list=?)'
+            params.append(chosen)
+        else:
+            chosen = ''
         count = db.execute('SELECT COUNT(*) ' + subset, params).fetchone()[0]
+        totals = db.execute('''SELECT COUNT(*) AS total,
+                                      COALESCE(SUM(s.recipient IS NOT NULL),0) AS suppressed,
+                                      COALESCE(SUM(s.recipient IS NULL AND c.status='granted'),0) AS granted,
+                                      COALESCE(SUM(s.recipient IS NULL AND c.status='withdrawn'),0) AS withdrawn
+                               FROM v18_consent c LEFT JOIN suppressions s ON s.tenant=c.tenant AND s.recipient=c.recipient
+                               WHERE c.tenant=?''', (tenant,)).fetchone()
         pages = max(1, (count + size - 1) // size)
         page = min(page, pages)
         rows = db.execute('''WITH page_contacts AS (
@@ -289,11 +334,14 @@ def contact_page(path, tenant, query):
                               (SELECT last_name FROM suite_contact_profiles p
                                WHERE p.tenant=c.tenant AND p.recipient=c.recipient) AS last_name,
                               (SELECT GROUP_CONCAT(tag,', ') FROM suite_contact_tags t
-                               WHERE t.tenant=c.tenant AND t.recipient=c.recipient) AS tags
+                               WHERE t.tenant=c.tenant AND t.recipient=c.recipient) AS tags,
+                              (SELECT json_group_array(l.name) FROM customer_list_members m JOIN customer_lists l
+                               ON l.tenant=m.tenant AND l.id=m.list WHERE m.tenant=c.tenant AND m.recipient=c.recipient) AS lists
                              FROM page_contacts c
                              LEFT JOIN suppressions s ON s.tenant=c.tenant AND s.recipient=c.recipient
                              ORDER BY c.recipient''', (*params, size, (page - 1) * size)).fetchall()
-    return rows, {'q': search, 'consent': consent, 'page': page, 'pages': pages, 'count': count}
+    return rows, {'q': search, 'consent': consent, 'list': chosen, 'page': page, 'pages': pages, 'count': count,
+                  'stats': dict(totals)}
 
 
 def segments(path, tenant):
@@ -323,6 +371,7 @@ def save_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origi
         db.execute('BEGIN IMMEDIATE')
         create = draft_for_segment if form.get('segment') else customer.draft_campaign
         campaign = create(db, tenant, form, commercial=commercial)
+        suite_engagement.save_options(db, tenant, campaign, form)
         if not commercial and requires_review(db, tenant):
             rule = reusable_rule(db, tenant, campaign, unsubscribe_origin=unsubscribe_origin)
             if rule:
@@ -336,9 +385,11 @@ def duplicate_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_
                          (tenant, form.get('id', ''))).fetchone()
         segment = db.execute('SELECT segment FROM suite_campaign_segments WHERE tenant=? AND campaign=?',
                              (tenant, form.get('id', ''))).fetchone()
+        chosen = suite_engagement.options(db, tenant, form.get('id', ''))
     if row is None:
         raise ValueError('Campaign unavailable.')
-    copy = {'name': ('Copy of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender']}
+    copy = {'name': ('Copy of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender'],
+            'subject': chosen['subject'] or '', 'tracking': suite_engagement.tracking_choice(chosen)}
     if segment:
         copy['segment'] = segment['segment']
     elif row['list']:
@@ -346,6 +397,57 @@ def duplicate_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_
     else:
         copy['recipient'] = row['recipient']
     save_draft(path, tenant, actor, copy, commercial=commercial, unsubscribe_origin=unsubscribe_origin)
+
+
+def resend_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origin=None):
+    """Create a draft of an existing campaign for a new audience: one address, a list or a segment. Returns its id."""
+    with closing(admin.connect(path)) as db:
+        row = db.execute('SELECT name,template,sender FROM customer_campaigns WHERE tenant=? AND id=?',
+                         (tenant, form.get('id', ''))).fetchone()
+        hidden = row is not None and campaign_deleted(db, tenant, form.get('id', ''))
+        chosen = suite_engagement.options(db, tenant, form.get('id', ''))
+    if row is None or hidden:
+        raise ValueError('Campaign unavailable.')
+    mode = form.get('audience_mode', 'person')
+    key = {'person': 'recipient', 'list': 'list', 'segment': 'segment'}.get(mode)
+    value = form.get(key, '').strip() if key else ''
+    if not value:
+        raise ValueError('Choose who should receive this email: an address, a list or a segment.')
+    ident = new_id('campaign')
+    copy = {'id': ident, 'name': ('Resend of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender'], key: value,
+            'subject': chosen['subject'] or '', 'tracking': suite_engagement.tracking_choice(chosen)}
+    save_draft(path, tenant, actor, copy, commercial=commercial, unsubscribe_origin=unsubscribe_origin)
+    return ident
+
+
+DELETED = 'Deleted'
+
+
+def campaign_deleted(db, tenant, campaign):
+    return db.execute('SELECT 1 FROM suite_campaign_history WHERE tenant=? AND campaign=? AND action=?',
+                      (tenant, campaign, DELETED)).fetchone() is not None
+
+
+def deleted_campaigns(db, tenant):
+    return {row[0] for row in db.execute('SELECT DISTINCT campaign FROM suite_campaign_history WHERE tenant=? AND action=?',
+                                         (tenant, DELETED))}
+
+
+def delete_campaign(path, tenant, actor, form):
+    """Remove a campaign from the list. Unsent campaigns are cancelled first; delivery and audit history is kept."""
+    campaign = form.get('id', '')
+    now = int(time.time())
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT state FROM customer_campaigns WHERE tenant=? AND id=?', (tenant, campaign)).fetchone()
+        if row is None or campaign_deleted(db, tenant, campaign):
+            raise ValueError('Campaign unavailable.')
+        if row['state'] in ('draft', 'paused', 'scheduled'):
+            db.execute("UPDATE customer_campaigns SET state='cancelled',recorded_at=? WHERE tenant=? AND id=?",
+                       (now, tenant, campaign))
+            db.execute('DELETE FROM suite_schedules WHERE tenant=? AND campaign=?', (tenant, campaign))
+        review_event(db, tenant, campaign, actor, DELETED, now, 'Removed from the campaign list')
+        admin.audit(db, tenant, 'suite_campaign_deleted', 'deleted')
 
 
 def rename_campaign(path, tenant, form):
@@ -425,6 +527,8 @@ def reusable_rule(db, tenant, campaign, event=None, *, unsubscribe_origin=None):
             AND d.active=1 AND d.verified_at IS NOT NULL
         WHERE c.tenant=? AND c.id=? AND h.action=? AND (? IS NULL OR h.event=?)
           AND h.recorded_at>=?
+          AND COALESCE((SELECT subject FROM suite_campaign_options o WHERE o.tenant=c.tenant AND o.campaign=c.id),'')
+            = COALESCE((SELECT subject FROM suite_campaign_options o WHERE o.tenant=origin.tenant AND o.campaign=origin.id),'')
           AND (? OR (c.sender LIKE '%.test' AND NOT EXISTS (
               SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id AND recipient NOT LIKE '%.test')))
           AND h.event=(SELECT MAX(event) FROM suite_campaign_history WHERE tenant=h.tenant AND campaign=h.campaign
@@ -492,8 +596,14 @@ def revise_draft(path, tenant, actor, form, *, commercial=False):
         if commercial and row['state'] == 'paused':
             preserve_pause(db, tenant, campaign)
         template, revision = customer.latest_template(db, tenant, form.get('template', ''))
-        if (sender, name, template, revision) == (row['sender'], row['name'], row['template'], row['revision']):
-            raise ValueError('Choose a different template revision, sender or name.')
+        before = suite_engagement.options(db, tenant, campaign)
+        if 'subject' in form or 'tracking' in form:
+            suite_engagement.save_options(db, tenant, campaign, {
+                'subject': form.get('subject', before['subject'] or ''),
+                'tracking': form.get('tracking', suite_engagement.tracking_choice(before))})
+        after = suite_engagement.options(db, tenant, campaign)
+        if (sender, name, template, revision) == (row['sender'], row['name'], row['template'], row['revision']) and before == after:
+            raise ValueError('Change the name, sender, email, subject or tracking before saving.')
         now = int(time.time())
         db.execute('''UPDATE customer_campaigns SET name=?,sender=?,template=?,revision=?,state='draft',
                       scheduled_at=NULL,recorded_at=? WHERE tenant=? AND id=?''',
@@ -728,10 +838,26 @@ def delivery_counts(db, tenant):
     return counts
 
 
+def sender_choices(db, tenant):
+    """Sender suggestions on domains that pass the send-time check: recent senders first, then common addresses."""
+    domains = [row[0] for row in db.execute("""SELECT domain FROM v18_domains WHERE tenant=? AND active=1
+                                               AND verified_at IS NOT NULL ORDER BY domain""", (tenant,))]
+    recent = db.execute("""SELECT sender FROM (
+                               SELECT sender, MAX(recorded_at) AS last FROM customer_campaigns WHERE tenant=? GROUP BY sender
+                               UNION ALL SELECT sender, 0 FROM customer_workflows WHERE tenant=?)
+                           GROUP BY sender ORDER BY MAX(last) DESC, sender LIMIT 24""", (tenant, tenant))
+    senders = [row[0] for row in recent if row[0].rsplit('@', 1)[-1] in domains][:12]
+    common = [f'{local}@{domain}' for domain in domains for local in ('hello', 'news', 'team')]
+    return {'domains': domains, 'senders': senders,
+            'suggestions': (senders + [address for address in common if address not in senders])[:24]}
+
+
 def campaign_context(path, tenant, *, commercial=False):
     with closing(admin.connect(path)) as db:
         review = {row['campaign']: row for row in db.execute('SELECT * FROM suite_campaign_reviews WHERE tenant=?', (tenant,))}
         titles = {row['campaign']: row['label'] for row in db.execute('SELECT * FROM suite_campaign_segments WHERE tenant=?', (tenant,))}
         required = requires_review(db, tenant)
+        senders = sender_choices(db, tenant)
         delivery = {'logs': campaign_logs(db, tenant), 'delivery': delivery_counts(db, tenant)} if commercial else {}
-    return {'required': required, 'reviews': review, 'audiences': titles, 'segments': segments(path, tenant), **delivery}
+    return {'required': required, 'reviews': review, 'audiences': titles, 'segments': segments(path, tenant),
+            'senders': senders, **delivery}

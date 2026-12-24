@@ -162,6 +162,9 @@ class Handler(BaseHTTPRequestHandler):
             policy = policy.replace("connect-src 'self'", "connect-src 'self' https://accounts.google.com")
             policy = policy.replace("style-src 'self'", "style-src 'self' 'unsafe-inline' https://accounts.google.com")
             policy += "; frame-src https://accounts.google.com"
+        if getattr(self, 'html_previews', False) and self.path.split('?', 1)[0] in ('/templates', '/campaigns'):
+            # Imported HTML emails preview in a sandboxed same-origin frame with its own strict policy.
+            policy += "; frame-src 'self'"
         if self.workspace_images:
             policy += "; img-src 'self'"
             if google_button:
@@ -291,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(HTTPStatus.BAD_REQUEST)
             return self.reply(HTTPStatus.OK, self.queue_view(model.delivery_queue(path, state), state, session))
         if url.path == '/abuse':
-            return self.reply(HTTPStatus.OK, views.abuse(model.abuse_overview(path), session))
+            return self.reply(HTTPStatus.OK, self.abuse_view(session))
         if url.path == '/billing':
             return self.reply(HTTPStatus.OK, views.billing(billing.overview(path), session))
         match = TENANT.fullmatch(url.path)
@@ -433,6 +436,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.add_tenant(form, session)
         if self.path == '/queue':
             return self.cancel_job(form, session)
+        if self.path == '/abuse' and form.get('operation') == 'resubscribe-review':
+            return self.review_resubscribe(form, session)
         if self.path == '/abuse':
             return self.add_suppression(form, session)
         if self.path == '/billing':
@@ -516,13 +521,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(HTTPStatus.BAD_REQUEST, self.queue_view(model.delivery_queue(path), '', session, str(error)))
         return self.reply(HTTPStatus.SEE_OTHER, location='/queue')
 
+    def abuse_view(self, session, message=''):
+        return views.abuse(model.abuse_overview(self.server.database), session, message)
+
+    def review_resubscribe(self, form, session):
+        """Re-subscribe reviews exist in the integrated suite only."""
+        return self.reply(HTTPStatus.NOT_FOUND)
+
     def add_suppression(self, form, session):
         path = self.server.database
         try:
             model.suppress_recipient(path, form.get('tenant', ''), form.get('recipient', '').strip(),
                                      commercial=getattr(self.server, 'commercial', False))
         except ValueError as error:
-            return self.reply(HTTPStatus.BAD_REQUEST, views.abuse(model.abuse_overview(path), session, str(error)))
+            return self.reply(HTTPStatus.BAD_REQUEST, self.abuse_view(session, str(error)))
         return self.reply(HTTPStatus.SEE_OTHER, location='/abuse')
 
     def billing_operation(self, form, session):
