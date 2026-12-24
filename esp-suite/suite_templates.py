@@ -46,7 +46,7 @@ IMAGE_SCHEMA = """CREATE TABLE suite_template_images (
 )"""
 MARKER = re.compile(r'\{\{([^{}]+)\}\}')
 FIELDS = frozenset(('email', 'first_name'))
-SAMPLE = 'preview@recipient.example.test'
+SAMPLE = 'alex@example.com'
 BLOCK_LIMIT = 12
 TEXT_FIELDS = {'heading': {'text': 120}, 'text': {'text': 1200}, 'button': {'text': 80},
                'divider': {}, 'spacer': {}, 'image': {'alt': 160}, 'image-pair': {'alt': 160, 'alt2': 160},

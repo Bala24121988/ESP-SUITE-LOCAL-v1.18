@@ -303,7 +303,7 @@ def abuse_overview(path):
         return tenants, entries
 
 
-def suppress_recipient(path, tenant, address):
+def suppress_recipient(path, tenant, address, *, commercial=False):
     with closing(admin.connect(path)) as db:
         if not db.execute('SELECT 1 FROM v18_tenants WHERE id=?', (tenant,)).fetchone():
             raise ValueError('Unknown tenant')
@@ -311,7 +311,7 @@ def suppress_recipient(path, tenant, address):
             recipient = compliance.admission.mailbox(address)
         except compliance.admission.Rejected as error:
             raise ValueError(str(error)) from None
-        if not recipient.rsplit('@', 1)[1].endswith('.test'):
+        if not commercial and not recipient.rsplit('@', 1)[1].endswith('.test'):
             raise ValueError('Use a synthetic recipient at a .test domain.')
         event_id = sha256(f'demo-manual-suppression\n{tenant}\n{recipient}'.encode()).hexdigest()
         compliance.complaint(db, tenant, event_id, recipient, 'manual_suppression')

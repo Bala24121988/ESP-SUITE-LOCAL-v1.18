@@ -56,6 +56,7 @@ class Session:
     revision: int
     expires: float
     enrollment_only: bool
+    commercial: bool = False
 
     @property
     def can_manage(self):
@@ -108,13 +109,13 @@ class Preview(HTTPServer):
     def sign_in(self, staff):
         session = Session(secrets.token_urlsafe(32), secrets.token_urlsafe(32), staff['id'],
                           staff['role'], staff['revision'], time.monotonic() + SESSION_LIFETIME,
-                          self.require_mfa and not staff['mfa'])
+                          self.require_mfa and not staff['mfa'], commercial=getattr(self, 'commercial', False))
         self.sessions[session.account] = session
         return session
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'MS Sketch Local Preview'
+    server_version = 'MS Sketch'
     sys_version = ''
     surface = 'platform'
     overview_view = staticmethod(views.overview)
@@ -518,7 +519,8 @@ class Handler(BaseHTTPRequestHandler):
     def add_suppression(self, form, session):
         path = self.server.database
         try:
-            model.suppress_recipient(path, form.get('tenant', ''), form.get('recipient', ''))
+            model.suppress_recipient(path, form.get('tenant', ''), form.get('recipient', '').strip(),
+                                     commercial=getattr(self.server, 'commercial', False))
         except ValueError as error:
             return self.reply(HTTPStatus.BAD_REQUEST, views.abuse(model.abuse_overview(path), session, str(error)))
         return self.reply(HTTPStatus.SEE_OTHER, location='/abuse')

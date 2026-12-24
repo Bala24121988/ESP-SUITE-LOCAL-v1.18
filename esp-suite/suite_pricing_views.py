@@ -57,7 +57,7 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
     title = 'Payment required' if awaiting_approval and not live and plan['mode'] == 'free' else f'{plan["name"]} plan'
     content = f'''<div class="page-title"><div><h1>Billing</h1><p class="muted">{basis}</p></div></div>{notice(message)}
 <section class="panel form-panel subscription-summary"><h2>{esc(title)}</h2>
-<p>{used:,} of {plan['recipients']:,} held recipients in the last 30 days</p>
+<p>{used:,} of {plan['recipients']:,} {'recipients' if live else 'held recipients'} in the last 30 days</p>
 <progress value="{percent}" max="100" aria-label="Plan allowance used">{percent}%</progress>{period}</section>'''
     if awaiting_approval:
         if plan['mode'] == 'free':
@@ -87,7 +87,7 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
         if checkout['cancel_at_end']:
             current += '<p>Cancellation is scheduled for the end of the current billing period.</p>'
         if state == 'starting':
-            current += f'<p>Give this reference to the pilot coordinator <code>{esc(checkout["id"])}</code></p>'
+            current += f'<p>Share this reference with support <code>{esc(checkout["id"])}</code></p>'
         if session.can_manage:
             fields = hidden('subscription', checkout['id'])
             actions = ''

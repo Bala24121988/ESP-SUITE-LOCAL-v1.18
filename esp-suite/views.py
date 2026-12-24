@@ -145,7 +145,8 @@ def icon(name, css='icon'):
 
 
 def event_label(action):
-    return EVENTS.get(action) or action.replace('_', ' ').replace('-', ' ').removeprefix('suite ').capitalize()
+    label = action.replace('_', ' ').replace('-', ' ').removeprefix('suite ').removeprefix('preview ')
+    return EVENTS.get(action) or label.replace('pilot ', 'organization ').capitalize()
 
 
 def metric_cards(items):
@@ -168,6 +169,13 @@ def shell(title, content, *, active=None, session=None, menu=None, product="Supe
         paths += (('/access', 'Access'),)
     if menu is not None:
         paths = menu
+    commercial = getattr(session, 'commercial', False)
+    if commercial:
+        paths = tuple((path, label) for path, label in paths if path not in ('/channels', '/forms'))
+        if product == 'Super Admin':
+            paths = tuple((path, label) for path, label in paths if path != '/billing')
+            if not any(path == '/client-plans' for path, _ in paths):
+                paths += (('/client-plans', 'Plan catalog'),)
     if session and session.enrollment_only:
         paths = (('/account', 'Account'),)
     groups = (
@@ -201,10 +209,13 @@ aria-controls="desktop-navigation" aria-expanded="false" aria-label="Expand main
                   f'<nav aria-label="Main navigation">{nav_links}</nav></details>') if nav_links else ''
     topbar = ''
     if nav_links:
+        delivery_badge = '' if commercial else (
+            '<span class="delivery-state" title="Messages are stored locally and are not handed to a mail provider">'
+            f'{esc(delivery)}</span>')
         topbar = f'''<div class="workspace-topbar"><div class="workspace-topbar-inner">
 <nav class="workspace-location" aria-label="Breadcrumb"><ol><li><a href="/">{esc(product)}</a></li>
 <li><span aria-current="page">{esc(title)}</span></li></ol></nav>
-<span class="delivery-state" title="Messages are stored locally and are not handed to a mail provider">{esc(delivery)}</span></div></div>'''
+{delivery_badge}</div></div>'''
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · MS Sketch {esc(product)}</title><link rel="stylesheet" href="/static/admin.css?v={asset_version(STATIC / 'admin.css')}">{javascript}</head>
@@ -368,7 +379,7 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False, awaitin
         flag = badge('Needs review', 'warning') if value and attention else ''
         return f'<div><dt>{label}</dt><dd>{flag}<span>{value:,}</span></dd></div>'
     return shell('Overview', f'''<div class="page-title"><div><h1>Platform overview</h1>
-<p class="muted">Monitor tenants, review activity, and manage the held delivery queue.</p></div>{add}</div>{review}
+<p class="muted">Monitor tenants, review activity, and manage the delivery queue.</p></div>{add}</div>{review}
 <section class="metrics" aria-label="Platform totals">{cards}</section>
 <section class="panel"><div class="panel-head"><h2>Tenants</h2><a href="/tenants">View all tenants</a></div>{tenant_table(tenants[:5])}</section>
 <div class="lower"><section class="panel"><div class="panel-head"><h2>Recent audit activity</h2><a href="/audit">View audit log</a></div>{audit_table(activity[:5])}</section>
@@ -679,7 +690,7 @@ def abuse(data, session, message=''):
         options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in tenants)
         form = f'''<section class="panel form-panel"><h2>Add manual suppression</h2><form class="operation" method="post" action="/abuse">
 {token(session.csrf)}<label>Tenant<select name="tenant" required>{options}</select></label>
-<label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.test" required maxlength="254"></label>
+<label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.com" required maxlength="254"></label>
 <button class="primary">Suppress recipient</button></form></section>'''
     return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}
 <section class="panel"><div class="panel-head"><h2>Suppressed recipients</h2></div>{table_region('Suppressed recipients')}<table><thead><tr><th scope="col">Recipient</th><th scope="col">Tenant</th><th scope="col">Recorded</th></tr>

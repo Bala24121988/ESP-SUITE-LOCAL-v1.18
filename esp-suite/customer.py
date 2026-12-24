@@ -317,7 +317,7 @@ def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None, r
     if campaign['state'] == 'scheduled' and stamp < campaign['scheduled_at']:
         raise ValueError('The scheduled UTC time has yet to arrive.')
     if campaign['state'] not in ('draft', 'scheduled'):
-        raise ValueError('Only drafts and due scheduled campaigns can be simulated.')
+        raise ValueError('Only drafts and due scheduled campaigns can be processed.')
     if enqueue:
         reserve = partial(enqueue, db, tenant, key, marketing=True)
     record_campaign(db, campaign, stamp, reserve=reserve, key=key)

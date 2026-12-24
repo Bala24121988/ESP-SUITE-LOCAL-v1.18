@@ -263,13 +263,13 @@ def request_approval(path, tenant, fields, *, commercial=False):
 
 def review(path, actor, ident, decision, *, commercial=False):
     if not REFERENCE.fullmatch(ident) or decision not in {'approve', 'decline', 'revoke'}:
-        raise ValueError('Select an available pilot request and action.')
+        raise ValueError('Select an available registration and action.')
     now = int(time.time())
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('SELECT state,tenant,source FROM suite_pilot_requests WHERE id=?', (ident,)).fetchone()
         if row is None:
-            raise ValueError('Pilot request unavailable.')
+            raise ValueError('Registration unavailable.')
         next_state = {'approve': 'approved', 'decline': 'declined', 'revoke': 'revoked'}[decision]
         if row['state'] == next_state:
             return
@@ -277,7 +277,7 @@ def review(path, actor, ident, decision, *, commercial=False):
         if decision == 'decline' and row['source'] == 'signup':
             required.add('registered')
         if row['state'] not in required:
-            raise ValueError('This pilot request is no longer available for that action.')
+            raise ValueError('This registration is no longer available for that action.')
         tenant = row['tenant']
         if decision == 'approve':
             if row['source'] == 'signup':

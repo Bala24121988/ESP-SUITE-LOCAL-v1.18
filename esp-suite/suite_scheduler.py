@@ -1,6 +1,6 @@
 """Durable authorization and bounded processing for local scheduled campaigns."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from functools import partial
 import secrets
 import sqlite3
@@ -49,9 +49,39 @@ def workspace_credential(db, tenant, session):
     return {'id': ident, 'tenant': tenant, 'channel': 'api'}
 
 
-def arm(path, tenant, session, form, *, unsubscribe_origin=None, commercial=False):
+@contextmanager
+def campaign_attempt(path, tenant, session, form, action, *, commercial):
+    failure = None
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        if not commercial:
+            yield db
+            return
+        require_manager(db, tenant, session.account, session.revision)
+        campaign = form.get('id', '')
+        row = db.execute('SELECT state FROM customer_campaigns WHERE tenant=? AND id=?',
+                         (tenant, campaign)).fetchone()
+        if not row:
+            raise ValueError('Campaign unavailable.')
+        if row['state'] == 'paused':
+            suite_campaigns.preserve_pause(db, tenant, campaign)
+        db.execute('SAVEPOINT campaign_attempt')
+        try:
+            yield db
+        except (ValueError, admission.Rejected) as error:
+            # Roll back the entire reservation, including any earlier recipients.
+            db.execute('ROLLBACK TO campaign_attempt')
+            failure = error
+        db.execute('RELEASE campaign_attempt')
+        if failure is not None or row['state'] != 'queued':
+            outcome = action + ' failed' if failure is not None else ('Scheduled' if action == 'Schedule' else 'Queued')
+            suite_campaigns.send_event(db, tenant, campaign, session.account, outcome, int(time.time()), failure)
+    if failure is not None:
+        raise failure
+
+
+def arm(path, tenant, session, form, *, unsubscribe_origin=None, commercial=False):
+    with campaign_attempt(path, tenant, session, form, 'Schedule', commercial=commercial) as db:
         suite_campaigns.require_approval(db, tenant, form.get('id', ''), unsubscribe_origin=unsubscribe_origin,
                                         automatic_actor=session.account if commercial else None)
         credential = (workspace_credential(db, tenant, session) if commercial
@@ -104,6 +134,8 @@ def process_due(path, now, *, unsubscribe_origin=None, commercial=False):
                 credential = active_authority(db, schedule)
                 reserve = partial(suite_messages.queue_template, db, credential, unsubscribe_origin=unsubscribe_origin)
                 customer.record_campaign(db, schedule, now, reserve=reserve)
+                if commercial:
+                    suite_campaigns.send_event(db, schedule['tenant'], schedule['id'], schedule['actor'], 'Queued', now)
             except (ValueError, admission.Rejected) as error:
                 db.execute('ROLLBACK TO scheduled_campaign')
                 db.execute("UPDATE customer_campaigns SET state='paused',recorded_at=? WHERE tenant=? AND id=?",
@@ -111,6 +143,9 @@ def process_due(path, now, *, unsubscribe_origin=None, commercial=False):
                 db.execute('UPDATE suite_schedules SET reason=? WHERE tenant=? AND campaign=?',
                            (str(error), schedule['tenant'], schedule['id']))
                 admin.audit(db, schedule['tenant'], 'suite_schedule_blocked', 'paused')
+                if commercial:
+                    suite_campaigns.send_event(db, schedule['tenant'], schedule['id'], schedule['actor'],
+                                               'Scheduled send failed', now, error)
             db.execute('RELEASE scheduled_campaign')
         return len(schedules)
 

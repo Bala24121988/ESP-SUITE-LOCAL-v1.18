@@ -136,6 +136,7 @@ def verify_held_workflow(path, tenant, owner, rival):
     page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
     assert 'Request approval' not in page and 'Queue campaign' not in page
     assert 'value="hold">Send now</button>' in page and '>Send later</summary>' in page
+    assert 'class="campaign-controls"' in page and 'href="#campaign-' not in page
     assert 'name="time_zone"' in page and 'value="schedule">Schedule</button>' in page
     assert 'Asia/Kolkata' in page and 'America/New_York' in page
     convert = suite.customer.schedule_timestamp
@@ -162,6 +163,10 @@ def verify_held_workflow(path, tenant, owner, rival):
     with assertions.assertRaisesRegex(ValueError, 'authorization'):
         portal.apply_operation('/campaigns', tenant, stale, schedule)
     portal.apply_operation('/campaigns', tenant, session, schedule)
+    data = portal.page_data('/campaigns', tenant)
+    page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
+    display_key = page.split('class="campaign-time" data-zone-key="', 1)[1].split('"', 1)[0]
+    assert display_key and f'name="time_zone" data-zone-key="{display_key}"' in page
     with closing(model.admin.connect(path)) as db:
         assert db.execute("SELECT scheduled_at FROM customer_campaigns WHERE tenant=? AND id='repeat'",
                           (tenant,)).fetchone()[0] == due_minute
@@ -212,6 +217,52 @@ def verify_held_workflow(path, tenant, owner, rival):
         assert db.execute('SELECT count(*) FROM v18_credentials WHERE tenant=? AND keyhash IS NULL', (tenant,)).fetchone()[0] == 1
         assert model.admin.authenticate(db, '', 'api') is None
     assert [row['id'] for row in model.tenant_details(path, tenant, commercial=True)[3]] == [key['credential_id']]
+    for campaign in ('resume', 'edit'):
+        portal.apply_operation('/campaigns', tenant, session, draft | {'id': campaign})
+        portal.apply_operation('/campaigns', tenant, session, schedule | {'id': campaign})
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'pause', 'id': campaign})
+    data = portal.page_data('/campaigns', tenant)
+    page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
+    assert 'name="from_paused" value="1"' in page and '>Revise draft</summary>' in page
+    resume = queue | {'id': 'resume', 'from_paused': '1'}
+    portal.apply_operation('/campaigns', tenant, session, resume)
+    with assertions.assertRaisesRegex(ValueError, 'status changed'):
+        portal.apply_operation('/campaigns', tenant, session, resume)
+    portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'edit', 'operation': 'revise', 'name': 'Edited'})
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'cancel', 'id': 'edit'})
+    with closing(model.admin.connect(path)) as db:
+        assert dict(db.execute("SELECT id,state FROM customer_campaigns WHERE tenant=? AND id IN ('resume','edit')",
+                               (tenant,))) == {'resume': 'queued', 'edit': 'cancelled'}
+        assert not db.execute("SELECT 1 FROM suite_schedules WHERE tenant=? AND campaign='resume'", (tenant,)).fetchone()
+        logs = suite.suite_campaigns.campaign_logs(db, tenant)
+        assert [event[1] for event in logs['campaign']] == ['Queued']
+        assert logs['denied'][0][1] == 'Send now failed' and 'consent missing' in logs['denied'][0][2]
+        assert not suite.suite_campaigns.campaign_logs(db, rival)
+        assert not suite.suite_campaigns.delivery_counts(db, rival)
+        assert suite.suite_campaigns.delivery_counts(db, tenant)['due'][0]['outcome'] == 'held'
+    invalid = schedule | {'id': 'denied', 'scheduled_at': 'bad-value'}
+    with assertions.assertRaisesRegex(ValueError, 'valid date'):
+        portal.apply_operation('/campaigns', tenant, session, invalid)
+    portal.apply_operation('/campaigns', tenant, session, schedule | {'id': 'denied'})
+    assert suite.suite_scheduler.process_due(path, due_minute, commercial=True,
+                                            unsubscribe_origin=portal.server.unsubscribe_origin) == 1
+    with patch('time.time', return_value=due_minute + 1):
+        portal.apply_operation('/campaigns', tenant, session, schedule | {
+            'id': 'denied', 'scheduled_at': time.strftime('%Y-%m-%dT%H:%M', time.gmtime(due_minute + 19800 + 3600))})
+    data = portal.page_data('/campaigns', tenant)
+    page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
+    assert 'Campaign log' in page and 'Scheduled send failed' in page and 'Recipient consent missing' in page
+    assert [event[1] for event in data[-1]['logs']['denied']] == [
+        'Scheduled', 'Scheduled send failed', 'Scheduled', 'Schedule failed', 'Send now failed']
+    assert 'secret' not in suite.suite_campaigns.send_reason('secret from exception')
+    with closing(model.admin.connect(path)) as db:
+        db.execute("UPDATE v18_dispatch SET state='failed',last_error='secret provider reply' WHERE submission IN "
+                   "(SELECT submission FROM customer_campaign_recipients WHERE tenant=? AND campaign='due')", (tenant,))
+        delivery = suite.suite_campaigns.delivery_counts(db, tenant)
+        assert delivery['due'][0]['outcome'] == 'failed'
+        log = customer_views.campaign_log({'delivery': delivery}, 'due')
+        assert 'Failed (1)' in log and 'secret' not in log
+        db.rollback()
 
 
 def main():
