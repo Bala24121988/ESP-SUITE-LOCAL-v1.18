@@ -230,6 +230,20 @@ def verify_held_workflow(path, tenant, owner, rival):
         portal.apply_operation('/campaigns', tenant, session, resume)
     portal.apply_operation('/campaigns', tenant, session, draft | {'id': 'edit', 'operation': 'revise', 'name': 'Edited'})
     portal.apply_operation('/campaigns', tenant, session, {'operation': 'cancel', 'id': 'edit'})
+    # Rename changes only the internal name; Duplicate starts a fresh draft through the normal draft checks.
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'rename', 'id': 'resume', 'name': 'Renamed'})
+    with assertions.assertRaisesRegex(ValueError, 'Campaign unavailable'):
+        portal.apply_operation('/campaigns', rival, session, {'operation': 'rename', 'id': 'resume', 'name': 'Taken'})
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'duplicate', 'id': 'resume'})
+    with closing(model.admin.connect(path)) as db:
+        original = db.execute("SELECT * FROM customer_campaigns WHERE tenant=? AND id='resume'", (tenant,)).fetchone()
+        copy = db.execute("SELECT * FROM customer_campaigns WHERE tenant=? AND name='Copy of Renamed'", (tenant,)).fetchone()
+        assert original['name'] == 'Renamed' and original['state'] == 'queued'
+        assert copy['state'] == 'draft' and (copy['template'], copy['sender']) == (original['template'], original['sender'])
+        assert db.execute('SELECT count(*) FROM customer_campaign_recipients WHERE tenant=? AND campaign=?',
+                          (tenant, copy['id'])).fetchone()[0] == 1
+    page, _ = customer_views.campaigns(portal.page_data('/campaigns', tenant), session, integrated=True, commercial=True)
+    assert all(marker in page for marker in ('id="new-email"', 'id="create"', 'value="rename"', 'value="duplicate"'))
     with closing(model.admin.connect(path)) as db:
         assert dict(db.execute("SELECT id,state FROM customer_campaigns WHERE tenant=? AND id IN ('resume','edit')",
                                (tenant,))) == {'resume': 'queued', 'edit': 'cancelled'}
@@ -262,7 +276,17 @@ def verify_held_workflow(path, tenant, owner, rival):
         assert delivery['due'][0]['outcome'] == 'failed'
         log = customer_views.campaign_log({'delivery': delivery}, 'due')
         assert 'Failed (1)' in log and 'secret' not in log
+        assert customer_views.campaign_status('queued', delivery['due']) == 'failed'
+        db.execute("UPDATE v18_dispatch SET state='accepted' WHERE submission IN "
+                   "(SELECT submission FROM customer_campaign_recipients WHERE tenant=? AND campaign='due')", (tenant,))
+        assert customer_views.campaign_status('queued', suite.suite_campaigns.delivery_counts(db, tenant)['due']) == 'sent'
         db.rollback()
+    outcomes = lambda *pairs: [{'outcome': outcome, 'total': total} for outcome, total in pairs]
+    assert customer_views.campaign_status('queued', outcomes(('held', 2))) == 'queued'
+    assert customer_views.campaign_status('queued', outcomes(('held', 1), ('accepted', 1))) == 'sending'
+    assert customer_views.campaign_status('queued', outcomes(('delivered', 1), ('failed', 1))) == 'sent'
+    assert customer_views.campaign_status('queued', ()) == 'queued'
+    assert customer_views.campaign_status('draft', outcomes(('accepted', 1))) == 'draft'
 
 
 def main():

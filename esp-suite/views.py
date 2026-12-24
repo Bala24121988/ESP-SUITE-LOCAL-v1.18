@@ -55,8 +55,18 @@ ICONS = {
     'chart': '<path d="M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-8"/>',
     'card': '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
     'tag': '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8.5 8.5-9 9z"/><circle cx="8" cy="8" r="1.3"/>',
+    'edit': '<path d="M4 20h4.5L19 9.5a2.1 2.1 0 0 0-3-3L5.5 17 4 20Z"/><path d="m14.5 8 1.5 1.5"/>',
     'history': '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/>',
     'code': '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
+    'link': '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    'copy': '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
+    'trash': '<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1l1-12"/>',
+    'chevron-down': '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
+    'more': '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+    'eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+    'sparkle': '<path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2Z"/>',
+    'cloud-upload': '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5 3.75 3.75 0 0 1-.4 7.5"/><path d="M12 20v-8M9 14.5l3-3 3 3"/>',
+    'pencil-ruler': '<path d="M4 20h4.5L19 9.5a2.1 2.1 0 0 0-3-3L5.5 17 4 20Z"/>',
     'user': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-1.9 3.2-2.9 5.5-2.9s4.2 1 5.5 2.9"/>',
     'key': '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2"/>',
     'check-circle': '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.2 2.8 2.8L16 9.5"/>',
@@ -221,11 +231,22 @@ aria-controls="desktop-navigation" aria-expanded="false" aria-label="Expand main
 <title>{esc(title)} · MS Sketch {esc(product)}</title><link rel="stylesheet" href="/static/admin.css?v={asset_version(STATIC / 'admin.css')}">{javascript}</head>
 <body class="{application.strip()}"><a class="skip" href="#main" tabindex="0">Skip to content</a>
 <header class="bar"><div class="bar-inner">
-<a class="wordmark" href="/"><span class="brand-mark" aria-hidden="true">M</span><span class="workspace-name">MS Sketch <small>{esc(product)}</small></span></a>
+<a class="wordmark" href="/" aria-label="MS Sketch {esc(product)} home">{BRAND_MARK}<span class="workspace-name">{BRAND_WORD}<small>{esc(product)}</small></span></a>
 {navigation_toggle}{desktop_nav}{mobile_nav}
 {sign_out}</div></header>
 <div class="workspace-content">{topbar}<main id="main">{content}</main></div>
 </body></html>'''
+
+
+# MS Sketch logo: the red and charcoal squares drawn inline, so no image route or CSP change is needed.
+BRAND_MARK = ('<svg class="brand-mark" viewBox="0 0 300 300" aria-hidden="true" focusable="false"><defs>'
+              '<linearGradient id="msk-red" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#c8001f"/>'
+              '<stop offset="1" stop-color="#ff1430"/></linearGradient>'
+              '<linearGradient id="msk-ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b3b40"/>'
+              '<stop offset="1" stop-color="#0b0b0d"/></linearGradient></defs>'
+              '<rect class="mark-red" x="103" y="8" width="189" height="189" fill="url(#msk-red)"/>'
+              '<path class="mark-ink" d="M8 102H197V292H103V197H8Z" fill="url(#msk-ink)"/></svg>')
+BRAND_WORD = '<span class="brand-word">ms<i>/</i>sketch<b>.</b></span>'
 
 
 def token(value):
@@ -610,15 +631,23 @@ def access(accounts, session, message='', *, issued=None, password_auth=False, n
             toggle = 'staff-suspend' if row['active'] else 'staff-restore'
             toggle_label = 'Suspend' if row['active'] else 'Restore'
             hidden_account = f'<input type="hidden" name="account" value="{esc(row["id"])}">'
+            reset_hint = ('Sets a new password and clears the authenticator app.' if password_auth
+                          else 'Issues a new access code and clears the authenticator app.')
+            toggle_css = 'manage-danger' if row['active'] else 'manage-group manage-restore'
+            toggle_hint = ('Signs this person out and blocks sign-in until the account is restored.' if row['active']
+                           else 'Allows this person to sign in again with their existing role.')
             controls = f'''<details class="row-manage"><summary class="button quiet">Manage<span class="sr-only"> {esc(row['name'])}</span></summary>
-<div class="row-manage-body">
+<div class="row-manage-body manage-panel">
+<section class="manage-group">
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
 <label>Role<select name="role">{role_options(row['role'])}</select></label>
-<button class="quiet" name="operation" value="staff-role">Change role</button></form>
+<button class="quiet" name="operation" value="staff-role">Change role</button></form></section>
+<section class="manage-group"><p class="manage-label">Sign-in reset<span>{reset_hint}</span></p>
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
-{reset_fields}{operation_button('staff-reset', reset_label)}</form>
+{reset_fields}{operation_button('staff-reset', reset_label)}</form></section>
+<section class="{toggle_css}"><div><p class="manage-label">{toggle_label} account</p><p>{toggle_hint}</p></div>
 <form class="operation" method="post" action="/access">{token(session.csrf)}{hidden_account}
-{operation_button(toggle, toggle_label + ' account')}</form></div></details>'''
+{operation_button(toggle, toggle_label + ' account')}</form></section></div></details>'''
         initials = ''.join(word[0] for word in row['name'].split()[:2]).upper()
         entries.append(f'''<li class="staff-person"><div class="staff-person-head">
 <span class="staff-avatar" aria-hidden="true">{esc(initials)}</span><div><strong>{esc(row['name'])}</strong>
