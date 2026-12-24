@@ -287,7 +287,7 @@ try {
   await open(pilotAdminPort, '/pilot');
   interactions.pilotReviewNeedsConfirm = await evaluate("[...document.querySelectorAll('.confirm summary')].some(s => /decline/i.test(s.textContent))");
   // Open sign-up review: each submitted request is a card with its details and review actions.
-  interactions.signupDetailsShown = await evaluate("[...document.querySelectorAll('.review-list article')].some(card => card.textContent.includes('Plan at submission') && card.textContent.includes('Growth') && card.querySelector('button[value=approve]'))");
+  interactions.signupDetailsShown = await evaluate("[...document.querySelectorAll('.review-list article')].some(card => card.textContent.includes('Plan at submission') && card.textContent.includes('Professional') && card.querySelector('button[value=approve]'))");
   await open(pilotCustomerPort, '/login');
   await login(pilotCustomerPort, 'Pilot owner', pilotStartup);
   await sweep('pilot-customer', pilotCustomerPort, ['/', '/billing']);

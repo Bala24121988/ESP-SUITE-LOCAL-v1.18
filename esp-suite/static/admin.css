@@ -3,6 +3,7 @@
    1 Tokens · 2 Base · 3 Shell · 4 Page layout · 5 Panels and metrics · 6 Tables · 7 Status
    8 Buttons · 9 Forms · 10 Feedback · 11 Lists · 12 Sign-in · 13 Billing · 14 Email editor · 15 Responsive
    (later: onboarding, staff access) · 16 Email editor studio and template gallery · 17 Premium finish · 18 Audience (contacts) · 19 Page actions, empty states, create dialogs · 20 Surveys
+   · 21 Sharing and exports · 22 Premium refinement (both portals)
    Breakpoints: 600px (phone), 900px (shell switches to the menu), 1200px (editor panes). */
 
 @font-face {
@@ -1525,4 +1526,122 @@ a.step-text::after { content: ""; position: absolute; inset: 0; }
   gap: 8px;
   margin: 0;
   border-radius: 8px;
+}
+
+/* 22 Premium refinement (ENG-061) -----------------------------------------
+   Final layer over sections 1-21 for both portals: calmer surfaces, measured form widths,
+   a considered pricing layout and quieter empty states. Tokens and WCAG pairs are unchanged;
+   every color below sits on surfaces already checked in section 1. */
+:root {
+  --shadow-card: 0 0 0 1px rgb(20 24 50 / .015), 0 1px 2px rgb(20 24 50 / .04), 0 10px 28px -20px rgb(20 24 50 / .18);
+  --shadow-hover: 0 0 0 1px rgb(81 56 210 / .06), 0 18px 36px -22px rgb(48 32 150 / .42), 0 2px 6px rgb(20 24 50 / .05);
+  --panel-head: linear-gradient(180deg, #fff, #fbfbfd);
+  --glow: radial-gradient(closest-side, rgb(124 98 255 / .11), transparent);
+}
+
+/* Page rhythm */
+main { padding-block: 28px 72px; }
+.page-title .muted { max-width: 72ch; font-size: 14.5px; line-height: 1.55; }
+main > p:not(.notice):not([class*="muted"]) { margin-block: 0 var(--space-4); color: var(--text-secondary); }
+main > p.muted { margin-block: var(--space-3) var(--space-4); }
+.panel + p, .panel + .muted { margin-top: var(--space-3); }
+.stacked > h2, section[aria-labelledby] > h2 { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); font-size: 17px; letter-spacing: -.012em; }
+
+/* Panels: hairline edge, a faint header wash and a single soft shadow. */
+.panel { border-color: #e4e5ee; }
+.panel-head { background: var(--panel-head); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.panel-head h2 { font-size: 15px; }
+.form-panel > h2 { margin-bottom: var(--space-4); }
+.panel > .panel-head + .form-panel { margin-top: 0; }
+.form-panel > form.operation + p { margin-top: var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); }
+
+/* Metric cards: a quiet violet glow in the corner and a gentle hover lift. */
+.metric { position: relative; overflow: hidden; transition: box-shadow var(--transition), border-color var(--transition); }
+.metric::after { content: ""; position: absolute; inset: auto -48px -72px auto; width: 160px; height: 160px; background: var(--glow); pointer-events: none; }
+.metric:hover { border-color: #d9d6f3; box-shadow: var(--shadow-hover); }
+.metric-label { color: var(--text-secondary); }
+
+/* Single-field forms no longer stretch the field across the panel. */
+.operation > label:not(.wide-field):not(.consent-check):not(.check-field) { max-width: 440px; }
+.operation > .consent-check.wide-field { max-width: none; flex-basis: 100%; }
+
+/* Tables: crisper headers, comfortable rows, tinted hover. */
+thead { background: #f9f9fc; }
+thead th { color: #646c84; }
+tbody tr:hover { background: #f7f6fd; }
+td .muted { font-size: var(--text-sm); }
+.catalog-actions { display: grid; justify-items: start; gap: var(--space-2); }
+.catalog-actions > * { margin: 0 !important; }
+.catalog-actions .operation + .operation { margin-top: 0; }
+
+/* Buttons: a touch of depth on secondary actions and a firm press state. */
+.quiet, button.quiet { box-shadow: 0 1px 2px rgb(20 24 50 / .05); }
+.quiet:active, button:not(.primary):active { background: #efeff6; }
+.danger-text:hover { box-shadow: none; }
+.primary:focus-visible, .quiet:focus-visible { outline-offset: 3px; }
+
+/* Empty states: a solid card with a soft light source instead of a dashed outline. */
+.empty-state { border: 1px solid var(--border); background: radial-gradient(520px 220px at 50% -40px, rgb(124 98 255 / .08), transparent 70%), var(--surface); box-shadow: var(--shadow-card); }
+.panel > .empty-state { background: radial-gradient(520px 200px at 50% -40px, rgb(124 98 255 / .06), transparent 70%); box-shadow: none; }
+.empty-icon { box-shadow: inset 0 0 0 1px rgb(81 56 210 / .12), 0 10px 24px -14px rgb(81 56 210 / .55); }
+td.table-empty, .table-empty { color: var(--text-muted); font-size: var(--text-sm); }
+
+/* Notices sit on a gentle tint with a crisp edge. */
+.notice { box-shadow: 0 1px 2px rgb(20 24 50 / .03); line-height: 1.5; }
+
+/* Review cards (registrations, campaign reviews) */
+.review-list > .panel { border-inline-start: 3px solid var(--brand-border); }
+.review-list .detail-list dt { color: var(--text-muted); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: .04em; text-transform: uppercase; }
+
+/* Plans and pricing ------------------------------------------------------ */
+.pricing-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); gap: var(--space-4); }
+.pricing-grid .plan-card { position: relative; gap: 10px; padding: 22px 20px 20px; border-radius: 14px; }
+.pricing-grid .plan-card h2 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.pricing-grid .plan-summary { min-height: 2.9em; color: var(--text-secondary); font-size: 13.5px; line-height: 1.45; }
+.pricing-grid .plan-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.pricing-grid .plan-price strong { font-size: 30px; line-height: 1.1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.pricing-grid .plan-annual { margin-top: -4px; }
+.pricing-grid .plan-allowance { position: relative; padding: 10px 12px 10px 36px; border-radius: 10px; background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.4; }
+.pricing-grid .plan-allowance::before { content: ""; position: absolute; left: 12px; top: 11px; width: 16px; height: 16px; border-radius: 50%; background: var(--brand-soft); box-shadow: inset 0 0 0 1px rgb(81 56 210 / .14); }
+.pricing-grid .plan-allowance::after { content: ""; position: absolute; left: 18px; top: 14px; width: 4px; height: 7px; border: solid var(--brand-strong); border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); }
+.pricing-grid .plan-allowance strong { color: var(--text); }
+.pricing-grid .plan-actions { flex-direction: column; align-items: stretch; padding-top: var(--space-1); }
+.pricing-grid .plan-actions .operation, .pricing-grid .plan-actions button { width: 100%; }
+.pricing-grid .plan-card.is-current { border-color: var(--brand-border); background: linear-gradient(180deg, #faf9ff, var(--surface) 42%); box-shadow: 0 0 0 1px var(--brand-border), var(--shadow-card); }
+.pricing-grid .plan-card.is-current h2 .badge { font-size: 11px; }
+.subscription-summary { display: grid; gap: var(--space-1); }
+.subscription-summary h2 { margin-bottom: var(--space-1) !important; }
+.subscription-summary progress { height: 8px; }
+
+/* Public plans page: centered introduction and actions. */
+.plans-hero { justify-content: center; margin: var(--space-6) 0 var(--space-6); text-align: center; }
+.plans-hero h1 { font-size: clamp(30px, 4vw, 40px); letter-spacing: -.035em; }
+.plans-hero .muted { max-width: 52ch; margin: var(--space-2) auto 0; font-size: 15.5px; }
+.plans-hero + .notice { width: fit-content; max-width: 100%; margin-inline: auto; border-radius: var(--radius-pill); padding-inline: var(--space-5); }
+.public-shell .pricing-grid { margin-block: var(--space-6); }
+.public-shell .pricing-grid .plan-card { box-shadow: 0 1px 2px rgb(20 24 50 / .04), 0 20px 40px -30px rgb(36 24 110 / .35); }
+.plans-actions { justify-content: center; }
+.plans-actions .button { min-height: 42px; padding-inline: 20px; }
+
+/* Sign-up and registration cards share the sign-in finish. */
+.public-shell .login:not(.sign-in-form) { padding: clamp(var(--space-6), 4vw, 40px); border-color: rgb(255 255 255 / .8); }
+.public-shell .login:not(.sign-in-form) h1 { font-size: 28px; letter-spacing: -.03em; }
+.public-shell .login > p:first-of-type { color: var(--text-secondary); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pricing-grid .plan-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+  .primary:not(:disabled):hover { transform: translateY(-1px); }
+  .primary:not(:disabled):active { transform: none; }
+}
+
+@media (max-width: 900px) {
+  .pricing-grid .plan-summary { min-height: 0; }
+}
+@media (max-width: 600px) {
+  main { padding-block: var(--space-5) var(--space-10); }
+  .operation > label:not(.wide-field) { max-width: none; }
+  .plans-hero { margin-top: var(--space-2); }
+  .plans-hero + .notice { border-radius: var(--radius-card); }
+  .plans-actions, .plans-actions .button { width: 100%; }
+  .catalog-actions { justify-items: stretch; }
 }

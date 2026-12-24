@@ -211,10 +211,11 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
     if session.can_manage:
         content += controls('Invite an organization', form('/pilot', session,
             input_field('Invited work email', 'email', 254, field_type='email') +
-            '<label><input type="checkbox" name="preapprove" value="yes">I reviewed this organization and its '
+            '<label>Reviewed sending purpose (required for preapproval; '
+            'the public request must match)<input name="purpose" maxlength="1000"></label>'
+            '<label class="consent-check wide-field"><input type="checkbox" name="preapprove" value="yes">I reviewed this organization and its '
             'sending purpose. Preapprove this email for eligible verified signups under 10,000 messages/month.'
-            '</label><label>Reviewed sending purpose (required for preapproval; '
-            'the public request must match)<input name="purpose" maxlength="1000"></label>',
+            '</label>',
             operation_button('invite', 'Create invitation', 'primary')))
     submitted = [row for row in records if row['state'] == 'pending' and row['source'] == 'signup']
     if submitted:

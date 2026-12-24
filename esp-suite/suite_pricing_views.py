@@ -3,14 +3,14 @@
 from urllib.parse import urlencode
 
 from customer_views import controls, form, hidden, input_field, table
-from views import date, esc, notice, operation_button
+from views import badge, date, esc, notice, operation_button
 
 
 def rupees(paise):
     return f'₹{paise // 100:,}' + (f'.{paise % 100:02}' if paise % 100 else '')
 
 
-def cards(plans, *, session=None, checkout=None, provider=None, paused=False, enabled=None):
+def cards(plans, *, session=None, checkout=None, provider=None, paused=False, enabled=None, current=None):
     items = []
     for plan in plans:
         actions = ''
@@ -23,10 +23,12 @@ def cards(plans, *, session=None, checkout=None, provider=None, paused=False, en
             actions = '<div class="plan-actions">' + ''.join(options) + '</div>'
         period = '/ month' if plan['monthly'] else ''
         annual = f'{rupees(plan["annual"])} / year' if plan['annual'] else 'No payment required'
-        items.append(f'''<article class="panel plan-card"><h2>{esc(plan["name"])}</h2><p>{esc(plan["description"])}</p>
+        mark = ' is-current' if current and plan['id'] == current else ''
+        label = ' <span class="badge good">Current plan</span>' if mark else ''
+        items.append(f'''<article class="panel plan-card{mark}"><h2>{esc(plan["name"])}{label}</h2><p class="plan-summary">{esc(plan["description"])}</p>
 <div class="plan-price"><strong>{rupees(plan["monthly"])}</strong> <span>{period}</span></div>
 <p class="plan-annual">{annual}</p>
-<p><strong>{plan['recipients']:,}</strong> recipients per 30 days</p>{actions}</article>''')
+<p class="plan-allowance"><strong>{plan['recipients']:,}</strong> recipients per 30 days</p>{actions}</article>''')
     return '<div class="pricing-grid">' + ''.join(items) + '</div>'
 
 
@@ -41,8 +43,9 @@ def public_plans(plans, *, commercial=False, open_signup=False, test_checkout=Fa
         description = 'Pilot prices are for testing. Email delivery stays held and this catalog takes no live payments.'
     signup = '<a class="button primary" href="/signup">Create a workspace</a>\n' if open_signup else (
         '<a class="button primary" href="/request-workspace">Register with an invitation</a>')
-    return (f'''<div class="page-title"><h1>Plans</h1></div><p class="notice info">{description}</p>'''
-            + cards(plans) + f'''<div class="action-row">{signup}
+    return (f'''<div class="page-title plans-hero"><div><h1>Plans</h1><p class="muted">Prices in INR. Compare recipient allowances,
+then choose a plan from Billing after you sign in.</p></div></div><p class="notice info">{description}</p>'''
+            + cards(plans) + f'''<div class="action-row plans-actions">{signup}
 <a class="button quiet" href="/login">Sign in</a></div>''')
 
 
@@ -95,7 +98,8 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
                 actions += form('/billing', session, fields, operation_button('confirm-subscription', 'Confirm test subscription', 'primary'))
             elif provider and checkout['mode'] == provider.mode:
                 if provider and checkout['checkout_url'] and state == 'pending' and not declined:
-                    actions += f'<a class="button primary" href="{esc(checkout["checkout_url"])}" rel="noreferrer noopener">Open Razorpay checkout</a>'
+                    label = 'Open Razorpay checkout' if live else 'Open Razorpay test checkout'
+                    actions += f'<a class="button primary" href="{esc(checkout["checkout_url"])}" rel="noreferrer noopener">{label}</a>'
                 if provider and checkout['provider_id']:
                     actions += form('/billing', session, fields, operation_button('refresh-subscription', 'Refresh billing status'))
             if state != 'starting' and not checkout['cancel_at_end'] and (checkout['mode'] == 'simulation' or provider):
@@ -107,7 +111,9 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
                 current += f'<div class="action-row">{actions}</div>'
         content += controls('Subscription', current)
     if not declined:
-        content += '<div class="page-title"><h2>Compare plans</h2></div>' + cards(plans, session=session, checkout=checkout, provider=provider, paused=paused, enabled=enabled)
+        # Mark the plan whose allowance is in effect: Free until a paid period is confirmed.
+        current = 'free' if plan['mode'] == 'free' else (checkout['plan'] if checkout else None)
+        content += '<div class="page-title"><h2>Compare plans</h2></div>' + cards(plans, session=session, checkout=checkout, provider=provider, paused=paused, enabled=enabled, current=current)
     ledger = [(esc(row['name']), esc(row['cadence']), rupees(row['amount']),
                MODE_LABELS[row['mode']],
                date(row['recorded_at']), esc(row['id']), rupees(row['amount_refunded']),
@@ -117,6 +123,8 @@ def workspace_billing(plans, data, session, provider, message='', *, paused=Fals
 
 
 MODE_LABELS = {'razorpay-live': 'Razorpay Live Mode', 'razorpay-test': 'Razorpay Test Mode', 'simulation': 'Local simulation'}
+SUBSCRIPTION_TONES = {'active': 'good', 'pending': 'info', 'starting': 'warning', 'past_due': 'warning',
+                      'paused': 'neutral', 'ended': 'neutral', 'failed': 'danger'}
 
 
 def receipt(row):
@@ -134,8 +142,8 @@ def receipt(row):
 
 
 def operator(plans, subscriptions, session, *, provider=False, message='', events=(), awaiting_link=(), publication=None):
-    content = '<div class="page-title"><h1>Plan catalog</h1></div>' + notice(message)
-    content += '<p>Pricing in INR. Existing subscriptions keep their recorded price and allowance.</p>'
+    content = ('<div class="page-title"><div><h1>Plan catalog</h1><p class="muted">Pricing in INR. Existing subscriptions keep '
+               'their recorded price and allowance.</p></div></div>' + notice(message))
     rows = []
     for plan in plans:
         action = ''
@@ -145,7 +153,7 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
         if plan['listed'] and plan['id'] != 'free' and session.can_manage:
             for cadence in ('monthly','annual'):
                 if (publication or {}).get(f'{plan["id"]}.{cadence}'):
-                    action += f'<p>{cadence.title()} checkout configured</p>'
+                    action += f'<p>{badge(cadence.title() + " checkout configured", "good")}</p>'
                 if provider and plan[cadence] > 0:
                     fields = hidden('id',plan['id']) + hidden('cadence',cadence) + hidden('amount',plan[cadence])
                     action += form('/client-plans',session,fields,operation_button('publish-price',
@@ -153,7 +161,7 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
             if not provider:
                 action += '<p>Configure payment credentials to publish paid checkout.</p>'
         rows.append((esc(plan['name']), rupees(plan['monthly']), rupees(plan['annual']), f"{plan['recipients']:,}",
-                    'Listed' if plan['listed'] else 'Hidden', action))
+                    badge('Listed', 'good') if plan['listed'] else badge('Hidden'), f'<div class="catalog-actions">{action}</div>' if action else ''))
     content += controls('Available plans', table(('Plan', 'Monthly', 'Annual', 'Recipients per 30 days', 'Visibility', 'Actions'),
                                                  rows, 'No plans configured.'))
     if session.can_manage:
@@ -167,8 +175,10 @@ def operator(plans, subscriptions, session, *, provider=False, message='', event
             fields += input_field('Subscription reference from Razorpay', 'provider_id', 48)
             content += controls('Recover a checkout', form('/client-plans', session, fields,
                                                                 operation_button('recover', 'Reconcile checkout')))
-    rows = [(esc(row['organization']), esc(row['name']), esc(row['cadence']), rupees(row['amount']),
-             esc(row['mode']), esc(row['state']), esc(row['id'])) for row in subscriptions]
+    rows = [(esc(row['organization']), esc(row['name']), esc(row['cadence']).capitalize(), rupees(row['amount']),
+             MODE_LABELS.get(row['mode'], esc(row['mode'])),
+             badge(row['state'].replace('_', ' ').capitalize(), SUBSCRIPTION_TONES.get(row['state'], 'neutral')),
+             f'<code class="identifier" title="{esc(row["id"])}">{esc(row["id"])}</code>') for row in subscriptions]
     content += controls('Client subscriptions', table(('Organization', 'Plan', 'Interval', 'Amount', 'Mode', 'Status', 'ESP reference'),
                                                       rows, 'No paid subscriptions.'))
     if provider or events:
