@@ -15,6 +15,7 @@ from customer import admission
 from model import admin, commercial_admin
 from one_click import unsubscribe_headers
 import suite_plans
+import suite_engagement
 import suite_templates
 
 
@@ -120,12 +121,16 @@ def reserve_message(db, credential, request_id, sender, recipient, subject, text
         if request_id.startswith('campaign:'):
             # Add the per-recipient link after calculating the stable retry fingerprint.
             link = headers['List-Unsubscribe'].strip('<>') + '/confirm'
+            campaign = suite_engagement.campaign_of(request_id)
             for part in mime.walk():
                 if part.get_content_type() == 'text/plain':
                     part.set_content(text.rstrip() + '\n\nUnsubscribe: ' + link)
                 elif part.get_content_type() == 'text/html':
+                    # Tracking runs before the footer is added, so the unsubscribe link is never rewritten.
+                    tracked = suite_engagement.instrument(db, tenant, campaign, recipient, html_body,
+                                                          unsubscribe_origin, now) if campaign else html_body
                     footer = f'<p><a href="{link}">Unsubscribe</a></p>'
-                    part.set_content(html_body.removesuffix('</body></html>') + footer + '</body></html>', subtype='html')
+                    part.set_content(tracked.removesuffix('</body></html>') + footer + '</body></html>', subtype='html')
     raw = mime.as_bytes()
     admission.validate_message(raw, sender, recipient)
     content_hash = sha256(raw).hexdigest()
@@ -152,7 +157,10 @@ def queue_template(db, credential, request_id, sender, recipient, template, revi
     row = db.execute('''SELECT * FROM customer_templates
                         WHERE tenant=? AND id=? AND revision=?''', (credential['tenant'], template, revision)).fetchone()
     images = {}
-    subject, text, html_body = suite_templates.render(db, credential['tenant'], row, recipient, inline_images=images)
+    campaign = suite_engagement.campaign_of(request_id)
+    chosen = suite_engagement.options(db, credential['tenant'], campaign)['subject'] if campaign else None
+    subject, text, html_body = suite_templates.render(db, credential['tenant'], row, recipient, inline_images=images,
+                                                      subject=chosen)
     if html_body:
         html_body = f'<!doctype html><html lang="en"><meta charset="utf-8"><body>{html_body}</body></html>'
     return reserve_message(db, credential, request_id, sender, recipient, subject, text, now, html_body=html_body,

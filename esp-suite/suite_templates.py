@@ -469,7 +469,7 @@ def email_wrapper(markup,font='arial'):
     return f'<div style="max-width:600px;padding:24px;margin:auto;font-family:{FONTS[font]}">{markup}</div>'
 
 
-def render(db, tenant, row, recipient, *, example=False, inline_images=None):
+def render(db, tenant, row, recipient, *, example=False, inline_images=None, subject=None):
     option = db.execute('''SELECT format,personalize,action_url FROM suite_template_options
                            WHERE tenant=? AND template=? AND revision=?''',
                         (tenant, row['id'], row['revision'])).fetchone()
@@ -483,7 +483,14 @@ def render(db, tenant, row, recipient, *, example=False, inline_images=None):
             return MARKER.sub(lambda match: values[match[1]], value)
         return value
 
-    subject = merge(row['subject'])
+    subject = merge(subject or row['subject'])
+    pasted = imported_html(db, tenant, row['id'], row['revision'])
+    if pasted:
+        # Imported HTML was cleaned when saved. Merge values are escaped for HTML and left plain in the text part.
+        merged = values if option and option['personalize'] else {}
+        markup = pasted['html'] if not merged else MARKER.sub(
+            lambda match: escape(merged.get(match[1].strip(), ''), quote=True), pasted['html'])
+        return subject, merge(pasted['plain']), markup
     layout = db.execute('SELECT blocks,theme FROM suite_template_layouts WHERE tenant=? AND template=? AND revision=?',
                         (tenant, row['id'], row['revision'])).fetchone()
     if layout:
@@ -513,6 +520,13 @@ def render(db, tenant, row, recipient, *, example=False, inline_images=None):
     return subject, plain, markup
 
 
+def imported_html(db, tenant, template, revision):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='suite_template_html'").fetchone():
+        return None
+    return db.execute('SELECT html,plain FROM suite_template_html WHERE tenant=? AND template=? AND revision=?',
+                      (tenant, template, revision)).fetchone()
+
+
 def previews(path, tenant):
     with closing(admin.connect(path)) as db:
         rows = db.execute('SELECT * FROM customer_templates WHERE tenant=? ORDER BY id,revision DESC', (tenant,)).fetchall()
@@ -523,7 +537,9 @@ def previews(path, tenant):
 
 def paper_rows(db, tenant, *, latest=True):
     """Template blocks for script-free thumbnails. Plain templates are described as heading, text and button blocks."""
-    query = """SELECT t.id,t.name,t.subject,t.revision,t.heading,t.body,t.button,o.action_url,l.blocks,l.theme
+    query = """SELECT t.id,t.name,t.subject,t.revision,t.heading,t.body,t.button,o.action_url,l.blocks,l.theme,
+                      EXISTS(SELECT 1 FROM suite_template_html h WHERE h.tenant=t.tenant AND h.template=t.id
+                             AND h.revision=t.revision) AS pasted
                FROM customer_templates t
                LEFT JOIN suite_template_options o ON o.tenant=t.tenant AND o.template=t.id AND o.revision=t.revision
                LEFT JOIN suite_template_layouts l ON l.tenant=t.tenant AND l.template=t.id AND l.revision=t.revision
@@ -532,13 +548,16 @@ def paper_rows(db, tenant, *, latest=True):
         query += ' AND t.revision=(SELECT MAX(x.revision) FROM customer_templates x WHERE x.tenant=t.tenant AND x.id=t.id)'
     result = []
     for row in db.execute(query + ' ORDER BY t.name COLLATE NOCASE,t.id,t.revision DESC', (tenant,)):
-        if row['blocks']:
+        if row['pasted']:
+            blocks = [{'type': 'heading', 'text': row['name']}, {'type': 'text', 'text': row['body'][:400]}]
+        elif row['blocks']:
             blocks = json.loads(row['blocks'])
         else:
             blocks = [{'type': kind, 'text': row[key], **({'url': row['action_url'] or ''} if kind == 'button' else {})}
                       for kind, key in (('heading', 'heading'), ('text', 'body'), ('button', 'button')) if row[key]]
         result.append({'id': row['id'], 'name': row['name'], 'subject': row['subject'], 'revision': row['revision'],
-                       'theme': row['theme'] if row['theme'] in THEMES else 'indigo', 'blocks': blocks})
+                       'theme': row['theme'] if row['theme'] in THEMES else 'indigo', 'blocks': blocks,
+                       'html': bool(row['pasted'])})
     return result
 
 

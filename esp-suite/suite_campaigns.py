@@ -10,6 +10,7 @@ import time
 
 import customer
 from model import admin, commercial_admin, new_id
+import suite_engagement
 import suite_templates
 
 
@@ -370,6 +371,7 @@ def save_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origi
         db.execute('BEGIN IMMEDIATE')
         create = draft_for_segment if form.get('segment') else customer.draft_campaign
         campaign = create(db, tenant, form, commercial=commercial)
+        suite_engagement.save_options(db, tenant, campaign, form)
         if not commercial and requires_review(db, tenant):
             rule = reusable_rule(db, tenant, campaign, unsubscribe_origin=unsubscribe_origin)
             if rule:
@@ -383,9 +385,11 @@ def duplicate_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_
                          (tenant, form.get('id', ''))).fetchone()
         segment = db.execute('SELECT segment FROM suite_campaign_segments WHERE tenant=? AND campaign=?',
                              (tenant, form.get('id', ''))).fetchone()
+        chosen = suite_engagement.options(db, tenant, form.get('id', ''))
     if row is None:
         raise ValueError('Campaign unavailable.')
-    copy = {'name': ('Copy of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender']}
+    copy = {'name': ('Copy of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender'],
+            'subject': chosen['subject'] or '', 'tracking': suite_engagement.tracking_choice(chosen)}
     if segment:
         copy['segment'] = segment['segment']
     elif row['list']:
@@ -401,6 +405,7 @@ def resend_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_ori
         row = db.execute('SELECT name,template,sender FROM customer_campaigns WHERE tenant=? AND id=?',
                          (tenant, form.get('id', ''))).fetchone()
         hidden = row is not None and campaign_deleted(db, tenant, form.get('id', ''))
+        chosen = suite_engagement.options(db, tenant, form.get('id', ''))
     if row is None or hidden:
         raise ValueError('Campaign unavailable.')
     mode = form.get('audience_mode', 'person')
@@ -409,7 +414,8 @@ def resend_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_ori
     if not value:
         raise ValueError('Choose who should receive this email: an address, a list or a segment.')
     ident = new_id('campaign')
-    copy = {'id': ident, 'name': ('Resend of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender'], key: value}
+    copy = {'id': ident, 'name': ('Resend of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender'], key: value,
+            'subject': chosen['subject'] or '', 'tracking': suite_engagement.tracking_choice(chosen)}
     save_draft(path, tenant, actor, copy, commercial=commercial, unsubscribe_origin=unsubscribe_origin)
     return ident
 
@@ -521,6 +527,8 @@ def reusable_rule(db, tenant, campaign, event=None, *, unsubscribe_origin=None):
             AND d.active=1 AND d.verified_at IS NOT NULL
         WHERE c.tenant=? AND c.id=? AND h.action=? AND (? IS NULL OR h.event=?)
           AND h.recorded_at>=?
+          AND COALESCE((SELECT subject FROM suite_campaign_options o WHERE o.tenant=c.tenant AND o.campaign=c.id),'')
+            = COALESCE((SELECT subject FROM suite_campaign_options o WHERE o.tenant=origin.tenant AND o.campaign=origin.id),'')
           AND (? OR (c.sender LIKE '%.test' AND NOT EXISTS (
               SELECT 1 FROM customer_campaign_recipients WHERE tenant=c.tenant AND campaign=c.id AND recipient NOT LIKE '%.test')))
           AND h.event=(SELECT MAX(event) FROM suite_campaign_history WHERE tenant=h.tenant AND campaign=h.campaign
@@ -588,8 +596,14 @@ def revise_draft(path, tenant, actor, form, *, commercial=False):
         if commercial and row['state'] == 'paused':
             preserve_pause(db, tenant, campaign)
         template, revision = customer.latest_template(db, tenant, form.get('template', ''))
-        if (sender, name, template, revision) == (row['sender'], row['name'], row['template'], row['revision']):
-            raise ValueError('Choose a different template revision, sender or name.')
+        before = suite_engagement.options(db, tenant, campaign)
+        if 'subject' in form or 'tracking' in form:
+            suite_engagement.save_options(db, tenant, campaign, {
+                'subject': form.get('subject', before['subject'] or ''),
+                'tracking': form.get('tracking', suite_engagement.tracking_choice(before))})
+        after = suite_engagement.options(db, tenant, campaign)
+        if (sender, name, template, revision) == (row['sender'], row['name'], row['template'], row['revision']) and before == after:
+            raise ValueError('Change the name, sender, email, subject or tracking before saving.')
         now = int(time.time())
         db.execute('''UPDATE customer_campaigns SET name=?,sender=?,template=?,revision=?,state='draft',
                       scheduled_at=NULL,recorded_at=? WHERE tenant=? AND id=?''',

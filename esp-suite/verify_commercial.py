@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import RLock
 import time
 from types import SimpleNamespace
 from unittest import TestCase
@@ -26,6 +27,7 @@ import customer_views
 import identity
 import model
 import suite
+import server_control
 import suite_pilot
 import views
 from verify_suite_tls import make_certificate
@@ -368,6 +370,223 @@ def verify_held_workflow(path, tenant, owner, rival):
     assert customer_views.campaign_status('draft', outcomes(('accepted', 1))) == 'draft'
 
 
+def verify_server_control(path):
+    """ESP server section: status parsing, allow-list, cooldown, refusal text, audit and role checks."""
+    assertions = TestCase()
+    show = '\n'.join((
+        'Id=esp-commercial-v18-api.service', 'LoadState=loaded', 'ActiveState=active', 'SubState=running', 'Result=success',
+        'StateChangeTimestamp=Thu 2026-12-24 09:00:00 UTC', '',
+        'Id=esp-campaign-bridge.service', 'LoadState=loaded', 'ActiveState=inactive', 'SubState=dead', 'Result=exit-code', '',
+        'Id=esp-campaign-bridge.timer', 'LoadState=loaded', 'ActiveState=active', 'SubState=waiting', 'Result=success', '',
+        'Id=esp-campaign-dispatch.service', 'LoadState=not-found', 'ActiveState=inactive', 'SubState=dead', 'Result=success', ''))
+    fake = Mock(return_value=SimpleNamespace(returncode=0, stdout=show, stderr=''))
+    rows = server_control.status(fake)
+    assert fake.call_args[0][0][:2] == ['systemctl', 'show'] and fake.call_args[1]['timeout'] == 5
+    states = {row['unit']: row['state'] for row in rows}
+    assert states['esp-commercial-v18-api.service'] == 'ok' and states['esp-campaign-bridge.timer'] == 'ok'
+    assert states['esp-campaign-bridge.service'] == 'attention' and states['esp-campaign-dispatch.service'] == 'missing'
+    assert {row['unit'] for row in server_control.attention(rows)} >= {'esp-campaign-bridge.service', 'esp-campaign-dispatch.service'}
+    assert server_control.status(Mock(side_effect=FileNotFoundError())) is None
+    recent, run = {}, Mock(return_value=SimpleNamespace(returncode=0, stdout='', stderr=''))
+    for operation, unit in (('server-stop', 'esp-commercial-v18-api.service'), ('server-restart', 'ssh.service'),
+                            ('server-start', 'esp-commercial-v18-api.service'), ('server-restart', 'esp-commercial-workspace.service'),
+                            ('server-restart', 'esp-autodeploy.timer')):
+        with assertions.assertRaisesRegex(ValueError, 'not available'):
+            server_control.control(operation, unit, recent=recent, run=run)
+    run.assert_not_called()
+    assert 'restart requested' in server_control.control('server-restart', 'esp-commercial-v18-api.service', recent=recent, now=100, run=run)
+    assert run.call_args[0][0] == ['systemctl', '--no-ask-password', '--no-block', 'restart', 'esp-commercial-v18-api.service']
+    with assertions.assertRaisesRegex(ValueError, 'Wait 30 seconds'):
+        server_control.control('server-restart', 'esp-commercial-v18-api.service', recent=recent, now=110, run=run)
+    denied = Mock(return_value=SimpleNamespace(returncode=1, stdout='', stderr='Failed: Interactive authentication required.'))
+    with assertions.assertRaisesRegex(ValueError, 'esp-server-control.rules'):
+        server_control.control('server-start', 'esp-campaign-bridge.service', recent={}, run=denied)
+    rule = server_control.polkit_rule('esp-workspace')
+    assert '"esp-campaign-bridge.service"' in rule and '"esp-commercial-workspace.service"' not in rule and '"stop"' not in rule
+    with assertions.assertRaisesRegex(ValueError, 'service user'):
+        server_control.polkit_rule('root; rm')
+    admin_session = SimpleNamespace(enrollment_only=False, can_manage=True, csrf='fixture-csrf', account='workspace-admin', role='admin')
+    auditor = SimpleNamespace(enrollment_only=False, can_manage=False, csrf='x', account='auditor', role='auditor')
+    panel = views.server_section(rows, admin_session, groups=server_control.GROUPS)
+    assert 'value="server-start"' in panel and 'value="server-restart"' in panel and 'need attention' in panel
+    assert 'value="server-' not in views.server_section(rows, auditor, groups=server_control.GROUPS)
+    assert 'not available from this process' in views.server_section(None, admin_session, groups=server_control.GROUPS)
+    handler = Mock(server=SimpleNamespace(commercial=True, pilot=True, database=path))
+    handler.allowed_host.return_value = handler.allowed_post_origin.return_value = True
+    handler.session.return_value = auditor
+    suite.SuiteAdminHandler.server_page(handler, post=True)
+    handler.reply.assert_called_once_with(HTTPStatus.FORBIDDEN)
+    handler.reset_mock()
+    handler.session.return_value = admin_session
+    handler.read_form.return_value = {'csrf': 'wrong', 'operation': 'server-restart', 'unit': 'esp-v18-f2-queue.service'}
+    suite.SuiteAdminHandler.server_page(handler, post=True)
+    handler.reply.assert_called_once_with(HTTPStatus.FORBIDDEN)
+    handler.reset_mock()
+    handler.read_form.return_value = {'csrf': 'fixture-csrf', 'operation': 'server-restart', 'unit': 'esp-v18-f2-queue.service'}
+    with patch('server_control.subprocess.run', return_value=SimpleNamespace(returncode=0, stdout=show, stderr='')) as systemctl:
+        suite.SuiteAdminHandler.server_page(handler, post=True)
+    assert ['systemctl', '--no-ask-password', '--no-block', 'restart', 'esp-v18-f2-queue.service'] in [c[0][0] for c in systemctl.call_args_list]
+    status, body = handler.reply.call_args[0][:2]
+    assert status == HTTPStatus.OK and 'Queue authority restart requested' in body
+    assert ('workspace-admin', 'esp-v18-f2-queue.service', 'server-restart:requested') in [tuple(row)[:3] for row in identity.activity(path)]
+    handler.server = SimpleNamespace(commercial=False, database=path)
+    handler.reset_mock()
+    suite.SuiteAdminHandler.server_page(handler)
+    handler.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
+
+
+def verify_engagement(path, tenant, owner, rival):
+    """Phase 2: imported HTML, per-campaign subject, open and click tracking, and reviewed re-subscribes."""
+    assertions = TestCase()
+    engagement = suite.suite_engagement
+    portal = suite.SuiteCustomerHandler.__new__(suite.SuiteCustomerHandler)
+    portal.server = SimpleNamespace(database=path, commercial=True, password_auth=True, pilot=False,
+                                    unsubscribe_origin='https://workspace.example.com', mutations=RLock())
+    session = SimpleNamespace(account=owner, can_manage=True, csrf='fixture',
+                              revision=identity.lookup(path, owner, surface='customer')['revision'])
+    sender, recipient = 'news@mail.example.com', 'reader@example.net'
+    # Imported HTML is cleaned on save: scripts, handlers, javascript links and frames never reach storage.
+    pasted = ('<html><head><title>x</title><style>.hero{color:#d6002a}</style><script>steal()</script></head>'
+              '<body onload="steal()"><table><tr><td class="hero">Hi {{first_name}}</td></tr></table>'
+              '<a href="https://www.example.com/offer?a=1&amp;b=2">Shop the offer</a> <a href="javascript:steal()">Bad</a>'
+              '<iframe src="https://evil.example.net/"></iframe><img src="https://cdn.example.com/a.png" onerror="steal()"></body></html>')
+    with assertions.assertRaisesRegex(ValueError, 'merge fields'):
+        engagement.import_html(path, tenant, {'name': 'Bad', 'subject': 'Bad', 'html': '<p>{{password}}</p>'})
+    with assertions.assertRaisesRegex(ValueError, 'under 100 KB'):
+        engagement.import_html(path, tenant, {'name': 'Big', 'subject': 'Big', 'html': '<p>x</p>' * 20000})
+    saved = engagement.import_html(path, tenant, {'name': 'Pasted', 'subject': 'Pasted email', 'html': pasted})
+    assert 'script' in saved['removed'] and 'iframe' in saved['removed']
+    template = saved['template']
+    with assertions.assertRaisesRegex(ValueError, 'Template unavailable'):
+        engagement.import_html(path, rival, {'id': template, 'name': 'Takeover', 'subject': 'x', 'html': '<p>x</p>'})
+    with closing(model.admin.connect(path)) as db:
+        stored = db.execute('SELECT html,plain FROM suite_template_html WHERE tenant=? AND template=?', (tenant, template)).fetchone()
+        for unsafe in ('<script', 'onload', 'onerror', 'javascript:', '<iframe', 'evil.example.net'):
+            assert unsafe not in stored['html'], unsafe
+        assert '<style>.hero{color:#d6002a}</style>' in stored['html'] and 'https://cdn.example.com/a.png' in stored['html']
+        assert 'Shop the offer (https://www.example.com/offer?a=1&b=2)' in stored['plain']
+        row = db.execute('SELECT * FROM customer_templates WHERE tenant=? AND id=?', (tenant, template)).fetchone()
+        db.execute('INSERT OR REPLACE INTO suite_contact_profiles(tenant,recipient,first_name,last_name) VALUES (?,?,?,?)',
+                   (tenant, recipient, '<Sam>', ''))
+        subject, plain, markup = suite.suite_templates.render(db, tenant, row, recipient)
+        assert 'Hi &lt;Sam&gt;' in markup and 'Hi <Sam>' in plain and subject == 'Pasted email'
+        db.rollback()
+    # The sandboxed preview has its own strict policy and is scoped to the signed-in workspace.
+    viewer = Mock(server=portal.server)
+    viewer.allowed_host.return_value = True
+    viewer.session.return_value = SimpleNamespace(account=owner, enrollment_only=False)
+    suite.SuiteCustomerHandler.html_preview(viewer, urlsplit(f'/templates/html-preview?template={template}&revision=1'))
+    headers = dict(call.args for call in viewer.send_header.call_args_list)
+    assert 'sandbox' in headers['Content-Security-Policy'] and "frame-ancestors 'self'" in headers['Content-Security-Policy']
+    assert b'Hi Alex' in viewer.wfile.write.call_args.args[0]
+    viewer.reset_mock()
+    viewer.session.return_value = SimpleNamespace(account='owner-missing', enrollment_only=False)
+    suite.SuiteCustomerHandler.html_preview(viewer, urlsplit(f'/templates/html-preview?template={template}&revision=1'))
+    viewer.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
+    # A campaign subject replaces the template subject; tracking rewrites links but never the unsubscribe link.
+    with assertions.assertRaisesRegex(ValueError, 'merge fields'):
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': 'bad-subject', 'name': 'x',
+            'sender': sender, 'recipient': recipient, 'template': template, 'subject': 'Hi {{token}}'})
+    with assertions.assertRaisesRegex(ValueError, 'tracked'):
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': 'bad-tracking', 'name': 'x',
+            'sender': sender, 'recipient': recipient, 'template': template, 'tracking': 'everything'})
+    for ident, tracking in (('tracked', 'all'), ('untracked', 'off')):
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': ident, 'name': ident.title(),
+            'sender': sender, 'recipient': recipient, 'template': template, 'subject': 'Hello {{first_name}}', 'tracking': tracking})
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'hold', 'id': ident})
+    with closing(model.admin.connect(path)) as db:
+        raws = dict(db.execute("""SELECT r.campaign,m.message FROM customer_campaign_recipients r
+                                  JOIN suite_message_data m ON m.submission=r.submission
+                                  WHERE r.tenant=? AND r.campaign IN ('tracked','untracked')""", (tenant,)))
+    tracked = BytesParser(policy=policy.default).parsebytes(raws['tracked'])
+    assert tracked['Subject'] == 'Hello there', tracked['Subject']
+    html = tracked.get_body(('html',)).get_content()
+    assert 'https://www.example.com/offer' not in html and html.count('https://workspace.example.com/t/c/') == 1
+    assert 'https://workspace.example.com/t/o/' in html and re.search(r'/unsubscribe/[A-Za-z0-9_-]{43}/confirm', html)
+    untracked = BytesParser(policy=policy.default).parsebytes(raws['untracked']).get_body(('html',)).get_content()
+    assert '/t/' not in untracked and 'https://www.example.com/offer' in untracked
+    click = re.search(r'/t/c/([A-Za-z0-9_-]{22})', html)[1]
+    opened = re.search(r'/t/o/([A-Za-z0-9_-]{22})\.gif', html)[1]
+    hit = Mock(server=portal.server)
+    hit.allowed_host.return_value = True
+    suite.SuiteCustomerHandler.tracking_hit(hit, '/t/c/' + click)
+    hit.send_response.assert_called_once_with(HTTPStatus.FOUND)
+    assert ('Location', 'https://www.example.com/offer?a=1&b=2') in [call.args for call in hit.send_header.call_args_list]
+    hit.reset_mock()
+    suite.SuiteCustomerHandler.tracking_hit(hit, '/t/o/' + opened + '.gif')
+    assert hit.wfile.write.call_args.args[0] == engagement.PIXEL
+    hit.reset_mock()
+    suite.SuiteCustomerHandler.tracking_hit(hit, '/t/c/' + 'A' * 22)
+    assert hit.reply.call_args.args[0] == HTTPStatus.NOT_FOUND
+    assert engagement.record_hit(path, 'open', click) is None  # a click token is never counted as an open
+    with closing(model.admin.connect(path)) as db:
+        stats = engagement.campaign_stats(db, tenant)
+        assert (stats['tracked']['opens'], stats['tracked']['clicks'], stats['tracked']['tracked']) == (1, 1, 1)
+        assert stats['tracked']['links'][0]['url'] == 'https://www.example.com/offer?a=1&b=2'
+        assert 'untracked' not in stats and engagement.campaign_stats(db, rival) == {}
+    page, _ = customer_views.campaigns(portal.page_data('/campaigns', tenant), session, integrated=True, commercial=True)
+    assert 'class="cx-eng"' in page and '100% opened' in page and 'Most clicked links' in page
+    assert 'name="subject"' in page and 'Track opens and clicks' in page and 'Hello {{first_name}}' in page
+    assert 'src="/templates/html-preview?' in page
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'duplicate', 'id': 'tracked'})
+    with closing(model.admin.connect(path)) as db:
+        copy = db.execute("SELECT id FROM customer_campaigns WHERE tenant=? AND name='Copy of Tracked'", (tenant,)).fetchone()[0]
+        assert engagement.options(db, tenant, copy) == {'subject': 'Hello {{first_name}}', 'opens': True, 'clicks': True}
+    templates, _ = customer_views.templates(portal.page_data('/templates', tenant), session, integrated=True)
+    assert 'id="import-html"' in templates and 'action="/templates/import"' in templates and 'tpl-html-tag' in templates
+    # Re-subscribe: a plain unsubscribe is restored with evidence; a suppression waits for platform review.
+    for address in ('back@example.net', 'paused@example.net'):
+        portal.apply_operation('/contacts', tenant, session, {'operation': 'add', 'recipient': address, 'consent': 'yes',
+                                                              'first_name': '', 'last_name': ''})
+    portal.apply_operation('/contacts', tenant, session, {'operation': 'save', 'recipient': 'paused@example.net',
+                                                          'status': 'withdrawn', 'source': 'Phone request'})
+    model.suppress_recipient(path, tenant, 'back@example.net', commercial=True)
+    evidence = 'Signed up again on our website form on 24 Dec 2026 and confirmed by email.'
+    request = {'operation': 'resubscribe', 'recipient': 'back@example.net', 'evidence': evidence, 'consent': 'yes'}
+    with assertions.assertRaisesRegex(ValueError, '20 to 500'):
+        portal.apply_operation('/contacts', tenant, session, request | {'evidence': 'yes please'})
+    with assertions.assertRaisesRegex(ValueError, 'Confirm'):
+        portal.apply_operation('/contacts', tenant, session, request | {'consent': ''})
+    with assertions.assertRaisesRegex(ValueError, 'Contact unavailable'):
+        portal.apply_operation('/contacts', rival, session, request)
+    assert portal.apply_operation('/contacts', tenant, session, request | {'recipient': 'paused@example.net'}) == 'resubscribed'
+    assert portal.apply_operation('/contacts', tenant, session, request) == 'requested'
+    with assertions.assertRaisesRegex(ValueError, 'already waiting'):
+        portal.apply_operation('/contacts', tenant, session, request)
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT status FROM v18_consent WHERE tenant=? AND recipient='paused@example.net'", (tenant,)).fetchone()[0] == 'granted'
+        assert db.execute("SELECT 1 FROM suppressions WHERE tenant=? AND recipient='back@example.net'", (tenant,)).fetchone()
+    portal.path = '/contacts?consent=suppressed'
+    audience_page = customer_views.audience(*portal.page_data('/contacts', tenant), session, commercial=True)
+    assert 'Re-subscribe in review' in audience_page
+    pending = engagement.pending_requests(path)
+    assert [(row['recipient'], row['why']) for row in pending] == [('back@example.net', 'Suppressed manually')]
+    admin_session = SimpleNamespace(enrollment_only=False, can_manage=True, csrf='fixture-csrf', account='workspace-admin', role='admin')
+    page = views.abuse(model.abuse_overview(path), admin_session, requests=pending)
+    assert 'Re-subscribe requests' in page and 'value="resubscribe-review"' in page and evidence in page
+    assert 'value="resubscribe-review"' not in views.abuse(model.abuse_overview(path), SimpleNamespace(
+        enrollment_only=False, can_manage=False, csrf='x', account='auditor', role='auditor'), requests=pending)
+    with assertions.assertRaisesRegex(ValueError, 'reason'):
+        engagement.review_resubscribe(path, 'workspace-admin', {'id': pending[0]['id'], 'decision': 'decline', 'reason': ''})
+    reviewer = Mock(server=SimpleNamespace(database=path, mutations=RLock()))
+    suite.SuiteAdminHandler.review_resubscribe(reviewer, {'id': pending[0]['id'], 'decision': 'approve'}, admin_session)
+    reviewer.reply.assert_called_once_with(HTTPStatus.SEE_OTHER, location='/abuse')
+    with assertions.assertRaisesRegex(ValueError, 'already reviewed'):
+        engagement.review_resubscribe(path, 'workspace-admin', {'id': pending[0]['id'], 'decision': 'approve'})
+    with closing(model.admin.connect(path)) as db:
+        assert not db.execute("SELECT 1 FROM suppressions WHERE tenant=? AND recipient='back@example.net'", (tenant,)).fetchone()
+        consent = db.execute("SELECT status,source FROM v18_consent WHERE tenant=? AND recipient='back@example.net'", (tenant,)).fetchone()
+        assert consent['status'] == 'granted' and consent['source'].startswith('Re-subscribed: Signed up again')
+        assert [row[0] for row in engagement.approved_lifts(db, tenant)] == ['back@example.net']
+    assert ('workspace-admin', pending[0]['id'], 'resubscribe:approved') in [tuple(row)[:3] for row in identity.activity(path)]
+    model.suppress_recipient(path, tenant, 'back@example.net', commercial=True)
+    with closing(model.admin.connect(path)) as db:
+        assert engagement.approved_lifts(db, tenant) == []
+    base = Mock()
+    suite.app.Handler.review_resubscribe(base, {}, admin_session)
+    base.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
+
+
 def main():
     with TemporaryDirectory(prefix='esp-commercial-check-') as directory:
         root = Path(directory)
@@ -445,7 +664,10 @@ def main():
         handler.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)
         model.create_tenant(path, 'rival', 'Rival Workspace', (1, 1, 1, 1))
         verify_held_workflow(path, tenant, 'owner-' + request['id'], 'rival')
-    print('PASS: commercial startup, MFA, organization approval, DNS ownership, held API/campaign/automation, and scoped reporting')
+        verify_server_control(path)
+        verify_engagement(path, tenant, 'owner-' + request['id'], 'rival')
+    print('PASS: commercial startup, MFA, organization approval, DNS ownership, held API/campaign/automation, scoped reporting, '
+          'ESP server controls, HTML import, campaign subjects, tracking and reviewed re-subscribes')
 
 
 if __name__ == '__main__':

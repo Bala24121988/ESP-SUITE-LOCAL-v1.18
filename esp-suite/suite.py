@@ -27,11 +27,13 @@ import customer_views
 import identity
 import model
 import one_click
+import server_control
 import suite_billing
 import suite_ai
 import suite_channels
 import suite_campaigns
 import suite_delivery_lab
+import suite_engagement
 import suite_mailbox
 import suite_messages
 import suite_payment_inbox
@@ -54,7 +56,7 @@ import views
 
 DATABASE = 'esp-suite.sqlite'
 APPLICATION_ID = 0x45535053
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 MESSAGE_PATH = '/api/v1/messages'
 MAX_JSON_BYTES = 16384
 
@@ -161,6 +163,9 @@ def upgrade_db(db, version):
     if version < 26:
         db.execute(identity.BROWSER_SCHEMA)
         db.execute('CREATE INDEX IF NOT EXISTS customer_browser_expiry ON customer_mfa_browsers(expires)')
+    if version < 27:
+        for statement in suite_engagement.SCHEMA:
+            db.execute(statement)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('Workspace upgrade found an invalid database reference.')
     db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -280,11 +285,25 @@ def pilot_admin_menu(session, *, commercial=False):
     label = 'Organization registrations' if commercial else 'Pilot registrations'
     menu = views.NAVIGATION[:2] + (('/pilot', label),) + views.NAVIGATION[2:] + (
         ('/client-plans', 'Plan catalog'), ('/account', 'Account'))
+    if commercial:
+        menu += (('/server', 'ESP server'),)
     return menu + (('/access', 'Access'),) if session.can_manage else menu
 
 
 class SuiteAdminHandler(app.Handler):
     cookie_name = 'esp_suite_admin'
+
+    def abuse_view(self, session, message=''):
+        requests = suite_engagement.pending_requests(self.server.database)
+        return views.abuse(model.abuse_overview(self.server.database), session, message, requests=requests)
+
+    def review_resubscribe(self, form, session):
+        try:
+            with self.server.mutations:
+                suite_engagement.review_resubscribe(self.server.database, session.account, form)
+        except ValueError as error:
+            return self.reply(HTTPStatus.BAD_REQUEST, self.abuse_view(session, str(error)))
+        return self.reply(HTTPStatus.SEE_OTHER, location='/abuse')
 
     def parse_request(self):
         if not super().parse_request():
@@ -404,13 +423,50 @@ class SuiteAdminHandler(app.Handler):
         pilot = self.server.pilot
         commercial = self.server.commercial
         return views.overview(data, session, menu=pilot_admin_menu(session, commercial=commercial) if pilot else None,
-                              pilot=pilot, commercial=commercial,
+                              pilot=pilot, commercial=commercial, server_groups=server_control.GROUPS,
+                              server=server_control.status() if commercial else None,
                               awaiting=suite_pilot.awaiting_review(self.server.database) if pilot else 0)
 
     def pilot_layout(self, session, content, **kwargs):
         title = 'Organization registrations' if self.server.commercial else 'Pilot registrations'
         return views.shell(title, content, active='/pilot', session=session,
                            menu=pilot_admin_menu(session, commercial=self.server.commercial), **kwargs)
+
+    def server_page(self, *, post=False):
+        """ESP server status and allow-listed controls. Live commercial service only; admins act, auditors view."""
+        if not self.server.commercial:
+            return self.reply(HTTPStatus.NOT_FOUND)
+        if not self.allowed_host():
+            return self.reply(HTTPStatus.FORBIDDEN)
+        session = self.session()
+        if not session or session.enrollment_only:
+            return self.reply(HTTPStatus.SEE_OTHER, location='/account' if session else '/login')
+        status, message = HTTPStatus.OK, ''
+        if post:
+            if not self.allowed_post_origin() or not session.can_manage:
+                return self.reply(HTTPStatus.FORBIDDEN)
+            try:
+                form = self.read_form()
+            except (ValueError, UnicodeError):
+                return self.reply(HTTPStatus.BAD_REQUEST)
+            csrf = form.get('csrf', '')
+            if not csrf.isascii() or not secrets.compare_digest(csrf, session.csrf):
+                return self.reply(HTTPStatus.FORBIDDEN)
+            operation, unit = form.get('operation', ''), form.get('unit', '')
+            recent = self.server.__dict__.setdefault('server_control_recent', {})
+            try:
+                message = server_control.control(operation, unit, recent=recent)
+                outcome = 'requested'
+            except ValueError as error:
+                status, message, outcome = HTTPStatus.BAD_REQUEST, str(error), 'refused'
+            if unit in server_control.BY_UNIT:
+                with closing(model.admin.connect(self.server.database)) as db, db:
+                    identity.audit(db, session.account, unit, f'{operation}:{outcome}')
+        body = ('<div class="page-title"><div><h1>ESP server</h1><p class="muted">Health of the delivery pipeline and the '
+                'services around it.</p></div></div>'
+                + views.server_section(server_control.status(), session, groups=server_control.GROUPS, message=message))
+        return self.reply(status, views.shell('ESP server', body, active='/server', session=session,
+                                              menu=pilot_admin_menu(session, commercial=True)))
 
     def client_plans(self, *, post=False):
         if not self.server.pilot:
@@ -501,6 +557,8 @@ class SuiteAdminHandler(app.Handler):
                 return self.network_access(post=True)
             if self.path == '/client-plans':
                 return self.client_plans(post=True)
+            if self.path == '/server':
+                return self.server_page(post=True)
             if self.path == '/pilot':
                 return self.pilot_registrations(post=True)
             return super().do_POST()
@@ -517,6 +575,8 @@ class SuiteAdminHandler(app.Handler):
             return self.client_plans()
         if url.path == '/pilot':
             return self.pilot_registrations()
+        if url.path == '/server':
+            return self.server_page()
         if url.path not in ('/reports', '/reports/export'):
             return super().do_GET()
         if not self.allowed_host():
@@ -665,6 +725,7 @@ SIGNUP_LIMIT, SIGNUP_WINDOW = 20, 600
 
 class SuiteCustomerHandler(customer.CustomerHandler):
     workspace_images = True
+    html_previews = True
     cookie_name = 'esp_suite_customer'
     pages = customer.PAGES + ('/messages', '/forms')
     editable_pages = customer.CustomerHandler.editable_pages + ('/billing', '/forms')
@@ -1128,6 +1189,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if page == '/contacts':
             query = parse_qs(urlsplit(self.path).query)
             rows, pagination = suite_campaigns.contact_page(self.server.database, tenant, query)
+            with closing(model.admin.connect(self.server.database)) as db:
+                pagination['requests'] = suite_engagement.tenant_requests(db, tenant)
             lists = customer.records(self.server.database, tenant, '/lists')
             return rows, lists, suite_campaigns.segments(self.server.database, tenant), pagination
         payload = super().page_data(page, tenant)
@@ -1141,7 +1204,16 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             context['revision_papers'] = suite_templates.revision_papers(self.server.database, tenant)
             with closing(model.admin.connect(self.server.database)) as db:
                 deleted = suite_campaigns.deleted_campaigns(db, tenant)
-            rows = [row for row in payload[0] if row['id'] not in deleted]
+                context['options'] = suite_engagement.all_options(db, tenant)
+                context['stats'] = suite_engagement.campaign_stats(db, tenant)
+            rows = []
+            for row in payload[0]:
+                if row['id'] in deleted:
+                    continue
+                row = dict(row)
+                # A per-campaign subject replaces the template subject everywhere the campaign is shown.
+                row['subject'] = (context['options'].get(row['id']) or {}).get('subject') or row['subject']
+                rows.append(row)
             return (rows, *payload[1:], schedule, context)
         if page == '/billing':
             return payload, suite_billing.checkouts(self.server.database, tenant)
@@ -1173,6 +1245,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return suite_campaigns.add_contact(self.server.database, tenant, form, commercial=commercial)
             if operation == 'list-create':
                 return suite_campaigns.create_list(self.server.database, tenant, form)
+            if operation == 'resubscribe':
+                return suite_engagement.request_resubscribe(self.server.database, tenant, session.account, form,
+                                                            commercial=commercial)
             if operation == 'import':
                 return suite_campaigns.import_people(self.server.database, tenant, form, commercial=commercial)
             if operation == 'profile-save':
@@ -1263,6 +1338,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         with self.server.mutations:
             if self.path in ('/templates/edit', '/templates/library'):
                 return self.template_editor_post()
+            if self.path == '/templates/import':
+                return self.template_import()
             if self.path == '/templates/images':
                 return self.template_image_upload()
             if self.path == '/request-workspace':
@@ -1336,6 +1413,10 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             return self.reply(HTTPStatus.OK, script.read_text(encoding='utf-8'), media='text/javascript; charset=utf-8')
         if url.path.startswith('/subscribe/'):
             return self.signup_page()
+        if url.path.startswith('/t/'):
+            return self.tracking_hit(url.path)
+        if url.path == '/templates/html-preview':
+            return self.html_preview(url)
         if url.path.startswith('/unsubscribe/'):
             if (self.allowed_host() and self.server.unsubscribe_origin and self.path.endswith('/confirm')
                     and one_click.ROUTE.fullmatch(self.path.removesuffix('/confirm'))):
@@ -1751,6 +1832,89 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         content = customer_views.editor(design, session, library, message, ai_mode=self.server.ai_mode, credits=credits)
         return self.reply(status, suite_customer_layout('Email editor', content, active='/templates', session=session,
                                                        script='/static/template-editor.js', compact_navigation=True), script=True)
+
+    def template_import(self):
+        """Save pasted HTML as a template revision. The HTML is cleaned before it is stored."""
+        session = self.session() if self.allowed_post_origin() else None
+        if session is None or not session.can_manage:
+            return self.reply(HTTPStatus.FORBIDDEN)
+        workspace = customer.scope(self.server.database, session.account)
+        if not self.usable(workspace):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            form = self.read_form(limit=suite_engagement.HTML_LIMIT * 3 + 4096, max_fields=6)
+        except (ValueError, UnicodeError):
+            return self.reply(HTTPStatus.BAD_REQUEST)
+        csrf = form.get('csrf', '')
+        if not csrf.isascii() or not secrets.compare_digest(csrf, session.csrf):
+            return self.reply(HTTPStatus.FORBIDDEN)
+        try:
+            saved = suite_engagement.import_html(self.server.database, workspace['id'], form, commercial=self.server.commercial)
+        except (ValueError, sqlite3.IntegrityError) as error:
+            return self.render('/templates', session, status=HTTPStatus.BAD_REQUEST,
+                               message='The HTML could not be saved. ' + str(error))
+        if saved['removed']:
+            note = 'Saved. Removed for safety: ' + ', '.join(saved['removed']) + '. Check the preview before you send.'
+            return self.render('/templates', session, message=note)
+        return self.reply(HTTPStatus.SEE_OTHER, location='/templates#tpl-saved')
+
+    def html_preview(self, url):
+        """An imported email in a sandboxed frame: no scripts, no forms, own origin, remote images allowed."""
+        session = self.session() if self.allowed_host() else None
+        workspace = customer.scope(self.server.database, session.account) if session and not session.enrollment_only else None
+        query = parse_qs(url.query)
+        template = query.get('template', [''])[0]
+        revision = query.get('revision', [''])[0]
+        row = None
+        if workspace and revision.isdigit() and len(revision) < 8:
+            with closing(model.admin.connect(self.server.database)) as db:
+                row = suite_templates.imported_html(db, workspace['id'], template, int(revision))
+        if row is None:
+            return self.reply(HTTPStatus.NOT_FOUND)
+        body = suite_engagement.preview_document(suite_engagement.merge_html(
+            row['html'], {'first_name': 'Alex', 'email': suite_templates.SAMPLE})).encode('utf-8')
+        self.send_response(HTTPStatus.OK)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'none'; img-src https: http:; style-src 'unsafe-inline'; "
+                                                    "font-src https:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'; sandbox")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def tracking_hit(self, path):
+        """Open pixel and click redirect. Public and cookie-free; unknown tokens get the same pixel or a 404."""
+        opened = suite_engagement.OPEN_ROUTE.fullmatch(path)
+        clicked = suite_engagement.CLICK_ROUTE.fullmatch(path)
+        if not (opened or clicked) or not self.allowed_host():
+            return self.reply(HTTPStatus.NOT_FOUND)
+        try:
+            with self.server.mutations:
+                result = suite_engagement.record_hit(self.server.database, 'open' if opened else 'click',
+                                                     (opened or clicked)[1])
+        except (OSError, sqlite3.Error):
+            result = None
+        self.close_connection = True
+        if opened:
+            self.send_response(HTTPStatus.OK)
+            self.send_header('Content-Type', 'image/gif')
+            self.send_header('Content-Length', str(len(suite_engagement.PIXEL)))
+            self.send_header('Cache-Control', 'no-store, private')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.end_headers()
+            self.wfile.write(suite_engagement.PIXEL)
+            return
+        destination = suite_engagement.safe_destination(result if isinstance(result, str) else None)
+        if destination is None:
+            return self.reply(HTTPStatus.NOT_FOUND, 'This link is no longer available.', media='text/plain; charset=utf-8')
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header('Location', destination)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store, private')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.end_headers()
 
     def signup_route(self):
         if not self.server.demo_signup or not self.allowed_host():

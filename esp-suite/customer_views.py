@@ -585,9 +585,25 @@ def audience(rows, lists, segments, pagination, session, *, commercial=False):
                    '<a href="/contacts/template.csv" download>Download the CSV template.</a></p>' + buttons + '</section>')
     else:
         details = []
+        requests = pagination.get('requests') or {}
+        resubscribe_dialogs = []
         for row in rows:
             name = ' '.join(part for part in (row['first_name'] or '', row['last_name'] or '') if part)
             status = 'Suppressed' if row['suppressed'] else STATUS_LABELS.get(row['status'], row['status'].capitalize())
+            state_note = ''
+            if status != 'Subscribed':
+                request = requests.get(row['recipient'])
+                if request and request['state'] == 'pending':
+                    state_note = f'<small class="resub-note is-pending">{views.icon("clock")}Re-subscribe in review</small>'
+                else:
+                    if request and request['state'] == 'declined':
+                        state_note = (f'<small class="resub-note is-declined" title="{esc(request["reason"] or "")}">'
+                                      f'{views.icon("alert")}Re-subscribe declined</small>')
+                    if manage:
+                        ident = 'resub-' + hashlib.sha256(row['recipient'].encode()).hexdigest()[:12]
+                        state_note += (f'<a class="resub-link" href="#{ident}">{views.icon("redo")}Re-subscribe'
+                                       f'<span class="sr-only"> {esc(row["recipient"])}</span></a>')
+                        resubscribe_dialogs.append(resubscribe_dialog(ident, session, row['recipient'], bool(row['suppressed'])))
             tags = ''.join(f'<span class="tag-chip">{esc(tag)}</span>' for tag in (row['tags'] or '').split())
             member = json.loads(row['lists']) if row['lists'] else []
             member_of = ''.join(f'<span class="list-chip">{esc(name)}</span>' for name in member)
@@ -597,13 +613,13 @@ def audience(rows, lists, segments, pagination, session, *, commercial=False):
                       f'<span><strong>{esc(name) if name else "No name"}</strong>'
                       f'<span class="contact-email">{esc(row["recipient"])}</span></span></span>')
             details.append((person,
-                            views.badge(status, STATUS_TONES.get(status, 'neutral')),
+                            f'<span class="status-stack">{views.badge(status, STATUS_TONES.get(status, "neutral"))}{state_note}</span>',
                             f'<span class="chip-row">{member_of}</span>' if member_of else '<span class="muted">—</span>',
                             esc(consent_source_label(row['source'])), date(row['updated_at']),
                             f'<span class="chip-row">{tags}</span>' if tags else '<span class="muted">—</span>'))
         listing = (f'<section class="panel audience-table">{contact_filters(pagination, lists)}'
                    + table(('Contact', 'Status', 'Lists', 'Source', 'Added', 'Tags'), details,
-                           'No contacts match this search.') + '</section>')
+                           'No contacts match this search.') + '</section>' + ''.join(resubscribe_dialogs))
     content = head + listing
     list_names = {row['id']: row['name'] for row in lists}
     def list_card(row):
@@ -663,10 +679,30 @@ def audience(rows, lists, segments, pagination, session, *, commercial=False):
                   '<label>Where the request came from<input name="source" maxlength="100" required '
                   'placeholder="e.g. Email reply on 24 Dec"></label>')
         content += tool_dialog('update-consent', 'Update consent', 'Keep a record of every permission change. '
-                               'Suppressed addresses (bounces, complaints, unsubscribe links) cannot be re-subscribed here.',
+                               'Suppressed addresses (bounces, complaints, unsubscribe links) need a reviewed request: '
+                               'use Re-subscribe next to the contact.',
                                session, fields, operation_button('save', 'Save consent', 'primary'))
         content += add_contact_dialog(session, lists) + import_dialog(session, lists) + create_list_dialog(session)
     return content
+
+
+def resubscribe_dialog(ident, session, recipient, suppressed):
+    """Ask to email someone again. Suppressed addresses go to platform review; plain unsubscribes are restored at once."""
+    if suppressed:
+        intro = ('This address is suppressed after an unsubscribe link, a bounce or a spam complaint. To protect your sender '
+                 'reputation, our team reviews the evidence before it can receive email again. Most reviews finish within one working day.')
+        button = 'Request review'
+    else:
+        intro = 'This contact unsubscribed manually. Record how they agreed again and they are subscribed straight away.'
+        button = 'Re-subscribe'
+    body = (f'<div class="modal-body"><p class="resub-who">{views.icon("user")}<strong>{esc(recipient)}</strong></p>'
+            f'<p class="muted">{intro}</p>{hidden("recipient", recipient)}'
+            '<label>How and when did they agree again?<textarea name="evidence" rows="3" minlength="20" maxlength="500" required '
+            'placeholder="e.g. Signed up again on our website form on 24 Dec 2026 and confirmed by email."></textarea></label>'
+            + consent_check('This person asked to receive our emails again. I can show proof if asked.')
+            + '</div><footer class="modal-foot"><a class="button quiet" href="#audience">Cancel</a>'
+            f'<button class="primary" name="operation" value="resubscribe">{views.icon("redo")}{button}</button></footer>')
+    return modal(ident, 'Re-subscribe contact', f'<form class="modal-form" method="post" action="/contacts">{token(session.csrf)}{body}</form>')
 
 
 def contact_filters(pagination, lists=()):
@@ -960,19 +996,44 @@ def templates(rows, session, integrated=False):
         content += modal_form('plain-template', 'Save a template', '/templates', session, fields,
                               operation_button('save', 'Save template', 'primary'),
                               note='For designed emails, use the visual editor.', wide=True)
+        if integrated:
+            content += import_html_dialog(session, rows)
     return content, actions
+
+
+def import_html_dialog(session, rows):
+    """Paste a coded email. It is cleaned on save; scripts, forms and unsafe links are removed."""
+    target = template_select(rows, 'Save to', field='id', new_option='New template') if rows else ''
+    body = (f'<div class="modal-body ih-body"><div class="ih-fields">{target}'
+            '<label>Template name<input name="name" maxlength="80" required placeholder="e.g. Holiday sale"></label>'
+            '<label>Subject line<input name="subject" maxlength="120" required placeholder="e.g. Our holiday sale starts today"></label></div>'
+            '<label class="ih-code">HTML code<textarea name="html" rows="14" required spellcheck="false" '
+            'placeholder="&lt;html&gt;…&lt;/html&gt;"></textarea></label>'
+            '<ul class="ih-rules">'
+            f'<li>{views.icon("check-circle")}Tables, inline styles, &lt;style&gt; blocks and https images are kept.</li>'
+            f'<li>{views.icon("shield")}Scripts, forms, frames, event handlers and unsafe links are removed.</li>'
+            f'<li>{views.icon("info")}Use {{{{first_name}}}} and {{{{email}}}} to personalise. '
+            'The unsubscribe link is added automatically.</li></ul></div>'
+            '<footer class="modal-foot"><span class="muted modal-note">Up to 100 KB. A plain-text version is created for you.</span>'
+            '<a class="button quiet" href="#tpl-code">Cancel</a>'
+            f'<button class="primary" type="submit">{views.icon("code")}Import HTML</button></footer>')
+    return modal('import-html', 'Paste in code',
+                 f'<form class="modal-form" method="post" action="/templates/import">{token(session.csrf)}{body}</form>', wide=True)
 
 
 def saved_card(row, session):
     paper = row.get('paper') or {'theme': 'indigo', 'blocks': [{'type': 'text', 'text': row.get('body', '')}]}
     subject = row['sample'][0] if row.get('sample') else row['subject']  # personalised with the example contact
     query = urlencode({'template': row['id'], 'revision': row['revision']})
-    edit = (f'<a class="button primary" href="/templates/edit?{esc(query)}">{views.icon("edit")}Edit design</a>'
+    edit_link = ('#import-html', 'Replace HTML', 'code') if paper.get('html') else (
+        f'/templates/edit?{esc(query)}', 'Edit design', 'edit')
+    edit = (f'<a class="button primary" href="{edit_link[0]}">{views.icon(edit_link[2])}{edit_link[1]}</a>'
             f'<a class="button quiet" href="/campaigns#new-email">{views.icon("megaphone")}Use in campaign</a>'
             if session.can_manage else '')
     ident = 'saved-' + re.sub(r'[^A-Za-z0-9_-]', '-', row['id'])
     hover = f'<div class="tpl-hover">{edit}<a class="button quiet" href="#{ident}">{views.icon("eye")}Preview</a></div>'
-    return (f'<article class="tpl-card theme-{paper["theme"]}"><div class="tpl-thumb">{starter_paper(paper)}{hover}</div>'
+    tag = '<span class="badge info tpl-html-tag">HTML</span>' if paper.get('html') else ''
+    return (f'<article class="tpl-card theme-{paper["theme"]}"><div class="tpl-thumb">{starter_paper(paper)}{hover}{tag}</div>'
             f'<div class="tpl-meta"><h3>{esc(row["name"])}</h3><p>{esc(subject)} · Revision {row["revision"]}</p></div></article>'
             + saved_preview(ident, row, subject))
 
@@ -982,8 +1043,11 @@ def saved_preview(ident, row, subject):
     if not row.get('sample'):
         return ''
     _, plain, markup = row['sample']
-    content = (f'<article class="email-preview" inert>{re.sub(r' style="[^"]*"', '', markup)}</article>' if markup
-               else f'<pre class="email-plain">{esc(plain)}</pre>')
+    if (row.get('paper') or {}).get('html'):
+        content = html_frame(row['id'], row['revision'], 'Email preview: ' + row['name'])
+    else:
+        content = (f'<article class="email-preview" inert>{re.sub(r' style="[^"]*"', '', markup)}</article>' if markup
+                   else f'<pre class="email-plain">{esc(plain)}</pre>')
     body = (f'<div class="modal-body tpl-preview-body"><div class="tpl-preview-stage"><p class="tpl-preview-subject"><span>Subject</span>'
             f'{esc(subject)}</p><div class="saved-email">{content}</div></div></div>'
             f'<footer class="modal-foot"><span class="muted modal-note">Shown with an example contact.</span>'
@@ -1030,17 +1094,19 @@ def template_gallery(rows, saved, session):
     plain = ('<a class="code-way" href="#plain-template"><span class="code-icon">' + views.icon('file') + '</span>'
              '<strong>Plain-text email</strong><span>Write a simple text email with an optional button.</span></a>'
              if session.can_manage else '')
+    plain += ('<a class="code-way" href="#import-html"><span class="code-icon">' + views.icon('code') + '</span>'
+              '<strong>Paste in code</strong><span>Create an email by pasting your own coded design.</span></a>'
+              if session.can_manage else '')
     soon = ''.join(f'<div class="code-way is-soon" aria-disabled="true"><span class="code-icon">{views.icon(symbol)}</span>'
                    f'<strong>{title}<span class="badge neutral">Coming soon</span></strong><span>{text}</span></div>'
                    for symbol, title, text in (
-                       ('code', 'Paste in code', 'Create an email by pasting your own coded design.'),
                        ('cloud-upload', 'Import zip', 'Upload a zip file with your template code and images.'),
                        ('link', 'Import from URL', 'Import the HTML of an email hosted on your website.')))
     code = ('<section class="tpl-section" id="tpl-code"><div class="tpl-section-head"><h2>Code your own</h2>'
             '<p>Bring an email you have already built.</p></div>'
             f'<div class="code-ways">{plain}{soon}</div>'
-            '<p class="tpl-note">' + views.icon('info') + 'Custom HTML is checked for unsafe code before it can be sent. '
-            'Importing code is being prepared and will arrive in a later release.</p></section>')
+            '<p class="tpl-note">' + views.icon('info') + 'Custom HTML is checked for unsafe code when you save it. '
+            'Zip and URL imports will arrive in a later release.</p></section>')
     saved_section = (f'<section class="tpl-section" id="tpl-saved"><div class="tpl-section-head"><h2>Saved templates</h2>'
                      f'<p>Emails your team has saved. Edit a layout or use it in a campaign.</p></div>{saved}</section>')
     previews = ''.join(starter_preview(key, starter, session) for key, starter in STARTERS.items())
@@ -1289,6 +1355,72 @@ def audience_picker(prefix, lists, segments):
     return f'<div class="ap"><div class="ap-modes" role="radiogroup" aria-label="Send to">{tabs}</div>{panels}</div>'
 
 
+TRACKING_LABELS = (('all', 'Track opens and clicks'), ('clicks', 'Track clicks only'), ('off', 'Do not track'))
+
+
+def tracking_select(selected='all'):
+    options = ''.join(f'<option value="{key}"{" selected" if key == selected else ""}>{label}</option>'
+                      for key, label in TRACKING_LABELS)
+    return f'<label>Tracking<select name="tracking">{options}</select></label>'
+
+
+def option_choice(option):
+    if not option:
+        return 'all'
+    if option['opens'] and option['clicks']:
+        return 'all'
+    return 'clicks' if option['clicks'] else 'off'
+
+
+def percent(part, whole):
+    return f'{round(100 * part / whole)}%' if whole else '—'
+
+
+def engagement_line(row, context):
+    """Compact opened and clicked rates under the campaign status."""
+    stats = context.get('stats', {}).get(row['id'])
+    if not stats or not (stats['tracked'] or stats['clicks']):
+        return ''
+    whole = stats['tracked'] or row['total']
+    option = context.get('options', {}).get(row['id'])
+    parts = []
+    if not option or option['opens']:
+        parts.append(f'{views.icon("eye")}{percent(stats["opens"], whole)} opened')
+    parts.append(f'{views.icon("link")}{percent(stats["clicks"], whole)} clicked')
+    return '<small class="cx-eng">' + '<span>' + '</span><span>'.join(parts) + '</span></small>'
+
+
+def engagement_panel(row, context):
+    """Opens, clicks and the most clicked links for the View dialog."""
+    option = context.get('options', {}).get(row['id'])
+    choice = option_choice(option)
+    stats = context.get('stats', {}).get(row['id']) or {'opens': 0, 'clicks': 0, 'tracked': 0, 'total_clicks': 0, 'links': []}
+    whole = stats['tracked'] or row['total']
+    label = dict(TRACKING_LABELS)[choice]
+    if choice == 'off':
+        return (f'<section class="cx-panel"><h3>{views.icon("chart")}Engagement</h3>'
+                '<p class="muted">Tracking is off for this campaign, so opens and clicks are not recorded.</p></section>')
+    tiles = [('Recipients', f'{whole:,}', ''), ('Clicked', percent(stats['clicks'], whole), f'{stats["clicks"]:,} people')]
+    if choice == 'all':
+        tiles.insert(1, ('Opened', percent(stats['opens'], whole), f'{stats["opens"]:,} people'))
+    cards = ''.join(f'<div class="cx-tile"><span>{name}</span><strong>{value}</strong><small>{note}</small></div>'
+                    for name, value, note in tiles)
+    links = ''.join(f'<li><span class="cx-url">{esc(link["url"])}</span><span class="badge neutral">{link["people"]:,}</span></li>'
+                    for link in stats['links'])
+    links = (f'<h4>Most clicked links</h4><ol class="cx-links">{links}</ol>' if links else
+             '<p class="muted cx-empty">No clicks recorded yet.</p>')
+    note = ('Opens are estimated: some mail apps load images automatically and others block them.' if choice == 'all'
+            else 'Only link clicks are recorded.')
+    return (f'<section class="cx-panel"><h3>{views.icon("chart")}Engagement <span class="badge neutral">{label}</span></h3>'
+            f'<div class="cx-tiles">{cards}</div>{links}<p class="cx-note">{note}</p></section>')
+
+
+def html_frame(template, revision, title):
+    query = urlencode({'template': template, 'revision': revision})
+    return (f'<iframe class="html-frame" src="/templates/html-preview?{esc(query)}" sandbox title="{esc(title)}" '
+            'loading="lazy" referrerpolicy="no-referrer"></iframe>')
+
+
 def campaign_actions(row, session, context, lists, revisions, *, editable, audience, status):
     """Right-hand row toolbar: Edit, View, Send again, Duplicate and Delete. Returns (toolbar, dialogs)."""
     ident = re.sub(r'[^A-Za-z0-9_-]', '-', row['id'])
@@ -1301,12 +1433,17 @@ def campaign_actions(row, session, context, lists, revisions, *, editable, audie
                 f'<span class="sr-only">{label} {name}</span></a>')
 
     paper = context.get('revision_papers', {}).get((row['template'], row['revision']))
-    email = (f'<div class="cv-paper theme-{paper["theme"]}">{starter_paper(paper, size="full")}</div>' if paper else
-             '<p class="muted">A preview is not available for this email.</p>')
+    if paper and paper.get('html'):
+        email = html_frame(row['template'], row['revision'], 'Email preview: ' + row['name'])
+    elif paper:
+        email = f'<div class="cv-paper theme-{paper["theme"]}">{starter_paper(paper, size="full")}</div>'
+    else:
+        email = '<p class="muted">A preview is not available for this email.</p>'
     meta = ''.join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for label, value in (
         ('From', esc(row['sender'])), ('To', audience or '—'), ('Subject', esc(row['subject'])),
         ('Status', views.badge(status.capitalize(), CAMPAIGN_TONES.get(status, 'neutral')))))
-    dialogs.append(modal(f'view-{ident}', row['name'], f'<div class="modal-body cv-body"><dl class="cv-meta">{meta}</dl>{email}</div>'
+    insight = engagement_panel(row, context) if row['state'] == 'queued' else ''
+    dialogs.append(modal(f'view-{ident}', row['name'], f'<div class="modal-body cv-body"><dl class="cv-meta">{meta}</dl>{insight}{email}</div>'
                          f'<footer class="modal-foot"><span class="muted modal-note">{esc(row["template_name"])} · v{row["revision"]}</span>'
                          f'<a class="button quiet" href="#campaigns">Close</a></footer>', wide=True))
     bar = tool(f'view-{ident}', 'eye', 'View email')
@@ -1317,6 +1454,9 @@ def campaign_actions(row, session, context, lists, revisions, *, editable, audie
         body = (f'<label>Campaign name<input name="name" maxlength="80" value="{name}" required></label>'
                 f'<label>From<input name="sender" type="email" maxlength="254" list="sender-options" autocomplete="off" '
                 f'value="{esc(row["sender"])}" required></label>' + template_select(revisions, 'Email', row['template']))
+        option = context.get('options', {}).get(row['id']) or {}
+        body += (f'<label>Subject line<input name="subject" maxlength="120" value="{esc(option.get("subject") or "")}" '
+                 'placeholder="Leave empty to use the email’s own subject"></label>' + tracking_select(option_choice(option or None)))
         edit = (f'<form class="modal-form" method="post" action="/campaigns">{token(session.csrf)}{fields}'
                 f'<div class="modal-body">{body}</div><footer class="modal-foot"><a class="button quiet" href="#campaigns">Cancel</a>'
                 f'{operation_button("revise", "Save changes", "primary")}</footer></form>')
@@ -1480,6 +1620,8 @@ list="sender-options" autocomplete="off" value="{esc(row['sender'])}" required><
                 review_details += f'<small>{failures} failed</small>'
             elif events and events[0][1].endswith(' failed'):
                 review_details += f'<small>{esc(events[0][1])}</small>'
+        if commercial and row['state'] == 'queued':
+            review_details += engagement_line(row, context)
         cells = (f'<strong>{esc(row["name"])}</strong>', audience, esc(row['subject']),
                  f'{esc(row["template_name"])} · v{row["revision"]}',
                  views.badge(status.capitalize(), CAMPAIGN_TONES.get(status, 'neutral')) + review_details, scheduled)
@@ -1614,9 +1756,13 @@ def campaign_builder(session, papers, lists, segments, senders=None):
                   f'<input id="bl-sender" name="sender" type="email" maxlength="254" required list="sender-options" '
                   f'autocomplete="off" placeholder="you@yourdomain.com" value="{esc(default)}">{sender_note}',
                   f'<a class="button quiet" href="/sending">{views.icon("send")}Sending domains</a>')
-    steps += step('content', 4, 'Content', 'Choose the email to send. Its subject line comes with it.',
-                  f'<div class="bl-tpls">{tiles}</div><div class="bl-subject"><span>Subject</span>'
-                  f'<p class="bl-subj-empty">Choose an email to see its subject line</p>{subjects}</div>',
+    steps += step('content', 4, 'Content', 'Choose the email to send. Change the subject line here if you like.',
+                  f'<div class="bl-tpls">{tiles}</div><div class="bl-subject"><span>Email subject</span>'
+                  f'<p class="bl-subj-empty">Choose an email to see its subject line</p>{subjects}</div>'
+                  '<div class="bl-opts"><label>Subject line for this campaign<input name="subject" maxlength="120" '
+                  'placeholder="Optional: leave empty to use the email’s subject" autocomplete="off">'
+                  '<small>You can use {{first_name}}.</small></label>'
+                  + tracking_select() + '</div>',
                   f'<a class="button quiet" href="/templates">{views.icon("layout")}Design email</a>')
     steps += ('<section class="bl-step bl-step-time"><header class="bl-step-head"><span class="bl-check is-info" aria-hidden="true">'
               f'{views.icon("clock")}</span><div><h3>Send time</h3><p>Decide after you save. Nothing is sent until you confirm.</p></div></header>'

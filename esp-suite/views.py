@@ -110,6 +110,8 @@ METRIC_ICONS = {
 # Operations that remove access, stop work or cannot be undone. They render as a two-step
 # disclosure so a single stray click never submits them. Works without JavaScript under the CSP.
 CONFIRMATIONS = {
+    'server-restart': 'This service restarts now. Requests it is handling are interrupted for a few seconds.',
+    'server-start': 'This starts the unit now. Timer jobs run once immediately.',
     'domain-disable': 'Messages from this domain will stop being admitted.',
     'domain-delete': 'Remove this domain from ESP and cancel its verification challenge. '
                      'DNS records at your provider will remain in place. Adding the domain again requires verification.',
@@ -398,7 +400,53 @@ def waited(stamp):
     return f'{minutes // 1440} days'
 
 
-def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0):
+SERVER_TONES = {'ok': 'good', 'busy': 'info', 'attention': 'danger', 'missing': 'warning'}
+
+
+def server_section(rows, session, *, compact=False, groups=(), message=''):
+    """ESP server health with allow-listed Start and Restart buttons. compact shows only the delivery pipeline."""
+    head = (f'<div class="panel-head"><div><h2>{icon("activity")}ESP server</h2>'
+            '<p class="muted">Live status of the services that deliver email.</p></div>'
+            + ('<a href="/server">Open ESP server</a>' if compact else '<a href="/server">Refresh status</a>') + '</div>')
+    if rows is None:
+        return (f'<section class="panel server-panel" id="esp-server">{head}<p class="server-unavailable">{icon("alert")}'
+                '<span>Server status is not available from this process. On the VPS, check <code>systemctl list-units \'esp-*\'</code>. '
+                'Controls appear here once the workspace service can reach systemd.</span></p></section>')
+    problems = [row for row in rows if row['critical'] and row['state'] in ('attention', 'missing')]
+    alert = ''
+    if problems:
+        names = ', '.join(esc(row['label']) for row in problems[:4]) + (' and more' if len(problems) > 4 else '')
+        alert = (f'<div class="notice warning" role="alert">{icon("alert")}<span><strong>{len(problems)} delivery '
+                 f'{"service needs" if len(problems) == 1 else "services need"} attention:</strong> {names}. '
+                 'Start or restart them below; messages wait safely until the pipeline is healthy.</span></div>')
+    sections = []
+    for key, title in groups:
+        if compact and key != 'pipeline':
+            continue
+        items = []
+        for row in (row for row in rows if row['group'] == key):
+            buttons = ''
+            if session.can_manage and row['state'] != 'missing':
+                for action in row['actions']:
+                    label = {'restart': 'Restart', 'start': 'Run now' if row['unit'].endswith('.service') else 'Start'}[action]
+                    if row['state'] == 'ok' and action == 'start' and row['unit'].endswith('.timer'):
+                        continue
+                    buttons += (f'<form class="operation" method="post" action="/server">{token(session.csrf)}'
+                                f'<input type="hidden" name="unit" value="{esc(row["unit"])}">'
+                                f'{operation_button("server-" + action, label)}</form>')
+            items.append(f'<li class="server-unit is-{row["state"]}"><span class="server-dot" aria-hidden="true"></span>'
+                         f'<div class="server-unit-main"><strong>{esc(row["label"])}</strong><small>{esc(row["purpose"])}</small>'
+                         f'<code>{esc(row["unit"])}</code></div><div class="server-unit-state">{badge(esc(row["text"]), SERVER_TONES[row["state"]])}'
+                         + (f'<small>since {esc(row["since"])}</small>' if row['since'] and row['state'] != 'missing' else '')
+                         + f'</div><div class="server-unit-actions">{buttons}</div></li>')
+        if items:
+            sections.append(f'<div class="server-group"><h3>{esc(title)}</h3><ul class="server-units">{"".join(items)}</ul></div>')
+    return (f'<section class="panel server-panel" id="esp-server">{head}{notice(message)}{alert}{"".join(sections)}'
+            '<p class="server-foot muted">Only these services can be started or restarted here, and every action is recorded in the audit log. '
+            'Stopping services, rebooting and other server changes stay on the VPS.</p></section>')
+
+
+def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0, server=None, server_groups=()):
     stats, tenants, activity, queue = data
     review = ''
     if awaiting:
@@ -434,7 +482,7 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False, awaitin
 {health('Waiting over 15 minutes', stalled, commercial)}
 {health('Unknown outcomes', queue['unknown_delivery_jobs'], True)}
 {health('Missing dispatch jobs', queue['missing_dispatch_jobs'], True)}
-</dl></section></div>''', active='/', session=session, menu=menu)
+</dl></section></div>{server_section(server, session, compact=True, groups=server_groups) if commercial else ''}''', active='/', session=session, menu=menu)
 
 
 def tenants(rows, search, session):
@@ -739,7 +787,32 @@ def queue(rows, current, session, message='', *, rehearsals=None, reports=False)
 </tr></thead><tbody>{''.join(items) or empty_row(6, 'No matching jobs.')}</tbody></table></div></section>''', active='/queue', session=session)
 
 
-def abuse(data, session, message=''):
+def resubscribe_queue(requests, session):
+    """Pending workspace requests to email a suppressed address again. Approval lifts the suppression."""
+    if requests is None:
+        return ''
+    cards = []
+    for row in requests:
+        decision = ''
+        if session.can_manage:
+            fields = token(session.csrf) + f'<input type="hidden" name="operation" value="resubscribe-review"><input type="hidden" name="id" value="{esc(row["id"])}">'
+            decision = (f'<div class="rq-actions"><form method="post" action="/abuse">{fields}'
+                        '<button class="primary" name="decision" value="approve">' + icon('check') + 'Approve and lift</button></form>'
+                        f'<details class="rq-decline"><summary class="button quiet">Decline</summary><form class="operation" method="post" action="/abuse">{fields}'
+                        '<label>Reason shown to the workspace<input name="reason" minlength="5" maxlength="300" required '
+                        'placeholder="e.g. Please collect a new signup through your form."></label>'
+                        '<button class="primary danger" name="decision" value="decline">Decline request</button></form></details></div>')
+        cards.append(f'''<article class="rq-card"><header><div><strong>{esc(row["recipient"])}</strong>
+<span class="muted">{esc(row["tenant_name"])} · requested {date(row["requested_at"])}</span></div>{badge(row["why"], "danger" if "spam" in row["why"] else "warning")}</header>
+<blockquote class="rq-evidence">{esc(row["evidence"])}</blockquote>{decision}</article>''')
+    body = ''.join(cards) or '<p class="muted rq-empty">' + icon('check-circle') + 'No requests are waiting.</p>'
+    return (f'<section class="panel rq-panel"><div class="panel-head"><div><h2>Re-subscribe requests</h2>'
+            '<p class="muted">Workspaces asking to email a suppressed address again. Check the evidence of fresh consent. '
+            'Be strict with spam complaints.</p></div>' + badge(f'{len(requests)} waiting', 'warning' if requests else 'neutral')
+            + f'</div><div class="rq-list">{body}</div></section>')
+
+
+def abuse(data, session, message='', requests=None):
     tenants, entries = data
     rows = ''.join(f'<tr><th scope="row">{esc(row["recipient"])}</th><td>{esc(row["name"])}</td><td class="nowrap">{date(row["ts"]) if row["ts"] else "—"}</td></tr>'
                    for row in entries) or empty_row(3, 'No suppressions recorded.')
@@ -750,7 +823,7 @@ def abuse(data, session, message=''):
 {token(session.csrf)}<label>Tenant<select name="tenant" required>{options}</select></label>
 <label>Recipient email<input type="email" name="recipient" placeholder="receiver@example.com" required maxlength="254"></label>
 <button class="primary">Suppress recipient</button></form></section>'''
-    return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}
+    return shell('Suppression', f'''<div class="page-title"><div><h1>Suppression</h1><p class="muted">Recipients who will never be sent to by the listed tenant.</p></div></div>{notice(message)}{resubscribe_queue(requests, session)}
 <section class="panel"><div class="panel-head"><h2>Suppressed recipients</h2></div>{table_region('Suppressed recipients')}<table><thead><tr><th scope="col">Recipient</th><th scope="col">Tenant</th><th scope="col">Recorded</th></tr>
 </thead><tbody>{rows}</tbody></table></div></section>{form}''', active='/abuse', session=session)
 

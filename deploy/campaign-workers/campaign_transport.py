@@ -21,7 +21,14 @@ def snapshot(data, tenant):
             WHERE tenant=? AND active=1 AND verified_at IS NOT NULL AND length(verification_hash)=64""",(tenant,)).fetchall()
         consent=db.execute("""SELECT recipient,status,source,updated_at FROM v18_consent WHERE tenant=?""",(tenant,)).fetchall()
         blocked=db.execute('SELECT recipient FROM suppressions WHERE tenant=?',(tenant,)).fetchall()
-        return dict(name=row[0],limits=row[2:],domains=domains,consent=consent,blocked=[r[0] for r in blocked])
+        # Suppressions lifted after a platform review, and not suppressed again since.
+        lifted=db.execute("""SELECT r.recipient,MAX(r.reviewed_at) FROM suite_resubscribe_requests r
+            WHERE r.tenant=? AND r.state='approved'
+              AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.tenant=r.tenant AND s.recipient=r.recipient)
+            GROUP BY r.recipient""",(tenant,)).fetchall() if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='suite_resubscribe_requests'").fetchone() else []
+        return dict(name=row[0],limits=row[2:],domains=domains,consent=consent,blocked=[r[0] for r in blocked],
+                    lifted=[list(r) for r in lifted])
 
 
 def apply(db, tenant, fingerprint, data, *, create=False):
@@ -51,14 +58,37 @@ def apply(db, tenant, fingerprint, data, *, create=False):
             raise ValueError('Domain belongs to a different transport tenant')
     db.executemany('INSERT OR IGNORE INTO suppressions(tenant,recipient) VALUES (?,?)',
                    ((tenant,r) for r in data['blocked']))
+    lifted=lift(db,tenant,data,now)
     for recipient,status,source,stamp in data['consent']:
-        if status=='withdrawn':
+        if status=='granted' and recipient in lifted:
+            db.execute("""INSERT INTO v18_consent VALUES (?,?,'granted',?,?) ON CONFLICT(tenant,recipient)
+                       DO UPDATE SET status='granted',source=excluded.source,updated_at=excluded.updated_at""",
+                       (tenant,recipient,source,stamp))
+        elif status=='withdrawn':
             db.execute("UPDATE v18_consent SET status='withdrawn',source=?,updated_at=? WHERE tenant=? AND recipient=?",
                        (source,stamp,tenant,recipient))
         else:
             db.execute("""INSERT OR IGNORE INTO v18_consent SELECT ?,?,'granted',?,?
                        WHERE NOT EXISTS (SELECT 1 FROM suppressions WHERE tenant=? AND recipient=?)""",
                        (tenant,recipient,source,stamp,tenant,recipient))
+
+
+def lift(db, tenant, data, now):
+    """Apply reviewed re-subscribes. A complaint the transport recorded after the review keeps the address blocked."""
+    blocked=set(data['blocked'])
+    complaints=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='v18_complaints'").fetchone()
+    done=set()
+    for recipient,approved_at in data.get('lifted',()):
+        if recipient in blocked or not isinstance(approved_at,int):
+            continue
+        if complaints and db.execute('SELECT 1 FROM v18_complaints WHERE tenant=? AND recipient=? AND ts>?',
+                                     (tenant,recipient,approved_at)).fetchone():
+            continue
+        if db.execute('DELETE FROM suppressions WHERE tenant=? AND recipient=?',(tenant,recipient)).rowcount:
+            db.execute('INSERT INTO v18_audit(tenant,action,result,ts) VALUES (?,?,?,?)',
+                       (tenant,'workspace-resubscribe-lift','reviewed',now))
+        done.add(recipient)
+    return done
 
 
 def sync(data, tenant, key_file, *, create=False):
