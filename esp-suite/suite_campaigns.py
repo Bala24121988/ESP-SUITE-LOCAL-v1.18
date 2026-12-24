@@ -102,7 +102,9 @@ def update_tag(path, tenant, form, *, remove=False, commercial=False):
             admin.audit(db, tenant, 'suite_contact_tag', 'removed' if remove else 'added')
 
 
-IMPORT_LIMIT = 200
+IMPORT_LIMIT = 5000
+IMPORT_TEXT = 400000  # matches the contacts textarea maxlength
+IMPORT_BYTES = IMPORT_TEXT * 3 + 4096  # worst-case urlencoding plus the other fields
 LAST_NAME_COLUMN = "ALTER TABLE suite_contact_profiles ADD COLUMN last_name TEXT NOT NULL DEFAULT ''"
 
 
@@ -356,10 +358,10 @@ def draft_for_segment(db, tenant, form, *, commercial=False):
     segment = db.execute('SELECT * FROM suite_segments WHERE tenant=? AND id=?', (tenant, segment_id)).fetchone()
     if segment is None:
         raise ValueError('Segment unavailable.')
-    rows = db.execute('SELECT c.recipient ' + ELIGIBLE + ' ORDER BY c.recipient LIMIT 76', segment_query(segment)).fetchall()
+    rows = db.execute('SELECT c.recipient ' + ELIGIBLE + ' ORDER BY c.recipient LIMIT ?',
+                      (*segment_query(segment), customer.audience_limit(commercial) + 1)).fetchall()
     addresses = [row['recipient'] for row in rows]
-    if not 1 <= len(addresses) <= 75:
-        raise ValueError('The segment needs 1–75 eligible recipients for this rehearsal.')
+    customer.check_audience(len(addresses), commercial, 'segment')
     campaign = customer.draft_campaign(db, tenant, form, segment_addresses=addresses, commercial=commercial)
     db.execute('INSERT INTO suite_campaign_segments VALUES (?,?,?,?)',
                (tenant, campaign, segment_id, segment['name']))

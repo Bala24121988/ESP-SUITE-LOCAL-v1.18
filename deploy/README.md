@@ -48,11 +48,14 @@ polkit reloads rules automatically. To withdraw the controls, delete that file. 
 A held campaign message has passed the workspace checks but has not yet been copied to the transport queue. The Super Admin overview shows **Delivery is stalled** once any message has waited more than 15 minutes, and customers see **Delivery delayed** on the campaign. Messages are never lost; they go out once the bridge succeeds.
 
 1. Read the bridge journal: `journalctl -u esp-campaign-bridge.service -n 40 --no-pager`. Each failure names its tenant and cause. A line saying the **transport edge at 127.0.0.1:18764 is unavailable** means the edge service is down or hung; check `ss -ltnp | grep 18764` and the edge unit's status, and restart that unit. A line starting **skipped** names one message that failed its own checks; the rest of the tenant still goes through. A **transport policy sync failed** line comes from the launcher, before any message is processed.
+   The launcher copies the bridge's own lines into this journal. The bridge exit status means: **1** one or more messages were skipped, each with its reason; **2** the edge did not answer within 150 seconds; **3** the edge deferred the pass because the virus scanner or broker was busy or unavailable. Nothing is skipped on status 3, and the pass is retried automatically.
+   Every message is virus-scanned during admission. A cold ClamAV scan takes 15 to 60 seconds, so the bridge waits up to 150 seconds per message, and a pass may run for up to 15 minutes. To check the scanner, run `systemctl start esp-v17-selftest.service`. It reports `scanner busy; defer` while another scan is running.
 2. After a timeout the outcome of that one submission is unknown. The next pass reconciles it against the transport ledger, so a retry never creates a second reservation.
 3. The bridge, launcher and workspace broker are installed by hand and are not updated by the application autodeploy. After merging worker changes, back up and reinstall them from the deployment checkout:
 
 ```sh
 cp -a /usr/local/lib/esp-campaign-workers /root/esp-campaign-workers.bak-$(date -u +%Y%m%dT%H%M%SZ)
+install -m 0644 -o root -g root /var/lib/esp-autodeploy/source/deploy/campaign-workers/esp-campaign-bridge.service /etc/systemd/system/ && systemctl daemon-reload
 install -m 0644 -o root -g root /var/lib/esp-autodeploy/source/deploy/campaign-workers/campaign_bridge.py \
   /var/lib/esp-autodeploy/source/deploy/campaign-workers/campaign_bridge_launcher.py \
   /var/lib/esp-autodeploy/source/deploy/campaign-workers/campaign_transport.py \
