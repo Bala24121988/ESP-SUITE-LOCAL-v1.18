@@ -212,8 +212,8 @@ def pilot_admin(records, session, *, message='', invite=None, origin='', commerc
         content += controls('Invite an organization', form('/pilot', session,
             input_field('Invited work email', 'email', 254, field_type='email') +
             '<label><input type="checkbox" name="preapprove" value="yes">I reviewed this organization and its '
-            'sending purpose. Preapprove this email for verified paid signup under 10,000 messages/month, '
-            'or for a held pilot invitation.</label><label>Reviewed sending purpose (required for preapproval; '
+            'sending purpose. Preapprove this email for eligible verified signups under 10,000 messages/month.'
+            '</label><label>Reviewed sending purpose (required for preapproval; '
             'the public request must match)<input name="purpose" maxlength="1000"></label>',
             operation_button('invite', 'Create invitation', 'primary')))
     submitted = [row for row in records if row['state'] == 'pending' and row['source'] == 'signup']
@@ -433,7 +433,7 @@ def import_dialog(session, lists):
     body = f'''<form class="operation modal-form" method="post" action="/contacts">{token(session.csrf)}
 <div class="modal-body import-body">
 <p class="import-intro"><span>Paste your contacts from Excel or Google Sheets below. Include a header row if you have one.</span>
-<a href="/contacts/sample.csv" download>Download a sample file</a></p>
+<a href="/contacts/template.csv" download>Download the CSV template</a></p>
 <label class="paste-field"><span class="sr-only">Contacts to import</span>
 <textarea name="csv" id="import-csv" rows="9" maxlength="12000" required spellcheck="false" placeholder="{placeholder}"></textarea></label>
 <p class="file-pick" hidden><label class="button quiet">{views.icon("upload")}Upload a CSV file instead
@@ -475,7 +475,7 @@ def audience(rows, lists, segments, pagination, session, *, commercial=False):
                    f'<span class="art-file">{views.icon("upload")}</span></div>'
                    '<h2>Paste in contacts or upload your file</h2>'
                    '<p class="muted">We match existing contacts by email address. Need help getting started? '
-                   '<a href="/contacts/sample.csv" download>Download a sample file.</a></p>' + buttons + '</section>')
+                   '<a href="/contacts/template.csv" download>Download the CSV template.</a></p>' + buttons + '</section>')
     else:
         details = []
         for row in rows:
@@ -591,7 +591,7 @@ def templates(rows, session, integrated=False):
         fields += '<label class="wide-field">Plain-text body<textarea name="body" rows="5" maxlength="1200" required></textarea></label>'
         if integrated:
             fields += '<label>Message format<select name="format"><option value="plain">Plain text</option><option value="html">HTML with plain-text alternative</option></select></label>'
-            fields += '<label>Action URL<input name="action_url" type="url" maxlength="500" placeholder="https://example.test/"></label>'
+            fields += '<label>Action URL<input name="action_url" type="url" maxlength="500" placeholder="https://example.com/"></label>'
             fields += '<label>Personalize this revision<select name="personalize"><option value="no">Off</option><option value="yes">Use {{first_name}} and {{email}}</option></select></label>'
         content += modal_form('plain-template', 'Save a template', '/templates', session, fields,
                               operation_button('save', 'Save template', 'primary'),
@@ -877,6 +877,8 @@ value="{esc(row['sender'])}" required></label>'''
             if commercial and reason == 'Sender domain not verified':
                 domain = row['sender'].rsplit('@', 1)[-1]
                 reason = f'{domain} is unverified. Use Revise draft to change the sender or verify the domain in Sending.'
+            elif commercial and reason == 'Recipient consent missing':
+                reason = 'Recipient consent missing. Check the audience in Contacts and record permission before sending.'
             scheduled += f'<small>{esc(reason)}</small>'
         elif integrated and row['state'] == 'scheduled':
             label = 'Automatic queueing armed' if row['id'] in schedules else 'Manual schedule'
@@ -988,7 +990,7 @@ def review_panel(tenant, session, data, *, commercial=False):
                                                     rows, 'No campaigns submitted.'))
 
 
-def automation(data, session, integrated=False):
+def automation(data, session, integrated=False, *, commercial=False):
     (workflows, events), revisions = data
     template_names = {(row['id'], row['revision']): row['name'] for row in revisions}
     rows = []
@@ -1002,11 +1004,11 @@ def automation(data, session, integrated=False):
                      views.badge('Active', 'good') if workflow['active'] else views.badge('Paused', 'warning'), action))
     workflow_table = (table(('Workflow', 'Trigger', 'Template', 'State', 'Actions'), rows, 'No workflows.') if rows else
                       empty_state('workflow', 'Automate your welcome emails',
-                                  'Send a welcome or confirmation email automatically when someone joins. No workflows yet.',
+                                  'Set up a template and sender for welcome or confirmation events.',
                                   open_button('create-workflow', 'Create workflow') if session.can_manage and revisions else ''))
     event_table = table(('Type', 'Recipient', 'Time'),
                         [(esc(e['trigger'].capitalize()), esc(e['recipient']), date(e['recorded_at']))
-                         for e in events], 'No test events recorded.')
+                         for e in events], 'No events recorded.')
     content = f'<section class="panel"><div class="panel-head"><h2>Workflows</h2></div>{workflow_table}</section>'
     event_heading = 'Recorded events' if integrated else 'Simulated events'
     content += f'<section class="panel stacked"><div class="panel-head"><h2>{event_heading}</h2></div>{event_table}</section>'
@@ -1022,6 +1024,8 @@ def automation(data, session, integrated=False):
         content += modal_form('create-workflow', 'Create a workflow', '/automation', session, fields,
                               operation_button('create', 'Create workflow', 'primary'), note='New workflows start active.')
         actions = open_button('create-workflow', 'Create workflow')
+        if commercial:
+            return content, actions
         content += ('<div class="audience-section"><h2>Test your automations</h2><p class="muted">Queue a held event to '
                     'check a workflow or a one-off transactional email. Nothing is delivered while delivery is held.</p></div>'
                     '<div class="tool-grid">')
@@ -1088,13 +1092,13 @@ def delivery_report(path, rows, days, *, tenant=None, tenants=()):
 <a href="{path}/export?{esc(selected)}">Export CSV</a></div><div class="form-panel">
 <form class="operation" method="get" action="{path}">{filter_field}
 <label>Period<select name="days">{periods}</select></label><button class="quiet">Apply</button></form>
-<p>Current outcomes for submissions admitted on each UTC date. Delivery and failure in this suite come from the local lab.</p>
+<p>Current outcomes grouped by submission date in UTC. Accepted means the provider accepted the message. Delivered requires a delivery confirmation.</p>
 </div>{listing}</section>'''
 
 
 def analytics(data, integrated=False):
     events = table(('Event type', 'Recorded' if integrated else 'Simulations'), [(esc(row['trigger'].capitalize()), row['total']) for row in data['events']],
-                   'No events simulated.')
+                   'No events recorded.')
     campaigns = table(('Campaign state', 'Count'), [(esc(row['state'].capitalize()), row['total']) for row in data['campaigns']],
                       'No campaigns recorded.')
     cards = totals_cards((('Contacts', data['contacts']['total']), ('Eligible recipients', data['contacts']['eligible']),
@@ -1233,7 +1237,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif path == '/campaigns':
         content = campaigns(payload, session, integrated, commercial=commercial)
     elif path == '/automation':
-        content = automation(payload, session, integrated)
+        content = automation(payload, session, integrated, commercial=commercial)
     elif path == '/sending':
         row, domains, _, keys = payload
         domain_panel = views.domain_panel(row['id'], domains, session, '/sending', commercial=commercial)
@@ -1261,7 +1265,7 @@ def page(path, tenant, session, payload, *, message='', result=None, layout_view
     elif integrated:
         instructions = ('Submit a message with a sender on your verified domain and a recipient with recorded consent.'
                         if commercial else 'Submit a message to the loopback API with a verified .test sender and a synthetic recipient with recorded consent.')
-        content = f'''<section class="panel form-panel"><h2>Held submission API</h2>
+        content = f'''<section class="panel form-panel"><h2>Email submission API</h2>
 <p>Create and activate an API key under <a href="/sending">Sending</a>. {instructions}
 The request format is in the suite README.</p><p>Accepted submissions appear in <a href="/messages">Messages</a>
 and the Super Admin queue.</p></section>'''

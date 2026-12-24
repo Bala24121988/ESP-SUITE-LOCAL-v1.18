@@ -112,11 +112,12 @@ def person_name(value, label):
     return value
 
 
-def add_person(db, tenant, address, first, last, source):
+def add_person(db, tenant, address, first, last, source, *, commercial):
     """Add or update one contact. Existing consent and its source are kept unless the contact had withdrawn."""
     row = db.execute('SELECT status FROM v18_consent WHERE tenant=? AND recipient=?', (tenant, address)).fetchone()
     if row is None or row['status'] != 'granted':
-        customer.save_contact(db, tenant, {'recipient': address, 'status': 'granted', 'source': source})
+        customer.save_contact(db, tenant, {'recipient': address, 'status': 'granted', 'source': source},
+                              commercial=commercial)
     if first or last:
         db.execute('''INSERT INTO suite_contact_profiles(tenant,recipient,first_name,last_name) VALUES (?,?,?,?)
                       ON CONFLICT(tenant,recipient) DO UPDATE SET
@@ -137,7 +138,7 @@ def add_contact(path, tenant, form, *, commercial=False):
     last = person_name(form.get('last_name'), 'last name')
     with closing(admin.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        add_person(db, tenant, address, first, last, 'Added manually')
+        add_person(db, tenant, address, first, last, 'Added manually', commercial=commercial)
         admin.audit(db, tenant, 'suite_contact_added', 'complete')
 
 
@@ -212,7 +213,7 @@ def import_people(path, tenant, form, *, commercial=False):
             label = form.get('name', '').strip()[:80] or 'Import ' + datetime.now(timezone.utc).strftime('%d %b %Y %H:%M')
         for address, (first, last) in people.items():
             try:
-                add_person(db, tenant, address, first, last, 'CSV import')
+                add_person(db, tenant, address, first, last, 'CSV import', commercial=commercial)
             except ValueError as error:
                 raise ValueError(f'{address}: {error}') from error
         db.execute('''INSERT INTO customer_lists VALUES (?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET name=excluded.name''',

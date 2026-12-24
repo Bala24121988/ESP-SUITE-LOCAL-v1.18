@@ -439,7 +439,7 @@ class SuiteAdminHandler(app.Handler):
                     suite_plans.recover(path, form.get('reference', ''), form.get('provider_id', ''), provider)
                 elif form.get('operation') == 'retry-event':
                     if not provider:
-                        raise ValueError('Configure Razorpay Test Mode before retrying an event.')
+                        raise ValueError('Configure Razorpay before retrying an event.')
                     suite_payment_inbox.retry(path, form.get('event', ''))
                 else:
                     raise ValueError('Choose an available plan action.')
@@ -485,7 +485,7 @@ class SuiteAdminHandler(app.Handler):
                     return self.reply(HTTPStatus.SEE_OTHER, location='/pilot')
             except (ValueError, sqlite3.IntegrityError) as error:
                 status = HTTPStatus.BAD_REQUEST
-                message = 'The pilot request could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+                message = 'The registration could not be saved.' if isinstance(error, sqlite3.IntegrityError) else str(error)
         content = customer_views.pilot_admin(suite_pilot.requests(path), session, message=message, invite=invite,
                                               origin=self.server.pilot_customer_origin, commercial=self.server.commercial,
                                               volumes=suite_pilot.VOLUMES)
@@ -493,6 +493,8 @@ class SuiteAdminHandler(app.Handler):
 
     def do_POST(self):
         with self.server.mutations:
+            if self.server.commercial and self.path == '/billing':
+                return self.reply(HTTPStatus.NOT_FOUND)
             if self.device_peer and self.path in staff_device.ROUTES:
                 return staff_device.handle(self)
             if self.path == '/access/network':
@@ -511,7 +513,7 @@ class SuiteAdminHandler(app.Handler):
             return self.network_access(download=True)
         if url.path == '/access/network':
             return self.network_access()
-        if url.path == '/client-plans':
+        if url.path == '/client-plans' or (self.server.commercial and url.path == '/billing'):
             return self.client_plans()
         if url.path == '/pilot':
             return self.pilot_registrations()
@@ -1211,6 +1213,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         return super().apply_operation(page, tenant, session, form)
 
     def do_POST(self):
+        if self.server.commercial and self.path in ('/channels', '/forms'):
+            return self.reply(HTTPStatus.NOT_FOUND)
         if self.path == '/brand':
             return self.brand_page(post=True)
         if self.path == '/surveys' or urlsplit(self.path).path.startswith('/survey/'):
@@ -1264,6 +1268,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.server.commercial and url.path in ('/channels', '/forms', '/forms/export'):
+            return self.reply(HTTPStatus.NOT_FOUND)
         if self.path == '/brand':
             return self.brand_page()
         if url.path in ('/surveys', '/surveys/new', '/surveys/preview', '/surveys/export') or url.path.startswith('/survey/'):
@@ -1330,7 +1336,7 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             if not self.server.demo_signup:
                 return self.reply(HTTPStatus.NOT_FOUND)
             return self.reply(HTTPStatus.OK, self.workspace_request())
-        if url.path in ('/contacts/export', '/contacts/sample.csv'):
+        if url.path in ('/contacts/export', '/contacts/sample.csv', '/contacts/template.csv'):
             if not self.allowed_host():
                 return self.reply(HTTPStatus.FORBIDDEN)
             session = self.session()
@@ -1338,6 +1344,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return self.reply(HTTPStatus.SEE_OTHER, location='/login')
             if session.enrollment_only:
                 return self.reply(HTTPStatus.SEE_OTHER, location='/account')
+            if url.path == '/contacts/template.csv' or (self.server.commercial and url.path == '/contacts/sample.csv'):
+                return self.reply(HTTPStatus.OK, 'email,first_name,last_name\r\n', media='text/csv; charset=utf-8',
+                                  download='contacts-template.csv')
             if url.path == '/contacts/sample.csv':
                 return self.reply(HTTPStatus.OK, suite_campaigns.SAMPLE_CSV, media='text/csv; charset=utf-8',
                                   download='contacts-sample.csv')

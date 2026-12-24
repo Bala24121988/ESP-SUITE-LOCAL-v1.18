@@ -108,7 +108,7 @@ if (editor) {
       {type: 'footer', title: 'Your organization', text: 'Add your mailing address and contact details.'},
     ]},
   };
-  const mergeExamples = {first_name: 'Alex', email: 'preview@recipient.example.test'};
+  const mergeExamples = {first_name: 'Alex', email: 'alex@example.com'};
   const settings = ['name', 'subject', 'theme', 'font', 'personalize'];
   const history = [];
   let historyIndex = -1;

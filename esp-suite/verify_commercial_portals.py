@@ -5,6 +5,7 @@ from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 import socket
 import os
+import re
 import ssl
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
@@ -77,13 +78,20 @@ def main():
                            fields={'operation': 'approve', 'request': registration['id'], 'csrf': passwords.csrf(page)})[0] == 303
             customer_routes = ('/', '/contacts', '/templates', '/templates/edit', '/campaigns', '/automation',
                                '/sending', '/messages', '/analytics', '/analytics/export', '/billing',
-                               '/channels', '/team', '/account', '/developers')
+                               '/brand', '/surveys', '/surveys/new', '/team', '/account', '/developers')
             admin_routes = ('/', '/tenants', '/tenants/' + registration['tenant'], '/queue',
-                            '/billing', '/pilot', '/client-plans', '/access', '/audit', '/account')
+                            '/billing', '/pilot', '/client-plans', '/access', '/audit', '/account', '/abuse', '/reports')
             for server, cookie, routes in ((admin, admin_cookie, admin_routes), (portal, owner_cookie, customer_routes)):
                 for route in routes:
                     status, headers, body = request(server, context, route, cookie=cookie)
                     assert status == 200, (route, status)
+                    visible = re.sub(r'<[^>]*>', ' ', body).replace('example.test', 'example.com')
+                    assert not re.search(r'\b(pilot|demo|simulated|simulation|sandbox|synthetic|fictional|rehearse)\b'
+                                         r'|delivery held|local lab|test events|held submission API|\.test\b',
+                                         visible, re.I), route
+                    assert 'href="/channels"' not in body and 'href="/forms"' not in body
+                    if server is admin and route == '/billing':
+                        assert 'Plan catalog' in body and 'payment-simulate' not in body
                     if route == '/campaigns':
                         assert "script-src 'self'" in headers['Content-Security-Policy']
                         assert 'src="/static/campaign-time.js"' in body
@@ -93,6 +101,10 @@ def main():
                     assert "frame-ancestors 'none'" in headers['Content-Security-Policy']
                     if server is portal:
                         assert headers['Strict-Transport-Security'] == 'max-age=31536000'
+            for route in ('/forms', '/channels', '/forms/export'):
+                assert request(portal, context, route, cookie=owner_cookie)[0] == 404
+            assert request(admin, context, '/billing', cookie=admin_cookie, origin=admin.browser_origin,
+                           fields={'operation': 'payment-simulate'})[0] == 404
             assert request(portal, context, '/contacts', host='attacker.example.test', cookie=owner_cookie)[0] == 403
             assert request(portal, context, '/contacts', cookie=owner_cookie, origin='https://attacker.example.test',
                            fields={'operation': 'save'})[0] == 403
@@ -103,7 +115,24 @@ def main():
             with closing(model.admin.connect(path)) as db:
                 for table in ('v18_domains', 'v18_consent', 'v18_submissions'):
                     assert db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] == 0
-        print('PASS: 25 commercial authenticated routes, real private admin TLS, proxy Host/Origin, '
+            def post(server, cookie, route, **fields):
+                page = request(server, context, route, cookie=cookie)[2]
+                return request(server, context, route, cookie=cookie, origin=server.browser_origin,
+                               fields={**fields, 'csrf': passwords.csrf(page)})[0]
+
+            assert request(portal, context, '/contacts/template.csv', cookie=owner_cookie)[2] == 'email,first_name,last_name\r\n'
+            assert post(portal, owner_cookie, '/contacts', operation='add', recipient='first@example.com', consent='yes') == 303
+            assert post(portal, owner_cookie, '/contacts', operation='import', consent='yes',
+                        csv='email,first_name,last_name\nsecond@example.org,Alex,Smith') == 303
+            assert post(portal, owner_cookie, '/contacts', operation='add', recipient='invalid', consent='yes') == 400
+            assert post(portal, owner_cookie, '/contacts', operation='add', recipient='third@example.com') == 400
+            assert post(admin, admin_cookie, '/abuse', tenant=registration['tenant'], recipient='first@example.com') == 303
+            with closing(model.admin.connect(path)) as db:
+                assert db.execute('SELECT count(*) FROM v18_consent WHERE tenant=?', (registration['tenant'],)).fetchone()[0] == 2
+                assert db.execute('SELECT 1 FROM suppressions WHERE tenant=? AND recipient=?',
+                                  (registration['tenant'], 'first@example.com')).fetchone()
+                assert not db.execute('SELECT 1 FROM v18_submissions').fetchone()
+        print(f'PASS: {len(customer_routes)+len(admin_routes)} commercial authenticated routes, real private admin TLS, proxy Host/Origin, '
               'password/MFA enrollment, approval, secure headers, portal separation and zero sample or sent messages')
 
 
