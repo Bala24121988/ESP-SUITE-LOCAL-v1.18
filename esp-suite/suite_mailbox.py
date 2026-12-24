@@ -2,6 +2,7 @@
 
 from collections import deque
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from hashlib import sha256
 import secrets
 import smtplib
@@ -75,6 +76,8 @@ def configured(env):
         message = EmailMessage()
         message['To'], message['From'] = email, sender
         message['Subject'] = 'Verify your email for workspace signup'
+        message['Date'] = formatdate(usegmt=True)
+        message['Message-ID'] = make_msgid(domain=sender.rsplit('@', 1)[-1])
         message.set_content(f'Enter this code on the workspace signup page within ten minutes:\n\n{code}\n')
         with smtplib.SMTP_SSL(host, port, timeout=10, context=ssl.create_default_context()) as smtp:
             smtp.login(username, password)

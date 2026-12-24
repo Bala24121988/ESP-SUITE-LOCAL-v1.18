@@ -545,3 +545,9 @@ def paper_rows(db, tenant, *, latest=True):
 def papers(path, tenant):
     with closing(admin.connect(path)) as db:
         return paper_rows(db, tenant)
+
+
+def revision_papers(path, tenant):
+    """Every saved revision keyed by template and revision, so a campaign previews the exact email it uses."""
+    with closing(admin.connect(path)) as db:
+        return {(row['id'], row['revision']): row for row in paper_rows(db, tenant, latest=False)}

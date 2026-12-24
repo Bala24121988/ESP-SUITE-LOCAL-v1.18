@@ -241,7 +241,7 @@ try {
       recipient: 'reader@example.com', status: 'withdrawn', source: 'Denied viewer fixture'}});
   assert.equal(denied.status(), 403);
   await owner.goto(fixture.customer_origin + '/contacts');
-  await owner.getByRole('row').filter({hasText: 'reader@example.com'}).getByText('Granted', {exact: true}).waitFor();
+  await owner.getByRole('row').filter({hasText: 'reader@example.com'}).getByText('Subscribed', {exact: true}).waitFor();
   report.checks.push('viewer password/MFA enrollment and denied consent mutation');
   // A one-time recovery code must sign in once and be refused when replayed.
   await password(owner, fixture.customer_origin, fixture.owner_email, ownerPassword);

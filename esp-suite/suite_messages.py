@@ -3,6 +3,7 @@
 from contextlib import closing
 from email.message import EmailMessage
 from email.policy import SMTP
+from email.utils import formatdate
 from hashlib import sha256
 from http import HTTPStatus
 import json
@@ -107,6 +108,10 @@ def reserve_message(db, credential, request_id, sender, recipient, subject, text
         return status_result(ident, prior), False
     suite_plans.enforce(db, tenant, now)
     admission.recipient_policy(db, credential, sender, recipient, now)
+    # Receivers expect Date and Message-ID; without them Gmail adds its own and filters treat the mail as less trustworthy.
+    # Both are set after the retry fingerprint. The ID is stable per request, on the sender's domain.
+    mime['Date'] = formatdate(now, usegmt=True)
+    mime['Message-ID'] = f'<{ident}@{sender.rsplit("@", 1)[-1]}>'
     if unsubscribe_origin:
         token = commercial_admin.issue_optout_token(db, tenant, recipient, now)
         headers = unsubscribe_headers(unsubscribe_origin, token)
@@ -121,8 +126,8 @@ def reserve_message(db, credential, request_id, sender, recipient, subject, text
                 elif part.get_content_type() == 'text/html':
                     footer = f'<p><a href="{link}">Unsubscribe</a></p>'
                     part.set_content(html_body.removesuffix('</body></html>') + footer + '</body></html>', subtype='html')
-        raw = mime.as_bytes()
-        admission.validate_message(raw, sender, recipient)
+    raw = mime.as_bytes()
+    admission.validate_message(raw, sender, recipient)
     content_hash = sha256(raw).hexdigest()
     db.execute('''INSERT INTO v18_submissions
                   (id,tenant,state,created_at,credential,channel,sender,recipient,content_hash)

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from html import escape
 from pathlib import Path
+import time
 from urllib.parse import quote, urlencode
 
 from billing import plan_display_name
@@ -62,6 +63,10 @@ ICONS = {
     'copy': '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     'trash': '<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l1 12a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1l1-12"/>',
     'chevron-down': '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>',
+    'chevron-right': '<path d="m9.5 6.5 5.5 5.5-5.5 5.5"/>',
+    'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+    'filter': '<path d="M4 5.5h16l-6.2 7.3V19l-3.6-1.8v-4.4Z"/>',
+    'shield': '<path d="M12 3.5 19 6v5.5c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
     'more': '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
     'eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
     'sparkle': '<path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2Z"/>',
@@ -381,6 +386,18 @@ def audit_table(activity):
 <th scope="col">Recorded</th></tr></thead><tbody>{activity_rows(activity)}</tbody></table></div>'''
 
 
+def waited(stamp):
+    """Plain duration since a timestamp for operator notes: 25 min, 3 h, 2 days."""
+    if not stamp:
+        return 'unknown'
+    minutes = max(0, int(time.time() - stamp) // 60)
+    if minutes < 60:
+        return f'{minutes} min'
+    if minutes < 48 * 60:
+        return f'{minutes // 60} h'
+    return f'{minutes // 1440} days'
+
+
 def overview(data, session, *, menu=None, pilot=False, commercial=False, awaiting=0):
     stats, tenants, activity, queue = data
     review = ''
@@ -388,6 +405,14 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False, awaitin
         noun = 'organization is' if awaiting == 1 else 'organizations are'
         review = (f'<div class="notice info" role="status">{icon("inbox")}<span>{awaiting:,} {noun} awaiting approval. '
                   f'<a href="/pilot">Review registrations</a></span></div>')
+    stalled = stats['stalled'] if 'stalled' in stats.keys() else 0
+    if commercial and stalled:
+        noun = 'message has' if stalled == 1 else 'messages have'
+        review += (f'<div class="notice warning" role="alert">{icon("alert")}<span><strong>Delivery is stalled.</strong> '
+                   f'{stalled:,} {noun} waited more than 15 minutes for the delivery service; the oldest has waited {waited(stats["oldest_held"])}. '
+                   'Customers see their campaigns as delayed. On the server, check '
+                   '<code>journalctl -u esp-campaign-bridge.service</code> and the transport edge. '
+                   '<a href="/queue?state=held">Open held messages</a></span></div>')
     numbers = (('Tenants', stats['tenants']), ('Active tenants', stats['active']),
                ('Delivered', stats['delivered']), ('Held', stats['held']))
     cards = metric_cards(numbers)
@@ -406,6 +431,7 @@ def overview(data, session, *, menu=None, pilot=False, commercial=False, awaitin
 <div class="lower"><section class="panel"><div class="panel-head"><h2>Recent audit activity</h2><a href="/audit">View audit log</a></div>{audit_table(activity[:5])}</section>
 <section class="panel"><div class="panel-head"><h2>Queue health</h2><a href="/queue">Open queue</a></div><dl class="queue-list">
 {health('Held messages', stats['held'], False)}
+{health('Waiting over 15 minutes', stalled, commercial)}
 {health('Unknown outcomes', queue['unknown_delivery_jobs'], True)}
 {health('Missing dispatch jobs', queue['missing_dispatch_jobs'], True)}
 </dl></section></div>''', active='/', session=session, menu=menu)
@@ -690,13 +716,16 @@ def queue(rows, current, session, message='', *, rehearsals=None, reports=False)
         outcome = row['delivery'].capitalize()
         if row['delivery'] != row['state']:
             outcome += f' · {row["state"]}'
+        wait = ''
+        if row['state'] == 'held' and time.time() - row['updated_at'] > 15 * 60:
+            wait = f'<small class="queue-wait">Waiting {waited(row["updated_at"])}</small>'
         tone = OUTCOME_TONES.get(row['delivery'], 'neutral')
         if scenario:
             # Simulated outcomes keep their explicit prefix and never use the delivered (success) tone.
             outcome, tone = 'Simulation · ' + outcome, 'info'
         outcome = badge(outcome, tone)
         items.append(f'''<tr><th scope="row"><code class="identifier" title="{esc(row['submission'])}">{esc(row['submission'])}</code></th>
-<td><a href="/tenants/{quote(row['tenant'], safe='')}">{esc(row['name'])}</a></td><td><span class="cell-pair">{outcome}</span></td>
+<td><a href="/tenants/{quote(row['tenant'], safe='')}">{esc(row['name'])}</a></td><td><span class="cell-pair">{outcome}{wait}</span></td>
 <td class="numeric">{row['attempts']}</td><td class="nowrap">{date(row['updated_at'])}</td><td>{control}</td></tr>''')
     options = ''.join(f'<option value="{item}"{(" selected" if item == current else "")}>{item.capitalize()}</option>' for item in QUEUE_STATES)
     summary = 'Local delivery lab. Simulations use a test provider.' if rehearsals is not None else 'Unknown delivery outcomes require reconciliation.'

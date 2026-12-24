@@ -33,7 +33,9 @@ def launch():
             raise ValueError('Invalid tenant credential file')
         try:
             sync(data,key.stem,key)
-        except (OSError,ValueError,subprocess.SubprocessError):
+        except (OSError,ValueError,subprocess.SubprocessError) as error:
+            # Name the failing step; the error text never includes the credential itself.
+            print(f'{key.stem}: transport policy sync failed: {type(error).__name__}: {error}',file=sys.stderr,flush=True)
             failed=True
             continue
         cmd=['systemd-run','--wait','--pipe','--collect','--quiet',
@@ -45,7 +47,10 @@ def launch():
              '-p','RestrictAddressFamilies=AF_INET AF_UNIX','-p','IPAddressDeny=any','-p','IPAddressAllow=127.0.0.1',
              '-p',f'LoadCredential=tenant.key:{key}','-p','RuntimeMaxSec=180','-p','LimitCORE=0',
              '/usr/bin/python3','-IB','/usr/local/lib/esp-campaign-workers/campaign_bridge.py',key.stem]
-        failed |= subprocess.run(cmd).returncode!=0
+        code=subprocess.run(cmd).returncode
+        if code:
+            print(f'{key.stem}: campaign bridge exited with status {code}',file=sys.stderr,flush=True)
+            failed=True
     if failed:
         raise SystemExit('Tenant bridge failed; inspect the service journal')
 

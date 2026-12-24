@@ -64,6 +64,8 @@ def sync_receipt(workspace, policy, tenant, ident, key):
 
 
 def edge_request(key, fields):
+    # A timeout or dropped connection leaves the outcome unknown; admit() reconciles against the transport
+    # ledger on the next pass, so a retry never creates a second reservation.
     with closing(HTTPConnection('127.0.0.1',18764,timeout=18)) as client:
         client.request('POST','/v1/submit',json.dumps(fields),
                        {'Authorization':'Bearer '+key,'Content-Type':'application/json'})

@@ -27,6 +27,24 @@ The operator installs the Python files from `deploy/campaign-workers/` plus `esp
 
 Inspect status using `systemctl list-timers 'esp-campaign-*'`, `systemctl status esp-campaign-dispatch esp-campaign-adapter` and `journalctl -u esp-campaign-bridge.service`. Pause new work by stopping the bridge and promotion timers and any active bridge/promotion job, followed by dispatch and adapter. Reconcile outstanding transport claims before restarting.
 
+
+### When campaign messages stay "Reserved · held"
+
+A held campaign message has passed the workspace checks but has not yet been copied to the transport queue. The Super Admin overview shows **Delivery is stalled** once any message has waited more than 15 minutes, and customers see **Delivery delayed** on the campaign. Messages are never lost; they go out once the bridge succeeds.
+
+1. Read the bridge journal: `journalctl -u esp-campaign-bridge.service -n 40 --no-pager`. Each failure names its tenant and cause. A line saying the **transport edge at 127.0.0.1:18764 is unavailable** means the edge service is down or hung; check `ss -ltnp | grep 18764` and the edge unit's status, and restart that unit. A line starting **skipped** names one message that failed its own checks; the rest of the tenant still goes through. A **transport policy sync failed** line comes from the launcher, before any message is processed.
+2. After a timeout the outcome of that one submission is unknown. The next pass reconciles it against the transport ledger, so a retry never creates a second reservation.
+3. The bridge, launcher and workspace broker are installed by hand and are not updated by the application autodeploy. After merging worker changes, back up and reinstall them from the deployment checkout:
+
+```sh
+cp -a /usr/local/lib/esp-campaign-workers /root/esp-campaign-workers.bak-$(date -u +%Y%m%dT%H%M%SZ)
+install -m 0644 -o root -g root /var/lib/esp-autodeploy/source/deploy/campaign-workers/campaign_bridge.py \
+  /var/lib/esp-autodeploy/source/deploy/campaign-workers/campaign_bridge_launcher.py \
+  /var/lib/esp-autodeploy/source/esp-suite/workspace_broker.py /usr/local/lib/esp-campaign-workers/
+```
+
+Run `python3 deploy/campaign-workers/test_campaign_bridge.py` before installing; it checks that one bad message does not block a tenant and that an unreachable edge stops the pass with a clear reason.
+
 Customer Sending reads public TXT instructions from the esp-sending-dns timer. Install sending_dns.py and sending_dns.rb into /usr/local/lib/esp-campaign-workers and install esp-sending-dns.{service,timer} in /etc/systemd/system. Reload systemd and enable the timer with --now. Override ESP_POSTAL_SERVER in the service if the live Postal server name changes. The timer uses the active workspace StateDirectory, verifies Postal DNS ownership and refreshes SPF/DKIM results every two minutes after each run. Check the service journal for failures. To roll back, revert the workspace release and disable the timer. Customer DNS records stay under the control of the domain owner.
 ### Provider-hosted approval for sending records
 

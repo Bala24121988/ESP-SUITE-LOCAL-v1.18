@@ -1138,7 +1138,11 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             schedule = suite_scheduler.schedule_details(self.server.database, tenant)
             context = suite_campaigns.campaign_context(self.server.database, tenant, commercial=self.server.commercial)
             context['papers'] = suite_templates.papers(self.server.database, tenant)
-            return (*payload, schedule, context)
+            context['revision_papers'] = suite_templates.revision_papers(self.server.database, tenant)
+            with closing(model.admin.connect(self.server.database)) as db:
+                deleted = suite_campaigns.deleted_campaigns(db, tenant)
+            rows = [row for row in payload[0] if row['id'] not in deleted]
+            return (rows, *payload[1:], schedule, context)
         if page == '/billing':
             return payload, suite_billing.checkouts(self.server.database, tenant)
         if page == '/analytics':
@@ -1167,6 +1171,8 @@ class SuiteCustomerHandler(customer.CustomerHandler):
         if page == '/contacts':
             if operation == 'add':
                 return suite_campaigns.add_contact(self.server.database, tenant, form, commercial=commercial)
+            if operation == 'list-create':
+                return suite_campaigns.create_list(self.server.database, tenant, form)
             if operation == 'import':
                 return suite_campaigns.import_people(self.server.database, tenant, form, commercial=commercial)
             if operation == 'profile-save':
@@ -1184,6 +1190,15 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                 return suite_campaigns.revise_draft(self.server.database, tenant, session.account, form, commercial=commercial)
             if operation == 'rename':
                 return suite_campaigns.rename_campaign(self.server.database, tenant, form)
+            if operation == 'delete':
+                return suite_campaigns.delete_campaign(self.server.database, tenant, session.account, form)
+            if operation == 'resend':
+                # Send again: a new draft for the chosen audience, then the normal Send now checks and hold.
+                ident = suite_campaigns.resend_draft(self.server.database, tenant, session.account, form, commercial=commercial,
+                                                     unsubscribe_origin=self.server.unsubscribe_origin)
+                if not commercial:
+                    return
+                form, operation = {'operation': 'hold', 'id': ident}, 'hold'
             if operation == 'duplicate':
                 return suite_campaigns.duplicate_draft(self.server.database, tenant, session.account, form, commercial=commercial,
                                                        unsubscribe_origin=self.server.unsubscribe_origin)

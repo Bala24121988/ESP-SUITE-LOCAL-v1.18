@@ -7,6 +7,7 @@ from email.message import Message
 from html import unescape
 from http import HTTPStatus
 from io import BytesIO
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,11 +21,13 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
+import customer
 import customer_views
 import identity
 import model
 import suite
 import suite_pilot
+import views
 from verify_suite_tls import make_certificate
 
 
@@ -193,6 +196,10 @@ def verify_held_workflow(path, tenant, owner, rival):
         for kind, raw in messages:
             mime = BytesParser(policy=policy.default).parsebytes(raw)
             links = mime.get_all('List-Unsubscribe', [])
+            # Every stored message carries one Date and one Message-ID on the sender's domain.
+            ids = mime.get_all('Message-ID', [])
+            assert len(mime.get_all('Date', [])) == 1 and len(ids) == 1, kind
+            assert ids[0].startswith('<') and ids[0].endswith('@' + str(mime['From']).rsplit('@', 1)[-1].rstrip('>') + '>'), kind
             if kind in {'api', 'campaign', 'welcome'}:
                 assert len(links) == 1 and links[0].startswith('<https://workspace.example.com/unsubscribe/'), kind
                 assert mime.get_all('List-Unsubscribe-Post', []) == ['List-Unsubscribe=One-Click'], kind
@@ -223,7 +230,7 @@ def verify_held_workflow(path, tenant, owner, rival):
         portal.apply_operation('/campaigns', tenant, session, {'operation': 'pause', 'id': campaign})
     data = portal.page_data('/campaigns', tenant)
     page, _ = customer_views.campaigns(data, session, integrated=True, commercial=True)
-    assert 'name="from_paused" value="1"' in page and '>Revise draft</summary>' in page
+    assert 'name="from_paused" value="1"' in page and 'id="edit-resume"' in page and 'value="revise"' in page
     resume = queue | {'id': 'resume', 'from_paused': '1'}
     portal.apply_operation('/campaigns', tenant, session, resume)
     with assertions.assertRaisesRegex(ValueError, 'status changed'):
@@ -244,6 +251,78 @@ def verify_held_workflow(path, tenant, owner, rival):
                           (tenant, copy['id'])).fetchone()[0] == 1
     page, _ = customer_views.campaigns(portal.page_data('/campaigns', tenant), session, integrated=True, commercial=True)
     assert all(marker in page for marker in ('id="new-email"', 'id="create"', 'value="rename"', 'value="duplicate"'))
+    assert all(f'id="{kind}-resume"' in page for kind in ('view', 'edit', 'resend')) and 'value="delete"' in page
+    # Send again builds a new draft for the chosen audience; Delete hides a campaign and keeps its records.
+    with assertions.assertRaisesRegex(ValueError, 'Choose who should receive'):
+        suite.suite_campaigns.resend_draft(path, tenant, owner, {'id': 'resume', 'audience_mode': 'list'}, commercial=True)
+    with assertions.assertRaisesRegex(ValueError, 'Campaign unavailable'):
+        suite.suite_campaigns.resend_draft(path, rival, owner, {'id': 'resume', 'audience_mode': 'person', 'recipient': 'x@example.net'})
+    with closing(model.admin.connect(path)) as db:
+        target = db.execute("SELECT recipient FROM customer_campaign_recipients WHERE tenant=? AND campaign='resume'",
+                            (tenant,)).fetchone()[0]
+    again = suite.suite_campaigns.resend_draft(path, tenant, owner, {'id': 'resume', 'audience_mode': 'person', 'recipient': target},
+                                               commercial=True)
+    with assertions.assertRaisesRegex(ValueError, 'Campaign unavailable'):
+        portal.apply_operation('/campaigns', rival, session, {'operation': 'delete', 'id': again})
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'delete', 'id': again})
+    with assertions.assertRaisesRegex(ValueError, 'Campaign unavailable'):
+        portal.apply_operation('/campaigns', tenant, session, {'operation': 'delete', 'id': again})
+    with closing(model.admin.connect(path)) as db:
+        state, name = db.execute('SELECT state,name FROM customer_campaigns WHERE tenant=? AND id=?', (tenant, again)).fetchone()
+        assert state == 'cancelled' and name == 'Resend of Renamed'
+        assert suite.suite_campaigns.deleted_campaigns(db, tenant) == {again}
+    assert all(row['id'] != again for row in portal.page_data('/campaigns', tenant)[0])
+    # Audience lists: create, add a contact to several lists at once, and filter contacts by list.
+    portal.apply_operation('/contacts', tenant, session, {'operation': 'list-create', 'name': 'VIP Guests'})
+    with assertions.assertRaisesRegex(ValueError, 'already exists'):
+        portal.apply_operation('/contacts', tenant, session, {'operation': 'list-create', 'name': 'vip guests'})
+    portal.apply_operation('/contacts', tenant, session, {'operation': 'list-create', 'name': 'Partners'})
+    person = {'operation': 'add', 'recipient': 'lists.reader@example.net', 'consent': 'yes', 'first_name': 'Lee', 'last_name': ''}
+    with assertions.assertRaisesRegex(ValueError, 'list unavailable'):
+        portal.apply_operation('/contacts', tenant, session, person | {'in-list-missing-list': 'yes'})
+    with assertions.assertRaisesRegex(ValueError, 'up to 5'):
+        portal.apply_operation('/contacts', tenant, session, person | {f'in-list-extra-{index}': 'yes' for index in range(6)})
+    portal.apply_operation('/contacts', tenant, session, person | {'in-list-vip-guests': 'yes', 'in-list-partners': 'yes'})
+    with assertions.assertRaisesRegex(ValueError, 'list unavailable'):
+        portal.apply_operation('/contacts', rival, session, person | {'in-list-vip-guests': 'yes'})
+    rows, pages = suite.suite_campaigns.contact_page(path, tenant, {'list': ['vip-guests']})
+    assert [row['recipient'] for row in rows] == ['lists.reader@example.net'] and pages['list'] == 'vip-guests'
+    assert sorted(json.loads(rows[0]['lists'])) == ['Partners', 'VIP Guests']
+    assert suite.suite_campaigns.contact_page(path, rival, {'list': ['vip-guests']})[1]['list'] == ''
+    stats = pages['stats']
+    assert stats['total'] == stats['granted'] + stats['withdrawn'] + stats['suppressed'] and stats['granted'] >= 1
+    audience_page = customer_views.audience(rows, customer.records(path, tenant, '/lists'), [], pages,
+                                            SimpleNamespace(can_manage=True, csrf='x'), commercial=True)
+    assert all(marker in audience_page for marker in ('id="create-list"', 'name="in-list-partners"', 'value="list-create"',
+                                                      'id="update-consent"', '<option value="vip-guests" selected>', 'class="aud-stats"', 'Subscribed'))
+    # Stalled delivery: operators get a warning and customers see a delayed note instead of a silent Queued.
+    with closing(model.admin.connect(path)) as db, db:
+        db.execute("UPDATE v18_dispatch SET created_at=created_at-3600,updated_at=updated_at-3600 WHERE state='held'")
+        db.execute("UPDATE customer_campaigns SET recorded_at=recorded_at-3600 WHERE tenant=? AND id='resume'", (tenant,))
+    stats = model.overview(path)[0]
+    assert stats['stalled'] >= 1 and stats['oldest_held'] < time.time() - 3000
+    operator = SimpleNamespace(can_manage=True, csrf='x', role='owner', account=owner, enrollment_only=False)
+    assert 'Delivery is stalled' in views.overview(model.overview(path), operator, commercial=True)
+    assert 'Delivery is stalled' not in views.overview(model.overview(path), operator, commercial=False)
+    delayed, _ = customer_views.campaigns(portal.page_data('/campaigns', tenant), session, integrated=True, commercial=True)
+    assert any(item['outcome'] == 'held' for item in portal.page_data('/campaigns', tenant)[-1]['delivery']['resume'])
+    assert 'Delivery delayed' in delayed and 'please don’t resend' in delayed
+    assert 'id="sender-options"' in page and f'<option value="{sender}">' in page and f'value="{sender}"' in page
+    assert 'list="sender-options"' in page and '<span class="bl-domain">' in page
+    with closing(model.admin.connect(path)) as db:
+        choices = suite.suite_campaigns.sender_choices(db, tenant)
+        assert choices['domains'] == [domain] and choices['senders'][0] == sender
+        assert all(address.endswith('@' + domain) for address in choices['suggestions'])
+        assert suite.suite_campaigns.sender_choices(db, rival) == {'domains': [], 'senders': [], 'suggestions': []}
+    with TemporaryDirectory() as dns_dir:
+        rows = model.tenant_details(path, tenant, commercial=True)[1]
+        poster = customer_views.inbox_guide(tenant, rows, Path(dns_dir))
+        assert 'Land in the inbox' in poster and 'v=DMARC1; p=none' in poster and domain in poster and 'is-done' not in poster
+        key = hashlib.sha256((tenant + '\0' + domain).encode()).hexdigest()
+        (Path(dns_dir) / key).write_text(json.dumps({'domain': domain, 'records': [['SPF', domain, 'v=spf1', 'OK'],
+                                                                                    ['DKIM', 'k._domainkey', 'v=DKIM1', 'Missing']]}))
+        poster = customer_views.inbox_guide(tenant, rows, Path(dns_dir))
+        assert poster.count('is-done') == 1 and 'Not passing yet' in poster
     with closing(model.admin.connect(path)) as db:
         assert dict(db.execute("SELECT id,state FROM customer_campaigns WHERE tenant=? AND id IN ('resume','edit')",
                                (tenant,))) == {'resume': 'queued', 'edit': 'cancelled'}

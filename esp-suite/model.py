@@ -89,11 +89,18 @@ def seed_preview(db, path):
                        (submission, state, stamp, stamp))
 
 
+# Held longer than this on the live service means a delivery worker is not releasing messages.
+STALLED_SECONDS = 15 * 60
+
+
 def overview(path, search=''):
     with closing(admin.connect(path)) as db:
         metrics = db.execute('''SELECT COUNT(*) AS tenants, COALESCE(SUM(active), 0) AS active,
                     (SELECT COUNT(*) FROM v18_submissions WHERE state='delivered') AS delivered,
-                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held') AS held FROM v18_tenants''').fetchone()
+                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held') AS held,
+                    (SELECT COUNT(*) FROM v18_dispatch WHERE state='held' AND created_at<?) AS stalled,
+                    (SELECT MIN(created_at) FROM v18_dispatch WHERE state='held') AS oldest_held
+                    FROM v18_tenants''', (int(time.time()) - STALLED_SECONDS,)).fetchone()
         tenants = db.execute('''SELECT t.id,t.name,t.active,
              (SELECT domain FROM v18_domains WHERE tenant=t.id ORDER BY domain LIMIT 1) AS domain,
              EXISTS(SELECT 1 FROM v18_domains WHERE tenant=t.id AND verified_at IS NOT NULL AND active=1) AS verified,
