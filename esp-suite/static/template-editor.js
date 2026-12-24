@@ -61,53 +61,8 @@ if (editor) {
   for (const button of editor.querySelectorAll('[data-weights]')) {
     blockTypes[button.dataset.add] = {label: button.textContent, limit: 1200, count: button.dataset.weights.split(' ').length};
   }
-  const starterLayouts = {
-    welcome: {label: 'Welcome', theme: 'forest', subject: 'Welcome to our list', blocks: [
-      {type: 'heading', text: 'Welcome aboard'},
-      {type: 'text', text: 'Thanks for signing up. Here is what you can look forward to.'},
-      {type: 'button', text: 'Get started', url: ''},
-    ]},
-    newsletter: {label: 'Newsletter', theme: 'indigo', subject: 'This week’s updates', blocks: [
-      {type: 'heading', text: 'This week’s updates'},
-      {type: 'text', text: 'Introduce your main story.'},
-      {type: 'divider'},
-      {type: 'heading', text: 'Also worth a look'},
-      {type: 'text', text: 'Share another update with your readers.'},
-    ]},
-    announcement: {label: 'Announcement', theme: 'berry', subject: 'Something new is here', blocks: [
-      {type: 'heading', text: 'Something new is here'},
-      {type: 'text', text: 'Explain what is new and why it matters.'},
-      {type: 'button', text: 'Learn more', url: ''},
-    ]},
-    product: {label: 'Product launch', theme: 'berry', subject: 'Introducing our latest release', blocks: [
-      {type: 'header', title: 'Introducing our latest release', text: 'Share what is new and who it helps.'},
-      {type: 'callout', title: 'What you can do', text: 'Highlight the most useful improvement.'},
-      {type: 'button', text: 'Explore the release', url: ''},
-      {type: 'footer', title: 'Your organization', text: 'Add your mailing address and contact details.'},
-    ]},
-    event: {label: 'Event invitation', theme: 'forest', subject: 'You are invited', blocks: [
-      {type: 'header', title: 'You are invited', text: 'Introduce the event and who should attend.'},
-      {type: 'callout', title: 'When and where', text: 'Add the date, time and location.'},
-      {type: 'button', text: 'Register', url: ''},
-      {type: 'footer', title: 'Your organization', text: 'Add your mailing address and contact details.'},
-    ]},
-    feedback: {label: 'Customer feedback', theme: 'forest', subject: 'How was your experience?', blocks: [
-      {type: 'heading', text: 'How did we do?'},
-      {type: 'text', text: 'What worked for you, and what should we improve? We read every response.'},
-      {type: 'button', text: 'Give feedback', url: ''},
-    ]},
-    poll: {label: 'Reader poll', theme: 'indigo', subject: 'What should we cover next?', blocks: [
-      {type: 'heading', text: 'Help choose our next topic'},
-      {type: 'text', text: 'Vote for a topic or suggest an idea for a future edition.'},
-      {type: 'button', text: 'Open the poll', url: ''},
-    ]},
-    digest: {label: 'Editorial digest', theme: 'ink', subject: 'The latest from our team', blocks: [
-      {type: 'header', title: 'The latest from our team', text: 'Introduce this edition.'},
-      {type: 'article', title: 'Top story', text: 'Add a short summary.', url: ''},
-      {type: 'article', title: 'Also worth reading', text: 'Add a second story.', url: ''},
-      {type: 'footer', title: 'Your organization', text: 'Add your mailing address and contact details.'},
-    ]},
-  };
+  // Starter designs come from the server so the gallery, its previews and the editor share one catalog.
+  const starterLayouts = JSON.parse(editor.querySelector('#editor-starters')?.value || '{}');
   const mergeExamples = {first_name: 'Alex', email: 'alex@example.com'};
   const settings = ['name', 'subject', 'theme', 'font', 'personalize'];
   const history = [];
@@ -1031,5 +986,5 @@ if (editor) {
   const startingLayout = params.get('start');
   if (!params.has('template') && Object.hasOwn(starterLayouts, startingLayout))
     editor.querySelector('[data-starter="' + startingLayout + '"]').click();
-  if (!params.has('template') && params.get('start') === 'basic') editor.querySelector('[data-starter="welcome"]').click();
+  if (!params.has('template') && params.get('start') === 'basic') editor.querySelector('[data-starter="minimal"]').click();
 }

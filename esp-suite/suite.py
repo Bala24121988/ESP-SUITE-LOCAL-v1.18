@@ -1136,8 +1136,9 @@ class SuiteCustomerHandler(customer.CustomerHandler):
             payload['pilot'] = (suite_pilot.sample_held(self.server.database, tenant), suite_pilot.sample_domain(tenant))
         if page == '/campaigns':
             schedule = suite_scheduler.schedule_details(self.server.database, tenant)
-            return (*payload, schedule, suite_campaigns.campaign_context(self.server.database, tenant,
-                                                                         commercial=self.server.commercial))
+            context = suite_campaigns.campaign_context(self.server.database, tenant, commercial=self.server.commercial)
+            context['papers'] = suite_templates.papers(self.server.database, tenant)
+            return (*payload, schedule, context)
         if page == '/billing':
             return payload, suite_billing.checkouts(self.server.database, tenant)
         if page == '/analytics':
@@ -1181,6 +1182,11 @@ class SuiteCustomerHandler(customer.CustomerHandler):
                                                   unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'revise':
                 return suite_campaigns.revise_draft(self.server.database, tenant, session.account, form, commercial=commercial)
+            if operation == 'rename':
+                return suite_campaigns.rename_campaign(self.server.database, tenant, form)
+            if operation == 'duplicate':
+                return suite_campaigns.duplicate_draft(self.server.database, tenant, session.account, form, commercial=commercial,
+                                                       unsubscribe_origin=self.server.unsubscribe_origin)
             if operation == 'request-review':
                 if commercial:
                     return

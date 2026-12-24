@@ -551,6 +551,219 @@ def template_preview(row):
     return f'<details><summary>Preview blocks</summary><article class="email-preview">{heading}<p>{esc(row["body"])}</p>{button}</article></details>'
 
 
+# Starter designs: one catalog feeds the template gallery, its thumbnails and the visual editor.
+# Every block uses editor block types and fills each required field, so a design saves once images are chosen.
+def _img(alt):
+    return {'type': 'image', 'image': '', 'alt': alt}
+
+
+def _header(title, text):
+    return {'type': 'header', 'title': title, 'text': text}
+
+
+def _callout(title, text):
+    return {'type': 'callout', 'title': title, 'text': text}
+
+
+def _article(title, text):
+    return {'type': 'article', 'title': title, 'text': text, 'url': ''}
+
+
+def _footer():
+    return {'type': 'footer', 'title': 'Your organization', 'text': 'Add your mailing address and contact details.'}
+
+
+def _h(text):
+    return {'type': 'heading', 'text': text}
+
+
+def _p(text):
+    return {'type': 'text', 'text': text}
+
+
+def _btn(text):
+    return {'type': 'button', 'text': text, 'url': ''}
+
+
+DIVIDER = {'type': 'divider'}
+STARTER_GROUPS = (
+    ('basic', 'Basic layouts', 'Clean structures you can fill in quickly.', (
+        ('minimal', 'Minimal', 'indigo', 'A quick update', 'One message, one image and one action.', [
+            _h('It’s time to design your email'), _p('Introduce your message in a sentence or two. Keep it short and clear.'),
+            _img('Featured image'), _btn('Add button text'), DIVIDER, _footer()]),
+        ('bold', 'Bold', 'berry', 'Big news inside', 'A strong header with a full-width image.', [
+            _header('It’s time to design your email', 'Lead with your biggest message.'), _img('Hero image'),
+            _p('Explain what is new and why it matters to your readers.'), _btn('Add button text'), _footer()]),
+        ('natural', 'Natural', 'forest', 'Fresh from our team', 'Soft and friendly, with room for a story.', [
+            _img('Header image'), _h('It’s time to design your email'),
+            _p('Share a short story or update with your readers.'), _btn('Add button text'), _footer()]),
+        ('simple-text', 'Simple text', 'ink', 'A note from our team', 'A personal letter with no images.', [
+            _h('It’s time to design your email'),
+            _p('Write to your readers the way you would write to a friend. Plain, personal emails often feel the most genuine.'),
+            _btn('Add button text'), _footer()]),
+        ('gallery', 'Gallery', 'indigo', 'See what’s new', 'Show several pictures together.', [
+            _h('A closer look'), _img('Main image'),
+            {'type': 'image-pair', 'image': '', 'alt': 'First image', 'image2': '', 'alt2': 'Second image'},
+            _btn('See the collection'), _footer()]),
+        ('survey', 'Survey', 'forest', 'We’d love your feedback', 'Invite readers to answer a short survey.', [
+            _h('We’d love your feedback'),
+            _p('Please take a minute to tell us how we are doing. Your answers help us improve.'),
+            _btn('Take the survey'), _footer()]),
+        ('sell', 'Sell products', 'ink', 'Showcase your products', 'Feature a product with a clear call to action.', [
+            _header('Showcase your products', 'Feature the star of your collection first.'), _img('Product photo'),
+            _p('Describe what makes your product unique, useful or gift-worthy.'), _btn('Start shopping'), _footer()]),
+        ('columns', '1:2:1 Column', 'berry', 'Inside this edition', 'An image, two columns and a closing image.', [
+            _h('It’s time to design your email'), _img('Banner image'),
+            {'type': 'columns', 'text': 'Use the left column for one idea.', 'text2': 'Use the right column for another.'},
+            {'type': 'image-pair', 'image': '', 'alt': 'Left image', 'image2': '', 'alt2': 'Right image'},
+            _btn('Add button text'), _footer()]),
+    )),
+    ('newsletter', 'Newsletter', 'Regular editions that keep readers informed.', (
+        ('weekly', 'Weekly newsletter', 'ink', 'This week in focus', 'Lead story, two features and a sign-off.', [
+            _header('This week in focus', 'The stories our readers loved most.'), _img('Lead story image'),
+            _article('Lead story', 'Summarize your most important story in two sentences.'),
+            _article('Also this week', 'Add a second story worth reading.'), _btn('Read the full edition'), _footer()]),
+        ('editorial', 'Editorial newsletter', 'forest', 'The latest edition', 'Long-form stories with a pull quote.', [
+            _header('The latest edition', 'Ideas, interviews and stories from our team.'),
+            {'type': 'quote', 'text': 'Share a memorable line from this edition.'},
+            {'type': 'image-text', 'image': '', 'alt': 'Story image', 'text': 'Introduce the main feature in a few sentences.'},
+            _article('From the archive', 'Point readers to a favourite past story.'), _footer()]),
+        ('whats-new', 'What’s new', 'indigo', 'What’s new this month', 'A highlight box and a list of updates.', [
+            _header('What’s new this month', 'Everything we shipped and shared.'),
+            _callout('Highlight', 'Feature the single update readers should not miss.'),
+            {'type': 'list', 'text': 'First update\nSecond update\nThird update'}, _img('Update image'),
+            _btn('See all updates'), _footer()]),
+        ('how-to', 'Educational how-to', 'berry', 'A simple guide', 'Step-by-step tips with an illustration.', [
+            _h('How to get more from your day'), _p('A short guide in three easy steps.'),
+            {'type': 'numbered', 'text': 'Start with the first step\nContinue with the second\nFinish with the third'},
+            {'type': 'image-text', 'image': '', 'alt': 'Guide illustration', 'text': 'Add a tip or example for readers to try.'},
+            _btn('Read the full guide'), _footer()]),
+    )),
+    ('announce', 'Announce', 'Share news, launches and openings.', (
+        ('launch', 'New product announcement', 'berry', 'Introducing our latest release', 'Reveal a launch with one bold image.', [
+            _header('Introducing our latest release', 'Share what is new and who it helps.'), _img('Product image'),
+            _callout('What you can do', 'Highlight the most useful improvement.'), _btn('Explore the release'), _footer()]),
+        ('opening', 'Grand opening', 'indigo', 'You’re invited to our opening', 'Celebrate a new place or service.', [
+            _header('Let’s celebrate', 'Join us for our grand opening.'), _img('Venue photo'),
+            _p('Tell guests what to expect, from offers to special guests.'),
+            _callout('When and where', 'Add the date, time and address.'), _btn('Plan your visit'), _footer()]),
+        ('update', 'Company update', 'ink', 'An update from our team', 'A short note on what changed and why.', [
+            _h('An update from our team'), _img('Team photo'), _p('Explain what has changed and what it means for readers.'),
+            {'type': 'list', 'text': 'What changes\nWhen it happens\nWhat you need to do'}, _btn('Learn more'), _footer()]),
+    )),
+    ('sell', 'Sell', 'Promote products, offers and collections.', (
+        ('spotlight', 'Product spotlight', 'ink', 'Meet our bestseller', 'Feature one product with supporting images.', [
+            _header('Meet our bestseller', 'Loved by customers and back in stock.'), _img('Product photo'),
+            _p('Describe the details that make this product special.'), _btn('Shop now'),
+            {'type': 'image-pair', 'image': '', 'alt': 'Detail photo', 'image2': '', 'alt2': 'Lifestyle photo'}, _footer()]),
+        ('sale', 'Seasonal sale', 'berry', 'Our seasonal sale starts now', 'Lead with the offer, then the products.', [
+            _header('The seasonal sale is here', 'Limited time, while stock lasts.'),
+            _callout('Save on favourites', 'Add your offer and when it ends.'),
+            {'type': 'image-pair', 'image': '', 'alt': 'First product', 'image2': '', 'alt2': 'Second product'},
+            _btn('Shop the sale'), _footer()]),
+        ('collection', 'New collection', 'forest', 'The new collection is here', 'Introduce a range with a story.', [
+            _img('Collection photo'), _h('The new collection is here'), _p('Share the idea behind this collection.'),
+            {'type': 'image-text', 'image': '', 'alt': 'Featured piece', 'text': 'Feature one piece from the range.'},
+            _btn('Explore the collection'), _footer()]),
+    )),
+    ('event', 'Event', 'Invite people and share the details.', (
+        ('invitation', 'Event invitation', 'forest', 'You are invited', 'Date, place and one clear way to register.', [
+            _header('You are invited', 'Introduce the event and who should attend.'), _img('Event image'),
+            _callout('When and where', 'Add the date, time and location.'), _btn('Register'), _footer()]),
+        ('webinar', 'Webinar', 'indigo', 'Join our live session', 'Agenda and speakers for an online event.', [
+            _header('Join our live session', 'Learn from our team in a free webinar.'),
+            _callout('Date and time', 'Add the date, time and time zone.'),
+            {'type': 'list', 'text': 'What you will learn\nWho is speaking\nHow to join'}, _btn('Save your seat'), _footer()]),
+    )),
+    ('welcome', 'Welcome', 'Greet new subscribers and customers.', (
+        ('welcome', 'Welcome', 'forest', 'Welcome to our list', 'Say hello and set expectations.', [
+            _header('Welcome aboard', 'Thanks for joining us.'), _img('Welcome image'),
+            _p('Here is what you can look forward to in your inbox.'),
+            {'type': 'list', 'text': 'Helpful tips\nEarly news\nMember offers'}, _btn('Get started'), _footer()]),
+        ('onboarding', 'Getting started', 'indigo', 'Get started in three steps', 'Guide new customers through set-up.', [
+            _h('Get started in three steps'),
+            {'type': 'numbered', 'text': 'Create your profile\nExplore the features\nInvite your team'},
+            _btn('Start now'), _p('Questions? Reply to this email and we will help.'), _footer()]),
+    )),
+    ('feedback', 'Feedback', 'Ask for opinions and run polls.', (
+        ('feedback', 'Customer feedback', 'forest', 'How was your experience?', 'A friendly request for feedback.', [
+            _h('How did we do?'), _p('What worked for you, and what should we improve? We read every response.'),
+            _btn('Give feedback'), _footer()]),
+        ('poll', 'Reader poll', 'berry', 'What should we cover next?', 'Let readers vote on what comes next.', [
+            _h('Help choose our next topic'), _p('Vote for a topic or suggest an idea for a future edition.'),
+            _btn('Open the poll'), _footer()]),
+    )),
+)
+STARTERS = {key: {'label': label, 'theme': theme, 'subject': subject, 'description': description, 'blocks': blocks}
+            for _, _, _, items in STARTER_GROUPS for key, label, theme, subject, description, blocks in items}
+
+
+def paper_image(ident, css=''):
+    if re.fullmatch(r'[0-9a-f]{64}', ident or ''):
+        return f'<img class="pp-photo {css}" src="/templates/images/{ident}" alt="" loading="lazy">'
+    return f'<span class="pp-img {css}"></span>'
+
+
+def starter_paper(starter, *, size='thumb'):
+    """Render a starter as a static, script-free email mock using only stylesheet classes."""
+    parts = []
+    for block in starter['blocks']:
+        kind = block['type']
+        if kind == 'heading':
+            parts.append(f'<p class="pp-h">{esc(block["text"])}</p>')
+        elif kind == 'text':
+            parts.append(f'<p class="pp-t">{esc(block["text"])}</p>')
+        elif kind == 'button':
+            parts.append(f'<p class="pp-btn-row"><span class="pp-btn">{esc(block["text"])}</span></p>')
+        elif kind == 'divider':
+            parts.append('<hr class="pp-hr">')
+        elif kind in ('image', 'linked-image'):
+            parts.append(paper_image(block.get('image', '')))
+        elif kind == 'image-pair':
+            parts.append(f'<span class="pp-pair">{paper_image(block.get("image", ""))}{paper_image(block.get("image2", ""), "alt")}</span>')
+        elif kind == 'image-text':
+            parts.append(f'<span class="pp-split">{paper_image(block.get("image", ""))}<span class="pp-t">{esc(block["text"])}</span></span>')
+        elif kind == 'link':
+            parts.append(f'<p class="pp-t"><span class="pp-more">{esc(block["text"])}</span></p>')
+        elif kind.startswith('columns-'):
+            cells = ''.join(f'<span class="pp-t">{esc(block.get(key, ""))}</span>'
+                            for key in ['text'] + [f'text{index}' for index in range(2, 5)] if key in block)
+            parts.append(f'<span class="pp-cols">{cells}</span>')
+        elif kind == 'columns':
+            parts.append(f'<span class="pp-cols"><span class="pp-t">{esc(block["text"])}</span><span class="pp-t">{esc(block["text2"])}</span></span>')
+        elif kind in ('list', 'numbered'):
+            tag = 'ol' if kind == 'numbered' else 'ul'
+            items = ''.join(f'<li>{esc(line)}</li>' for line in block['text'].splitlines())
+            parts.append(f'<{tag} class="pp-list">{items}</{tag}>')
+        elif kind == 'quote':
+            parts.append(f'<blockquote class="pp-quote">{esc(block["text"])}</blockquote>')
+        elif kind in ('header', 'callout', 'article', 'footer'):
+            more = '<span class="pp-more">Read more</span>' if kind == 'article' else ''
+            parts.append(f'<div class="pp-{kind}"><p class="pp-title">{esc(block["title"])}</p>'
+                         f'<p class="pp-t">{esc(block["text"])}</p>{more}</div>')
+    return (f'<div class="paper paper-{size} theme-{starter["theme"]}" aria-hidden="true">'
+            f'<div class="paper-sheet">{"".join(parts)}</div></div>')
+
+
+def starter_card(key, starter, session):
+    apply = (f'<a class="button primary" href="/templates/edit?start={key}">Apply</a>' if session.can_manage else '')
+    return (f'<article class="tpl-card theme-{starter["theme"]}"><div class="tpl-thumb">{starter_paper(starter)}'
+            f'<div class="tpl-hover">{apply}<a class="button quiet" href="#preview-{key}">{views.icon("eye")}Preview</a></div></div>'
+            f'<div class="tpl-meta"><h3>{esc(starter["label"])}</h3><p>{esc(starter["description"])}</p></div></article>')
+
+
+def starter_preview(key, starter, session):
+    apply = (f'<a class="button primary" href="/templates/edit?start={key}">{views.icon("check")}Use this design</a>'
+             if session.can_manage else '')
+    body = (f'<div class="modal-body tpl-preview-body"><div class="tpl-preview-stage">'
+            f'<p class="tpl-preview-subject"><span>Subject</span>{esc(starter["subject"])}</p>'
+            f'{starter_paper(starter, size="full")}</div></div>'
+            f'<footer class="modal-foot"><span class="muted modal-note">{esc(starter["description"])} '
+            'Images are placeholders until you choose your own.</span>'
+            f'<a class="button quiet" href="#tpl-all">Close</a>{apply}</footer>')
+    return modal('preview-' + key, starter['label'], body, wide=True)
+
+
 def templates(rows, session, integrated=False):
     def preview(row):
         content = template_preview(row)
@@ -559,27 +772,26 @@ def templates(rows, session, integrated=False):
             content += f'<a class="template-edit" href="/templates/edit?{esc(query)}">Edit layout</a>'
         return content
 
-    if rows:
+    if rows and integrated:
+        latest = {}
+        for row in rows:
+            latest.setdefault(row['id'], row)
+        saved = '<div class="tpl-grid">' + ''.join(saved_card(row, session) for row in latest.values()) + '</div>'
+    elif rows:
         listing = table(('Template', 'Revision', 'Subject', 'Preview'),
                         [(f'<strong>{esc(row["name"])}</strong>', row['revision'], esc(row['subject']), preview(row))
                          for row in rows], 'No templates.')
-        content = f'<section class="panel stacked"><div class="panel-head"><h2>Saved emails</h2></div>{listing}</section>'
+        saved = f'<section class="panel stacked"><div class="panel-head"><h2>Saved emails</h2></div>{listing}</section>'
     else:
-        content = ('<section class="panel stacked"><div class="panel-head"><h2>Saved emails</h2></div>'
-                   + empty_state('layout', 'No templates yet', 'Pick a design above or start from a blank canvas. '
-                                 'Saved emails appear here, ready for campaigns.') + '</section>')
+        saved = ('<section class="panel stacked"><div class="panel-head"><h2>Saved emails</h2></div>'
+                 + empty_state('layout', 'No templates yet', 'Pick a design above or start from a blank canvas. '
+                               'Saved emails appear here, ready for campaigns.') + '</section>')
+    content = saved
     actions = ''
+    if integrated:
+        content = template_gallery(rows, saved, session)
     if session.can_manage:
         if integrated:
-            choices = (('welcome','Welcome','Welcome aboard','Get started'),
-                       ('newsletter','Newsletter','This week in focus','Read the stories'),
-                       ('event','Event invitation','You are invited','See event details'),
-                       ('product','Product launch','Introducing our latest release','Explore the release'))
-            cards = ''.join(f'<a class="design-choice choice-{key}" href="/templates/edit?start={key}"><span class="choice-paper" aria-hidden="true"><b>{headline}</b><i></i><i></i><em>{cta}</em></span><strong>{label}</strong></a>'
-                            for key,label,headline,cta in choices)
-            content = ('<section class="panel form-panel"><div class="section-head"><h2>Design an email</h2>'
-                       '<p class="muted">Start from a ready-made design and make it yours in the editor.</p></div><div class="design-gallery">'+cards+
-                       '</div><div class="action-row"><a class="button primary" href="/templates/edit">Blank canvas</a><a class="button" href="/templates/edit?start=basic">Basic layout</a><a class="button" href="/templates/edit?start=gallery">Template gallery</a><a class="button" href="/brand">Brand kit</a><a class="button" href="/surveys">Manage surveys</a></div></section>') + content
             actions = (open_button('plain-template', 'Plain-text email', 'quiet', 'file')
                        + f'<a class="button primary" href="/templates/edit">{views.icon("plus")}Create email</a>')
         else:
@@ -600,6 +812,91 @@ def templates(rows, session, integrated=False):
     return content, actions
 
 
+def saved_card(row, session):
+    paper = row.get('paper') or {'theme': 'indigo', 'blocks': [{'type': 'text', 'text': row.get('body', '')}]}
+    subject = row['sample'][0] if row.get('sample') else row['subject']  # personalised with the example contact
+    query = urlencode({'template': row['id'], 'revision': row['revision']})
+    edit = (f'<a class="button primary" href="/templates/edit?{esc(query)}">{views.icon("edit")}Edit design</a>'
+            f'<a class="button quiet" href="/campaigns#new-email">{views.icon("megaphone")}Use in campaign</a>'
+            if session.can_manage else '')
+    ident = 'saved-' + re.sub(r'[^A-Za-z0-9_-]', '-', row['id'])
+    hover = f'<div class="tpl-hover">{edit}<a class="button quiet" href="#{ident}">{views.icon("eye")}Preview</a></div>'
+    return (f'<article class="tpl-card theme-{paper["theme"]}"><div class="tpl-thumb">{starter_paper(paper)}{hover}</div>'
+            f'<div class="tpl-meta"><h3>{esc(row["name"])}</h3><p>{esc(subject)} · Revision {row["revision"]}</p></div></article>'
+            + saved_preview(ident, row, subject))
+
+
+def saved_preview(ident, row, subject):
+    """The rendered email for a saved template. Inline styles are dropped: the page CSP blocks them and the stylesheet styles the preview."""
+    if not row.get('sample'):
+        return ''
+    _, plain, markup = row['sample']
+    content = (f'<article class="email-preview" inert>{re.sub(r' style="[^"]*"', '', markup)}</article>' if markup
+               else f'<pre class="email-plain">{esc(plain)}</pre>')
+    body = (f'<div class="modal-body tpl-preview-body"><div class="tpl-preview-stage"><p class="tpl-preview-subject"><span>Subject</span>'
+            f'{esc(subject)}</p><div class="saved-email">{content}</div></div></div>'
+            f'<footer class="modal-foot"><span class="muted modal-note">Shown with an example contact.</span>'
+            f'<a class="button quiet" href="#tpl-saved">Close</a></footer>')
+    return modal(ident, row['name'], body, wide=True)
+
+
+def template_gallery(rows, saved, session):
+    """Template home: design choices, a section menu and the starter catalog. Works without scripts via :target."""
+    menu = (('tpl-all', 'All templates', 'grid'), ('tpl-basic', 'Basic layouts', 'layout'),
+            ('tpl-designed', 'Fully designed', 'sparkle'), ('tpl-saved', 'Saved templates', 'file'),
+            ('tpl-code', 'Code your own', 'code'))
+    links = ''.join(f'<a class="tpl-nav-{ident}" href="#{ident}">{views.icon(symbol)}<span>{label}</span>'
+                    + (f'<em>{len({row["id"] for row in rows})}</em>' if ident == 'tpl-saved' else '') + '</a>'
+                    for ident, label, symbol in menu)
+    scratch = (f'<a class="button quiet tpl-scratch" href="/templates/edit">{views.icon("plus")}Start from scratch</a>'
+               if session.can_manage else '')
+    choices = (('/templates/edit', 'From scratch', 'Begin with a blank canvas and build your email block by block.', 'blank'),
+               ('#tpl-basic', 'Basic layout', 'Start with simple sections and shape your message quickly.', 'basic'),
+               ('#tpl-designed', 'Fully designed template', 'Pick a finished design and adjust it to your brand.', 'designed'))
+    hero_cards = ''.join(f'<a class="design-way way-{kind}" href="{href}"><span class="way-art" aria-hidden="true">'
+                         f'<i></i><i></i><i></i></span><span class="way-copy"><strong>{title}</strong>'
+                         f'<span>{text}</span></span></a>'
+                         for href, title, text, kind in choices if session.can_manage or href.startswith('#'))
+    hero = (f'<section class="tpl-hero" id="tpl-all"><p class="tpl-eyebrow">{views.icon("sparkle")}Email studio</p>'
+            '<h2>How do you want to design your email?</h2>'
+            '<p class="tpl-lede">Choose a starting point below, or reuse a <a href="#tpl-saved">saved template</a>.</p>'
+            f'<div class="design-ways">{hero_cards}</div>'
+            '<p class="tpl-code-link"><a href="#tpl-code">' + views.icon('code') + 'Use HTML to code my own</a></p></section>')
+    basic_key, basic_title, basic_text, basic_items = STARTER_GROUPS[0]
+    basic = (f'<section class="tpl-section" id="tpl-basic"><div class="tpl-section-head"><h2>{basic_title}</h2>'
+             f'<p>{basic_text}</p></div><div class="tpl-grid">'
+             + ''.join(starter_card(key, STARTERS[key], session) for key, *_ in basic_items) + '</div></section>')
+    groups = ''.join(f'<div class="tpl-group" id="tpl-group-{group}"><div class="tpl-group-head"><h3>{title}</h3>'
+                     f'<p>{text}</p><span class="badge neutral">{len(items)} designs</span></div><div class="tpl-grid">'
+                     + ''.join(starter_card(key, STARTERS[key], session) for key, *_ in items) + '</div></div>'
+                     for group, title, text, items in STARTER_GROUPS[1:])
+    total = sum(len(items) for *_, items in STARTER_GROUPS[1:])
+    designed = (f'<section class="tpl-section" id="tpl-designed"><div class="tpl-section-head"><h2>Fully designed</h2>'
+                f'<p>{total} finished emails grouped by purpose. Apply one, then add your own words and pictures.</p>'
+                '<nav class="tpl-chips" aria-label="Email purpose">'
+                + ''.join(f'<a href="#tpl-group-{group}">{title}</a>' for group, title, *_ in STARTER_GROUPS[1:])
+                + f'</nav></div>{groups}</section>')
+    plain = ('<a class="code-way" href="#plain-template"><span class="code-icon">' + views.icon('file') + '</span>'
+             '<strong>Plain-text email</strong><span>Write a simple text email with an optional button.</span></a>'
+             if session.can_manage else '')
+    soon = ''.join(f'<div class="code-way is-soon" aria-disabled="true"><span class="code-icon">{views.icon(symbol)}</span>'
+                   f'<strong>{title}<span class="badge neutral">Coming soon</span></strong><span>{text}</span></div>'
+                   for symbol, title, text in (
+                       ('code', 'Paste in code', 'Create an email by pasting your own coded design.'),
+                       ('cloud-upload', 'Import zip', 'Upload a zip file with your template code and images.'),
+                       ('link', 'Import from URL', 'Import the HTML of an email hosted on your website.')))
+    code = ('<section class="tpl-section" id="tpl-code"><div class="tpl-section-head"><h2>Code your own</h2>'
+            '<p>Bring an email you have already built.</p></div>'
+            f'<div class="code-ways">{plain}{soon}</div>'
+            '<p class="tpl-note">' + views.icon('info') + 'Custom HTML is checked for unsafe code before it can be sent. '
+            'Importing code is being prepared and will arrive in a later release.</p></section>')
+    saved_section = (f'<section class="tpl-section" id="tpl-saved"><div class="tpl-section-head"><h2>Saved templates</h2>'
+                     f'<p>Emails your team has saved. Edit a layout or use it in a campaign.</p></div>{saved}</section>')
+    previews = ''.join(starter_preview(key, starter, session) for key, starter in STARTERS.items())
+    return (f'<div class="tpl-gallery"><aside class="tpl-nav" aria-label="Template sections"><nav>{links}</nav>{scratch}</aside>'
+            f'<div class="tpl-main">{hero}{basic}{designed}{saved_section}{code}</div></div>{previews}')
+
+
 def editor(design, session, library, message='', *, ai_mode='', credits=0):
     blocks = design.get('blocks', [])
     data = blocks if isinstance(blocks, str) else json.dumps(blocks)
@@ -611,14 +908,12 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
     chosen_theme = design.get('theme', 'indigo')
     themes = ''.join(f'<option value="{name}"{" selected" if name == chosen_theme else ""}>{name.capitalize()}</option>'
                      for name in ('indigo', 'forest', 'berry', 'ink'))
-    starters = ''.join(f'''<button type="button" class="starter-card" data-starter="{key}">
-<span class="layout-sample" aria-hidden="true"></span>
-<strong>{label}</strong><span>{description}</span></button>''' for key, label, description in (
-        ('welcome', 'Welcome', 'Introduce your list'), ('newsletter', 'Newsletter', 'Share several updates'),
-        ('announcement', 'Announcement', 'Highlight one next step'), ('product', 'Product launch', 'Introduce a product'),
-        ('feedback', 'Customer feedback', 'Link to your feedback survey'), ('poll', 'Reader poll', 'Invite readers to vote'),
-        ('event', 'Event invitation', 'Share the date and invite readers'), ('digest', 'Editorial digest', 'Curate recent stories'),
-    ))
+    starters = ''.join(f'<p class="starter-group">{esc(title)}</p><div class="starter-grid">' + ''.join(
+        f'<button type="button" class="starter-card" data-starter="{key}"><span class="layout-sample" aria-hidden="true"></span>'
+        f'<strong>{esc(STARTERS[key]["label"])}</strong><span>{esc(STARTERS[key]["description"])}</span></button>'
+        for key, *_ in items) + '</div>' for _, title, _, items in STARTER_GROUPS)
+    starter_data = json.dumps({key: {name: value for name, value in item.items() if name != 'description'}
+                               for key, item in STARTERS.items()})
     column_buttons = ''.join(f'<button type="button" class="quiet" data-add="{kind}" data-weights="{weights}">{label}</button>'
                              for kind,weights,label in (
         ('columns-3','1 1 1','Three text columns'),('columns-4','1 1 1 1','Four text columns'),
@@ -641,6 +936,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 {hidden('id', design.get('id', ''))}
 <input type="hidden" id="editor-state" name="blocks" value="{esc(data)}">
 <input type="hidden" id="editor-library" value="{esc(json.dumps(library))}">
+<input type="hidden" id="editor-starters" value="{esc(starter_data)}">
 <div class="editor-actions editor-toolbar" role="group" aria-label="Editor actions">
 <div class="editor-title"><a class="breadcrumb" href="/templates">Templates</a><h1>Email editor</h1>{context}</div>
 <div class="editor-history"><button class="quiet" type="button" id="editor-undo" disabled>{views.icon('undo')}Undo</button>
@@ -685,7 +981,7 @@ def editor(design, session, library, message='', *, ai_mode='', credits=0):
 <div id="saved-blocks" class="saved-blocks"></div></details>
 </div>
 <div id="layouts-panel" class="editor-palette-tools" role="tabpanel" aria-labelledby="layouts-tab" hidden>
-<div class="starter-grid">{starters}</div></div>
+{starters}</div>
 <div id="tools-panel" class="editor-palette-tools" role="tabpanel" aria-labelledby="tools-tab" hidden>
 {ai_writer}
 <details class="editor-drawer" id="feed-panel"><summary>Import stories from RSS or Atom</summary>
@@ -808,6 +1104,19 @@ def campaign_log(context, campaign):
             f'<div class="cd-panel cd-panel-wide"><p class="cd-panel-title">Campaign log</p>{content}</div></details>')
 
 
+def campaign_more(row, session):
+    """Secondary campaign actions. Rename changes only the internal name; Duplicate starts a fresh, re-checked draft."""
+    fields = hidden('id', row['id'])
+    rename = form('/campaigns', session, fields + f'<label>Campaign name<input name="name" maxlength="80" required '
+                  f'value="{esc(row["name"])}"></label>', operation_button('rename', 'Save name', 'primary'))
+    duplicate = form('/campaigns', session, fields,
+                     f'<button class="quiet cd-menu-item" name="operation" value="duplicate">{views.icon("copy")}'
+                     '<span><strong>Duplicate</strong><small>Start a new draft with the same email and audience</small></span></button>')
+    return (f'<details class="cd-pop cd-more"><summary class="button quiet">{views.icon("more")}More'
+            f'<span class="sr-only"> actions for {esc(row["name"])}</span></summary><div class="cd-panel">'
+            f'<p class="cd-panel-title">Rename</p>{rename}<hr class="cd-sep">{duplicate}</div></details>')
+
+
 def campaigns(data, session, integrated=False, *, commercial=False):
     rows, revisions, lists, *schedule_data = data
     schedules = schedule_data[0] if schedule_data else {}
@@ -893,6 +1202,8 @@ value="{esc(row['sender'])}" required></label>'''
         if commercial:
             tools += draft
             tools.append(campaign_log(context, row['id']))
+            if session.can_manage:
+                tools.append(campaign_more(row, session))
             groups = ''.join(f'<div class="{css}">{"".join(items)}</div>' for css, items in
                              (('cd-main', main), ('cd-tools', tools), ('cd-danger', [danger])) if any(items))
             action = (f'<div class="campaign-delivery" role="group" '
@@ -908,6 +1219,13 @@ value="{esc(row['sender'])}" required></label>'''
                 body += f'<section class="manage-section"><h3>Send</h3><div class="manage-stack">{"".join(main + tools)}</div></section>'
             if draft:
                 body += f'<section class="manage-section"><h3>Draft</h3><div class="manage-stack">{"".join(draft)}</div></section>'
+            if session.can_manage:
+                more = hidden('id', row['id'])
+                body += ('<section class="manage-section"><h3>Manage</h3><div class="manage-stack">'
+                         + form('/campaigns', session, more + f'<label>Campaign name<input name="name" maxlength="80" required '
+                                f'value="{esc(row["name"])}"></label>', operation_button('rename', 'Save name'))
+                         + form('/campaigns', session, more, operation_button('duplicate', 'Duplicate campaign'))
+                         + '</div></section>')
             if danger:
                 body += ('<section class="manage-danger"><div><h3>Cancel campaign</h3>'
                          f'<p>The campaign stops and will not be sent. This cannot be undone.</p></div>{danger}</section>')
@@ -918,25 +1236,27 @@ value="{esc(row['sender'])}" required></label>'''
         review_details = f'<small>{esc(review_label)}</small>' if review_label else ''
         if review and review['reason'] and (not commercial or not approved):
             review_details += f'<small>{esc(review["reason"])}</small>'
-        state = row['state'].capitalize()
+        status = row['state']
         if commercial:
+            status = campaign_status(row['state'], context.get('delivery', {}).get(row['id'], ()))
             failures = sum(item['total'] for item in context.get('delivery', {}).get(row['id'], ())
                            if item['outcome'] == 'failed')
             events = context.get('logs', {}).get(row['id'], ())
-            if failures:
+            if failures and status != 'failed':
                 review_details += f'<small>{failures} failed</small>'
             elif events and events[0][1].endswith(' failed'):
                 review_details += f'<small>{esc(events[0][1])}</small>'
         items.append((f'<strong>{esc(row["name"])}</strong>', audience, esc(row['subject']),
                       f'{esc(row["template_name"])} · v{row["revision"]}',
-                      views.badge(state, CAMPAIGN_TONES.get(row['state'], 'neutral')) + review_details, scheduled, action))
+                      views.badge(status.capitalize(), CAMPAIGN_TONES.get(status, 'neutral')) + review_details, scheduled, action))
     can_create = session.can_manage and revisions
     if items:
         columns = ('Campaign', 'Audience', 'Subject', 'Revision', 'State', 'Schedule')
         listing = table(columns if commercial else (*columns, 'Actions'), items, 'No campaigns.', inline_actions=commercial)
         content = f'<section class="panel">{listing}</section>' + ''.join(dialogs)
     elif revisions:
-        action = open_button('create-campaign', 'Create campaign') if can_create else ''
+        action = (open_button('new-email' if context.get('papers') is not None else 'create-campaign', 'Create campaign')
+                  if can_create else '')
         content = empty_state('megaphone', 'Create your first campaign',
                               'Choose a saved email and an audience, then review and schedule it. No campaigns yet.', action)
     else:
@@ -945,7 +1265,13 @@ value="{esc(row['sender'])}" required></label>'''
         content = empty_state('megaphone', 'Design an email first',
                               'Create a <a href="/templates">template</a> to start a campaign.', action)
     actions = ''
-    if can_create:
+    papers = context.get('papers')
+    if session.can_manage and papers is not None:
+        content += create_chooser(bool(revisions))
+        if can_create:
+            content += campaign_builder(session, papers, lists, context.get('segments', []))
+        actions = open_button('create', 'Create')
+    elif can_create:
         fields = input_field('Campaign name', 'name', 80)
         fields += template_select(revisions)
         fields += input_field('Verified sender', 'sender', 254, field_type='email')
@@ -968,8 +1294,117 @@ value="{esc(row['sender'])}" required></label>'''
     return content, actions
 
 
-CAMPAIGN_TONES = {'draft': 'neutral', 'scheduled': 'info', 'paused': 'warning', 'queued': 'good', 'simulated': 'good',
-                  'cancelled': 'neutral', 'sent': 'good'}
+BUILDER_PREVIEW_LIMIT = 24  # matches the :nth-child preview rules in admin.css section 26
+
+
+def create_chooser(has_templates):
+    """Create menu: the kinds of things a workspace can build, as large cards."""
+    email_href = '#new-email' if has_templates else '/templates'
+    email_cta = 'Design email' if has_templates else 'Design your first email'
+    ways = (('email', email_href, 'Regular email', 'Choose a saved design, pick who receives it and send or schedule it.', email_cta),
+            ('automation', '/automation', 'Automation', 'Send welcome and confirmation emails automatically when people sign up.', 'Create journey'),
+            ('survey', '/surveys', 'Survey', 'Ask customers a few questions and collect the answers in one place.', 'Build survey'),
+            ('template', '/templates', 'Email template', 'Start from a layout or a fully designed email in the email studio.', 'Browse templates'))
+    cards = ''.join(f'<a class="create-way way-{kind}" href="{href}"><span class="create-art" aria-hidden="true"><i></i><i></i><i></i></span>'
+                    f'<span class="create-copy"><strong>{title}</strong><span>{text}</span></span>'
+                    f'<span class="create-cta">{cta}{views.icon("chevron-down", "icon cta-arrow")}</span></a>'
+                    for kind, href, title, text, cta in ways)
+    body = (f'<div class="modal-body create-body"><p class="tpl-eyebrow">{views.icon("sparkle")}Create</p>'
+            '<h3 class="create-title">Create something that gets noticed</h3>'
+            '<p class="create-lede">Pick what you want to build. You can save a draft and come back at any time.</p>'
+            f'<div class="create-ways">{cards}</div></div>')
+    return modal('create', 'Create', body, wide=True)
+
+
+def campaign_builder(session, papers, lists, segments):
+    """Full-screen campaign builder. Progress, audience panels and the email preview are driven by CSS :has()."""
+    shown = papers[:BUILDER_PREVIEW_LIMIT]
+    modes = [('person', 'One person', 'user')]
+    if lists:
+        modes.append(('list', 'Contact list', 'list'))
+    if segments:
+        modes.append(('segment', 'Segment', 'tag'))
+    mode_inputs = ''.join(f'<label class="bl-mode"><input type="radio" name="audience_mode" value="{key}"{" checked" if index == 0 else ""}>'
+                          f'{views.icon(symbol)}<span>{label}</span></label>' for index, (key, label, symbol) in enumerate(modes))
+    panels = ('<div class="bl-panel bl-panel-person"><label>Recipient email<input name="recipient" type="email" maxlength="254" '
+              'placeholder="name@example.com" autocomplete="off"></label></div>')
+    if lists:
+        options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])}</option>' for row in lists)
+        panels += (f'<div class="bl-panel bl-panel-list"><label>Contact list<select name="list"><option value="">Choose a contact list</option>'
+                   f'{options}</select></label></div>')
+    if segments:
+        options = ''.join(f'<option value="{esc(row["id"])}">{esc(row["name"])} · {row["eligible"]} eligible</option>' for row in segments)
+        panels += (f'<div class="bl-panel bl-panel-segment"><label>Audience segment<select name="segment"><option value="">Choose a segment</option>'
+                   f'{options}</select></label></div>')
+    tiles = ''.join(f'<label class="bl-tpl theme-{paper["theme"]}"><input type="radio" name="template" value="{esc(paper["id"])}" required>'
+                    f'<span class="bl-tpl-thumb">{starter_paper(paper)}</span><span class="bl-tpl-name">{esc(paper["name"])}</span>'
+                    f'<span class="bl-tpl-sub">{esc(paper["subject"])}</span></label>' for paper in papers)
+    subjects = '<span class="bl-subj-list">' + ''.join(f'<p class="bl-subj">{esc(paper["subject"])}</p>' for paper in shown) + '</span>'
+    previews = ''.join(f'<div class="bl-prev theme-{paper["theme"]}">{starter_paper(paper, size="full")}</div>' for paper in shown)
+
+    def step(key, number, title, hint, body, aside=''):
+        return (f'<section class="bl-step bl-step-{key}"><header class="bl-step-head"><span class="bl-check" aria-hidden="true">'
+                f'<span>{number}</span>{views.icon("check")}</span><div><h3>{title}</h3><p>{hint}</p></div>{aside}</header>'
+                f'<div class="bl-step-body">{body}</div></section>')
+
+    steps = step('name', 1, 'Campaign name', 'Only your team sees this name.',
+                 '<label class="sr-only" for="bl-name">Campaign name</label>'
+                 '<input id="bl-name" class="bl-name" name="name" maxlength="80" required placeholder="e.g. December newsletter">')
+    steps += step('to', 2, 'To', 'Who are you sending this email to?',
+                  (f'<div class="bl-modes" role="radiogroup" aria-label="Audience type">{mode_inputs}</div>' if len(modes) > 1
+                   else f'<span hidden>{mode_inputs}</span>') + panels,
+                  f'<a class="button quiet" href="/contacts#import-contacts">{views.icon("upload")}Import contacts</a>')
+    steps += step('from', 3, 'From', 'Use an address on a verified sending domain.',
+                  '<label class="sr-only" for="bl-sender">Sender email</label>'
+                  '<input id="bl-sender" name="sender" type="email" maxlength="254" required placeholder="you@yourdomain.com">',
+                  f'<a class="button quiet" href="/sending">{views.icon("send")}Sending domains</a>')
+    steps += step('content', 4, 'Content', 'Choose the email to send. Its subject line comes with it.',
+                  f'<div class="bl-tpls">{tiles}</div><div class="bl-subject"><span>Subject</span>'
+                  f'<p class="bl-subj-empty">Choose an email to see its subject line</p>{subjects}</div>',
+                  f'<a class="button quiet" href="/templates">{views.icon("layout")}Design email</a>')
+    steps += ('<section class="bl-step bl-step-time"><header class="bl-step-head"><span class="bl-check is-info" aria-hidden="true">'
+              f'{views.icon("clock")}</span><div><h3>Send time</h3><p>Decide after you save. Nothing is sent until you confirm.</p></div></header>'
+              '<div class="bl-step-body"><div class="bl-times">'
+              f'<div class="bl-time">{views.icon("send")}<strong>Send now</strong><span>Review the draft, then press Send now.</span></div>'
+              f'<div class="bl-time">{views.icon("calendar")}<strong>Schedule</strong><span>Pick a date, time and time zone.</span></div>'
+              '</div></div></section>')
+    progress = ('<div class="bl-progress" aria-hidden="true"><div class="bl-bars"><i class="bar-name"></i><i class="bar-to"></i>'
+                '<i class="bar-from"></i><i class="bar-content"></i></div><p class="bl-count">items complete</p></div>')
+    preview = ('<aside class="bl-preview" aria-label="Email preview"><div class="bl-inbox"><span class="inbox-avatar">'
+               f'{views.icon("mail")}</span><div><span class="bl-inbox-label">Preview</span><p class="bl-inbox-subject">'
+               f'Your email appears here</p>{subjects}</div></div><div class="bl-prev-empty"><span class="empty-icon">'
+               f'{views.icon("layout")}</span><p>Choose an email in <strong>Content</strong> to preview it.</p></div>'
+               f'<div class="bl-prev-stack">{previews}</div></aside>')
+    body = (f'<form class="operation modal-form bl-form" method="post" action="/campaigns">{token(session.csrf)}'
+            f'<div class="modal-body bl-body"><div class="bl-steps">{progress}{steps}</div>{preview}</div>'
+            '<footer class="modal-foot"><span class="muted modal-note">Saving creates a draft. You choose when to send.</span>'
+            f'<a class="button quiet" href="#campaigns">Cancel</a>{operation_button("draft", "Save campaign", "primary")}</footer></form>')
+    return modal('new-email', 'New email campaign', body, wide=True)
+
+
+CAMPAIGN_TONES = {'draft': 'neutral', 'scheduled': 'info', 'paused': 'warning', 'queued': 'info', 'simulated': 'good',
+                  'cancelled': 'neutral', 'sending': 'info', 'sent': 'good', 'failed': 'danger'}
+PENDING_OUTCOMES = {'held', 'ready', 'processing'}
+DONE_OUTCOMES = {'accepted', 'delivered', 'unknown'}
+
+
+def campaign_status(state, counts):
+    """Report what happened to a queued campaign rather than the moment it was handed to dispatch."""
+    if state != 'queued' or not counts:
+        return state
+    totals = {}
+    for item in counts:
+        totals[item['outcome']] = totals.get(item['outcome'], 0) + item['total']
+    pending = sum(totals.get(name, 0) for name in PENDING_OUTCOMES)
+    done = sum(totals.get(name, 0) for name in DONE_OUTCOMES)
+    failed = totals.get('failed', 0)
+    if pending:
+        return 'sending' if done or failed else 'queued'
+    if done:
+        return 'sent'
+    if failed:
+        return 'failed'
+    return 'cancelled' if totals.get('cancelled') else state
 
 
 def review_panel(tenant, session, data, *, commercial=False):

@@ -516,4 +516,32 @@ def render(db, tenant, row, recipient, *, example=False, inline_images=None):
 def previews(path, tenant):
     with closing(admin.connect(path)) as db:
         rows = db.execute('SELECT * FROM customer_templates WHERE tenant=? ORDER BY id,revision DESC', (tenant,)).fetchall()
-        return [dict(row) | {'sample': render(db, tenant, row, SAMPLE, example=True)} for row in rows]
+        papers = {(paper['id'], paper['revision']): paper for paper in paper_rows(db, tenant, latest=False)}
+        return [dict(row) | {'sample': render(db, tenant, row, SAMPLE, example=True),
+                             'paper': papers.get((row['id'], row['revision']))} for row in rows]
+
+
+def paper_rows(db, tenant, *, latest=True):
+    """Template blocks for script-free thumbnails. Plain templates are described as heading, text and button blocks."""
+    query = """SELECT t.id,t.name,t.subject,t.revision,t.heading,t.body,t.button,o.action_url,l.blocks,l.theme
+               FROM customer_templates t
+               LEFT JOIN suite_template_options o ON o.tenant=t.tenant AND o.template=t.id AND o.revision=t.revision
+               LEFT JOIN suite_template_layouts l ON l.tenant=t.tenant AND l.template=t.id AND l.revision=t.revision
+               WHERE t.tenant=?"""
+    if latest:
+        query += ' AND t.revision=(SELECT MAX(x.revision) FROM customer_templates x WHERE x.tenant=t.tenant AND x.id=t.id)'
+    result = []
+    for row in db.execute(query + ' ORDER BY t.name COLLATE NOCASE,t.id,t.revision DESC', (tenant,)):
+        if row['blocks']:
+            blocks = json.loads(row['blocks'])
+        else:
+            blocks = [{'type': kind, 'text': row[key], **({'url': row['action_url'] or ''} if kind == 'button' else {})}
+                      for kind, key in (('heading', 'heading'), ('text', 'body'), ('button', 'button')) if row[key]]
+        result.append({'id': row['id'], 'name': row['name'], 'subject': row['subject'], 'revision': row['revision'],
+                       'theme': row['theme'] if row['theme'] in THEMES else 'indigo', 'blocks': blocks})
+    return result
+
+
+def papers(path, tenant):
+    with closing(admin.connect(path)) as db:
+        return paper_rows(db, tenant)

@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 
-from views import esc, icon
+from views import BRAND_MARK, BRAND_WORD, esc, icon
 
 
 def verify(credential, client_id):
@@ -66,7 +66,7 @@ class GoogleSignIn:
 
     def page(self, nonce):
         return f"""<section class="login panel account-picker" aria-labelledby="account-picker-title">
-<header><div class="account-brand"><span class="brand-mark" aria-hidden="true">M</span>MS Sketch Workspace</div>
+<header><div class="account-brand">{BRAND_MARK}<span class="workspace-name">{BRAND_WORD}<small>Workspace</small></span></div>
 <h1 id="account-picker-title">Continue with Google</h1>
 <p>Choose the Google account you use for your workspace.</p></header>
 <div id="google-auth" data-client="{esc(self.client_id)}" data-nonce="{esc(nonce)}"></div>

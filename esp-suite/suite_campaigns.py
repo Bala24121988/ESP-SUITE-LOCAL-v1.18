@@ -329,6 +329,36 @@ def save_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origi
                 record_submission(db, tenant, campaign, actor, rule)
 
 
+def duplicate_draft(path, tenant, actor, form, *, commercial=False, unsubscribe_origin=None):
+    """Start a new draft from an existing campaign. The audience, sender and consent are checked again as for any draft."""
+    with closing(admin.connect(path)) as db:
+        row = db.execute('SELECT name,template,sender,recipient,list FROM customer_campaigns WHERE tenant=? AND id=?',
+                         (tenant, form.get('id', ''))).fetchone()
+        segment = db.execute('SELECT segment FROM suite_campaign_segments WHERE tenant=? AND campaign=?',
+                             (tenant, form.get('id', ''))).fetchone()
+    if row is None:
+        raise ValueError('Campaign unavailable.')
+    copy = {'name': ('Copy of ' + row['name'])[:80], 'template': row['template'], 'sender': row['sender']}
+    if segment:
+        copy['segment'] = segment['segment']
+    elif row['list']:
+        copy['list'] = row['list']
+    else:
+        copy['recipient'] = row['recipient']
+    save_draft(path, tenant, actor, copy, commercial=commercial, unsubscribe_origin=unsubscribe_origin)
+
+
+def rename_campaign(path, tenant, form):
+    """Change the internal campaign name only. Content, audience, schedule and review state are untouched."""
+    name = customer.nonempty(form.get('name', ''), 80)
+    with closing(admin.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if not db.execute('UPDATE customer_campaigns SET name=? WHERE tenant=? AND id=?',
+                          (name, tenant, form.get('id', ''))).rowcount:
+            raise ValueError('Campaign unavailable.')
+        admin.audit(db, tenant, 'suite_campaign_renamed', 'updated')
+
+
 def requires_review(db, tenant):
     row = db.execute('SELECT required FROM suite_campaign_policy WHERE tenant=?', (tenant,)).fetchone()
     return bool(row and row['required'])
