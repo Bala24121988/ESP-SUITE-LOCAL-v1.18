@@ -726,6 +726,7 @@ SIGNUP_LIMIT, SIGNUP_WINDOW = 20, 600
 class SuiteCustomerHandler(customer.CustomerHandler):
     workspace_images = True
     html_previews = True
+    contacts_form_limit = suite_campaigns.IMPORT_BYTES
     cookie_name = 'esp_suite_customer'
     pages = customer.PAGES + ('/messages', '/forms')
     editable_pages = customer.CustomerHandler.editable_pages + ('/billing', '/forms')

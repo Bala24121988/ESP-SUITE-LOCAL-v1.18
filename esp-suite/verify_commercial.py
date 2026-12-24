@@ -20,7 +20,7 @@ import time
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote_plus, urlsplit
 
 import customer
 import customer_views
@@ -582,6 +582,33 @@ def verify_engagement(path, tenant, owner, rival):
     model.suppress_recipient(path, tenant, 'back@example.net', commercial=True)
     with closing(model.admin.connect(path)) as db:
         assert engagement.approved_lifts(db, tenant) == []
+    # Live campaigns are not capped at the 75-recipient rehearsal size; the plan allowance is checked up front.
+    with assertions.assertRaisesRegex(ValueError, 'for this rehearsal'):
+        customer.check_audience(76, False, 'contact list')
+    with assertions.assertRaisesRegex(ValueError, 'Split larger audiences'):
+        customer.check_audience(customer.CAMPAIGN_RECIPIENTS + 1, True, 'contact list')
+    portal.apply_operation('/contacts', tenant, session, {'operation': 'list-create', 'name': 'Big Blast'})
+    with closing(model.admin.connect(path)) as db, db:
+        big = db.execute("SELECT id FROM customer_lists WHERE tenant=? AND name='Big Blast'", (tenant,)).fetchone()[0]
+        now = int(time.time())
+        for index in range(120):
+            address = f'blast{index:03d}@example.net'
+            db.execute("INSERT INTO v18_consent VALUES (?,?,'granted','Fixture signup',?)", (tenant, address, now))
+            db.execute('INSERT INTO customer_list_members VALUES (?,?,?)', (tenant, big, address))
+    portal.apply_operation('/campaigns', tenant, session, {'operation': 'draft', 'id': 'blast', 'name': 'Blast',
+        'sender': sender, 'list': big, 'template': template, 'tracking': 'off'})
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT count(*) FROM customer_campaign_recipients WHERE tenant=? AND campaign='blast'",
+                          (tenant,)).fetchone()[0] == 120
+        with assertions.assertRaisesRegex(ValueError, 'plan has'):
+            customer.within_allowance(db, tenant, 10 ** 9, int(time.time()))
+    rows = '\n'.join(f'bulk{index:04d}@example.net,Bulk,Person' for index in range(1200))
+    assert len(rows) < suite.suite_campaigns.IMPORT_TEXT
+    assert suite.SuiteCustomerHandler.contacts_form_limit >= len(quote_plus(rows)) + 4096
+    suite.suite_campaigns.import_people(path, tenant, {'csv': rows, 'consent': 'yes', 'name': 'Bulk Import'}, commercial=True)
+    with closing(model.admin.connect(path)) as db:
+        assert db.execute("SELECT count(*) FROM customer_list_members m JOIN customer_lists l ON l.tenant=m.tenant AND l.id=m.list "
+                          "WHERE m.tenant=? AND l.name='Bulk Import'", (tenant,)).fetchone()[0] == 1200
     base = Mock()
     suite.app.Handler.review_resubscribe(base, {}, admin_session)
     base.reply.assert_called_once_with(HTTPStatus.NOT_FOUND)

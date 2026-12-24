@@ -526,11 +526,11 @@ def import_dialog(session, lists):
 <p class="import-intro"><span>Paste your contacts from Excel or Google Sheets below. Include a header row if you have one.</span>
 <a href="/contacts/template.csv" download>Download the CSV template</a></p>
 <label class="paste-field"><span class="sr-only">Contacts to import</span>
-<textarea name="csv" id="import-csv" rows="9" maxlength="12000" required spellcheck="false" placeholder="{placeholder}"></textarea></label>
+<textarea name="csv" id="import-csv" rows="9" maxlength="400000" required spellcheck="false" placeholder="{placeholder}"></textarea></label>
 <p class="file-pick" hidden><label class="button quiet">{views.icon("upload")}Upload a CSV file instead
 <input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
 <span class="muted" id="import-file-status" role="status"></span></p>
-<p class="field-hint">Columns: email address, first name, last name. Up to 200 contacts at a time.</p>
+<p class="field-hint">Columns: email address, first name, last name. Up to 5,000 contacts at a time.</p>
 <div class="name-pair"><label>Add to list<select name="existing_list"><option value="">Create a new list</option>{options}</select></label>
 <label>New list name <span class="muted">(optional)</span><input name="name" maxlength="80" placeholder="Named after the import date"></label></div></div>
 <footer class="modal-foot">{consent_check('These people agreed to receive email from us.')}

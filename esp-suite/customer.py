@@ -70,6 +70,23 @@ CREATE TABLE customer_events (
     PRIMARY KEY (tenant,id), FOREIGN KEY(tenant,template,revision) REFERENCES customer_templates(tenant,id,revision)
 );
 """
+# Local rehearsals stay small. Live workspaces may send larger campaigns; their plan allowance still applies per recipient.
+REHEARSAL_RECIPIENTS = 75
+CAMPAIGN_RECIPIENTS = 5000
+
+
+def audience_limit(commercial):
+    return CAMPAIGN_RECIPIENTS if commercial else REHEARSAL_RECIPIENTS
+
+
+def check_audience(count, commercial, kind):
+    limit = audience_limit(commercial)
+    if not 1 <= count <= limit:
+        if commercial:
+            raise ValueError(f'The {kind} needs 1–{limit:,} eligible recipients. Split larger audiences into several campaigns.')
+        raise ValueError(f'The {kind} needs 1–{limit} eligible recipients for this rehearsal.')
+
+
 SLUG = re.compile(r'[a-z0-9][a-z0-9-]{2,47}')
 PAGES = ('/', '/team', '/contacts', '/templates', '/campaigns', '/sending', '/billing', '/developers', '/automation', '/analytics')
 
@@ -270,11 +287,10 @@ def draft_campaign(db, tenant, form, *, segment_addresses=None, commercial=False
         targets = db.execute('''SELECT m.recipient FROM customer_list_members m JOIN v18_consent c
                                 ON c.tenant=m.tenant AND c.recipient=m.recipient AND c.status='granted'
                                 LEFT JOIN suppressions s ON s.tenant=m.tenant AND s.recipient=m.recipient
-                                WHERE m.tenant=? AND m.list=? AND s.recipient IS NULL ORDER BY m.recipient LIMIT 76''',
-                             (tenant, slug(target_list))).fetchall()
+                                WHERE m.tenant=? AND m.list=? AND s.recipient IS NULL ORDER BY m.recipient LIMIT ?''',
+                             (tenant, slug(target_list), audience_limit(commercial) + 1)).fetchall()
         addresses = [row['recipient'] for row in targets]
-        if not 1 <= len(addresses) <= 75:
-            raise ValueError('The contact list needs 1–75 eligible recipients for this rehearsal.')
+        check_audience(len(addresses), commercial, 'contact list')
     else:
         target_recipient = workspace_address(target_recipient, commercial=commercial)
         addresses = [target_recipient]
@@ -323,6 +339,22 @@ def process_campaign(db, tenant, form, *, enqueue=None, approve_campaign=None, r
     record_campaign(db, campaign, stamp, reserve=reserve, key=key)
 
 
+def within_allowance(db, tenant, count, now):
+    """Refuse a send that cannot finish inside the plan allowance, before any recipient is reserved."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='suite_pilot_requests'").fetchone():
+        return  # the standalone customer portal has no plans
+    import suite_plans
+    if not suite_plans.active_tenant(db, tenant):
+        return
+    allowance = suite_plans.effective(db, tenant, now)['recipients']
+    used = db.execute('SELECT COALESCE(SUM(recipients),0) FROM v18_usage WHERE tenant=? AND ts>?',
+                      (tenant, now - 2592000)).fetchone()[0]
+    if used + count > allowance:
+        left = max(0, allowance - used)
+        raise ValueError(f'This campaign has {count:,} recipients but your plan has {left:,} left for the last 30 days. '
+                         'Upgrade the plan or send to a smaller audience.')
+
+
 def record_campaign(db, campaign, stamp, *, reserve=None, key=None):
     tenant = campaign['tenant']
     # Preserve the original audience for reporting, but skip subsequent opt-outs.
@@ -334,6 +366,8 @@ def record_campaign(db, campaign, stamp, *, reserve=None, key=None):
                                )''', (tenant, campaign['id'])).fetchall()
     if not recipients:
         raise ValueError('No recipients remain after unsubscribes.')
+    if reserve:
+        within_allowance(db, tenant, len(recipients), stamp)
     for row in recipients:
         address = row['recipient']
         if reserve:
@@ -532,6 +566,7 @@ class CustomerHandler(app.Handler):
     login_view = staticmethod(ui.login)
     account_view = staticmethod(ui.account)
     form_limit = 16384
+    contacts_form_limit = 16384
     cookie_name = 'esp_customer_preview'
     pages = PAGES
     restrict_inactive = False
@@ -602,7 +637,7 @@ class CustomerHandler(app.Handler):
         if session is None or not session.can_manage:
             return self.reply(HTTPStatus.FORBIDDEN)
         try:
-            form = self.read_form()
+            form = self.read_form(limit=self.contacts_form_limit if page == '/contacts' else None)
         except (ValueError, UnicodeError):
             return self.reply(HTTPStatus.BAD_REQUEST)
         csrf = form.get('csrf', '')
